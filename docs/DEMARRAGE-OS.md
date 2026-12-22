@@ -181,7 +181,7 @@ Les programmes sont les fichiers `.nvc` du dossier `ORIGIN\PROGRAMS`, lus avant 
 
 Avec `start`, un programme devient une tâche. Huit tâches au plus se partagent le temps avec le terminal et le programme lancé par `run`, à tour de rôle (D-029). Chacune a sa propre mémoire, 40 Kio prêtés puis rendus.
 
-`programmes.img` lance treize programmes et compare chaque résultat à celui du témoin NVC-3. `interactif.img` joue une session entière. QEMU tape, et `outils/session.py` vérifie tout le texte de l'écran à chaque étape, puis compare une capture à son propre dessin.
+`programmes.img` lance quatorze programmes et compare chaque résultat à celui du témoin NVC-3. `interactif.img` joue une session entière. QEMU tape, et `outils/session.py` vérifie tout le texte de l'écran à chaque étape, puis compare une capture à son propre dessin.
 
 `taches.img` montre en un seul démarrage qu'un calcul finit juste pendant que deux boucles sans fin tournent, même interrompu dans ses fonctions, qu'une division par zéro n'arrête que son programme, et qu'une tâche bavarde laisse la ligne en cours intacte. `outils/taches.py` range les lignes par numéro de tâche. Il ne fixe pas l'ordre entre deux tâches, mais celui de chacune doit être exactement celui du témoin, pour le même nombre d'étapes. Sans QEMU, il s'éprouve sur un noyau de papier auquel on donne ses défauts un par un :
 

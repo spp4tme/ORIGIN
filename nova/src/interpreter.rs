@@ -23,17 +23,26 @@ type Run<T> = Result<T, RunError>;
 
 /// Exécute un programme en `budget` étapes au plus.
 pub fn interpret(program: &Program, output: &mut impl Write, budget: u64) -> Run<()> {
-    let mut interpreter = Interpreter {
-        functions: &program.functions,
-        variables: vec![0; program.variables],
-        first_variable: 0,
-        output,
-        budget,
-        steps: 0,
-        current_loop: Position::START,
-    };
-    interpreter.block(&program.statements)?;
+    let variables = vec![0; program.variables];
+    Interpreter::new(&program.functions, variables, output, budget).block(&program.statements)?;
     Ok(())
+}
+
+/// Appelle une fonction avec des valeurs qui lui conviennent déjà. Renvoie aussi les étapes
+/// faites, même en cas d'échec.
+pub(crate) fn call(
+    functions: &[Function],
+    function: &Function,
+    values: Vec<i64>,
+    budget: u64,
+) -> (Result<i64, Diagnostic>, u64) {
+    let mut output = io::sink();
+    let mut interpreter = Interpreter::new(functions, values, &mut output, budget);
+    let result = interpreter.enter(function, 0).map_err(|error| match error {
+        RunError::Language(diagnostic) => diagnostic,
+        RunError::Output(_) => unreachable!("une fonction n'affiche rien"),
+    });
+    (result, interpreter.steps)
 }
 
 struct Interpreter<'p, 'o, W> {
@@ -60,7 +69,19 @@ enum Flow {
     Return(i64),
 }
 
-impl<W: Write> Interpreter<'_, '_, W> {
+impl<'p, 'o, W: Write> Interpreter<'p, 'o, W> {
+    fn new(functions: &'p [Function], variables: Vec<i64>, output: &'o mut W, budget: u64) -> Self {
+        Interpreter {
+            functions,
+            variables,
+            first_variable: 0,
+            output,
+            budget,
+            steps: 0,
+            current_loop: Position::START,
+        }
+    }
+
     /// Compte une étape, avant de faire ce qu'elle représente.
     fn step(&mut self) -> Run<()> {
         if self.steps == self.budget {
@@ -167,8 +188,12 @@ impl<W: Write> Interpreter<'_, '_, W> {
             let value = self.evaluate(&argument.value)?;
             self.variables.push(value);
         }
+        self.enter(&self.functions[usize::from(name.number)], first_variable)
+    }
+
+    /// Exécute une fonction dont les arguments sont déjà rangés, à partir de `first_variable`.
+    fn enter(&mut self, function: &Function, first_variable: usize) -> Run<i64> {
         self.step()?;
-        let function = &self.functions[usize::from(name.number)];
         let end = first_variable + function.variables;
         self.variables.resize(end, 0);
         let caller = mem::replace(&mut self.first_variable, first_variable);

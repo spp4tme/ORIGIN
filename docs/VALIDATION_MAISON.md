@@ -51,7 +51,7 @@ py -3 outils/temoin_nvc3.py --comparer target/release/nova.exe
 py -3 eve/banc.py --moteur target/release/nova.exe
 ```
 
-**Attendu.** 125 tests réussis en tout, aucun `FAILED`, puis `0 écart(s)` à la fin de chacune des trois autres commandes. Il reste alors les démonstrations à la main de V-02, V-03 et V-04. En cas d'échec, reprendre les fiches une par une, elles vont du plus simple au plus complexe.
+**Attendu.** 127 tests réussis en tout, aucun `FAILED`, puis `0 écart(s)` à la fin de chacune des trois autres commandes. Il reste alors les démonstrations à la main de V-02, V-03 et V-04. En cas d'échec, reprendre les fiches une par une, elles vont du plus simple au plus complexe.
 
 Le noyau demande deux installations de plus, voir plus bas. Ensuite, trois commandes couvrent V-06, V-07 et V-08 :
 
@@ -108,7 +108,7 @@ cargo test -p nova --lib
 cargo test -p nova --test cli
 ```
 
-**Attendu.** `test result: ok. 13 passed; 0 failed`, puis `test result: ok. 13 passed; 0 failed`. Les tests de `cli.rs` prouvent que l'exécutable affiche 42 pour `print(6 * 7);`, 63 pour `print(9 * 7);`, rend le code 1 pour un symbole invalide et le code 3 pour un fichier absent. Une boucle sans fin s'arrête seule, avec le code 4.
+**Attendu.** `test result: ok. 13 passed; 0 failed`, puis `test result: ok. 15 passed; 0 failed`. Les tests de `cli.rs` prouvent que l'exécutable affiche 42 pour `print(6 * 7);`, 63 pour `print(9 * 7);`, rend le code 1 pour un symbole invalide et le code 3 pour un fichier absent. Une boucle sans fin s'arrête seule, avec le code 4.
 
 **En dépendent.** Lecture d'un fichier, jetons, positions, messages d'erreur, codes de retour. Tous les lots suivants reposent dessus.
 
@@ -456,7 +456,7 @@ Si Windows refuse de lancer `nova.exe`, `py -3 outils/integration.py --moteur te
 | À taper | Attendu |
 | --- | --- |
 | `help` | Douze commandes et deux lignes d'aide |
-| `programs` | `compte-a-rebours`, `fonctions`, `jumeaux`, `premiers`, `somme`, `tours` et leur taille |
+| `programs` | `compte-a-rebours`, `fonctions`, `jumeaux`, `premiers`, `somme`, `tours`, `vagues` et leur taille |
 | `run tours` | `42`, puis `Terminé. Étapes : 6.` |
 | `éàçù @#{[ €` | `Commande inconnue : « éàçù ».`, tous les signes justes à l'écran |
 | Flèche haut deux fois, puis Entrée | `42` à nouveau |
@@ -479,6 +479,36 @@ Si Windows refuse de lancer `nova.exe`, `py -3 outils/integration.py --moteur te
 | AltGr sans effet | Noter la version de QEMU et le signe attendu |
 | « QEMU s'est arrêté avec le code » | Lire la ligne écrite par QEMU juste au-dessus |
 | Rien ne s'affiche | Lancer `py -3 outils/ouvrir.py --essai`, qui fait la même chose sans fenêtre |
+
+### V-10 | Calculer une fonction depuis le terminal (NOVA-14)
+
+**Prérequis.** V-02 réussie, `target/release/nova.exe` à jour. Ni QEMU, ni la cible UEFI.
+
+```powershell
+target\release\nova.exe call examples/calculs/deploiement.nova duree 30 4 12
+```
+
+```powershell
+target\release\nova.exe call examples/calculs/deploiement.nova duree 30 5 12
+```
+
+```powershell
+target\release\nova.exe call --budget 10 examples/calculs/deploiement.nova duree 30 5 12
+```
+
+```powershell
+py -3 outils/deploiement.py --moteur target/release/nova.exe
+```
+
+**Attendu.**
+
+- `96`, puis `72`.
+- `erreur[B301]: budget de 10 étapes épuisé`, code de retour 4, aucune valeur.
+- `Déploiement : 19 cas fixes et 600 au hasard, 2419 appels, graine 1, moteur nova, 0 écart(s).`, puis `Demandes : 31 cas lus par un lecteur JSON, 0 écart(s).`
+
+**En dépendent.** L'usage de NOVA dans un script.
+
+**Si ça échoue.** Le premier écart est conservé dans `target/deploiement/premier-ecart.txt`. Relancer sans `--moteur` : si l'écart reste, il vient de la fonction NOVA ou de la référence, sinon de `nova call`. Le contrat est [APPEL](APPEL.md).
 
 ## Diagnostic
 
@@ -510,11 +540,11 @@ cargo test -p nova nom_du_test -- --nocapture
 
 Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat attendu.
 
-### Sur GitHub, cochée d'après l'exécution n°19
+### Sur GitHub, cochée d'après l'exécution n°25
 
 - [x] **V-01, premier calcul** (NOVA-02). Débloque V-02.
   - [x] Bibliothèque : 13 tests
-  - [x] Exécutable : 13 tests
+  - [x] Exécutable : 15 tests
 - [x] **V-02, langage NOVA-2 complet** (NOVA-03, NOVA-09, NOVA-11). Débloque V-03.
   - [x] Corpus : 3 tests, bornes : 11 tests
   - [x] Démonstration : 42, puis 63, puis les nombres premiers, puis les fonctions
@@ -538,7 +568,7 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
   - [x] Empreinte du noyau notée au journal
 - [x] **V-07, premier démarrage** (OS-02). Débloque INT-01 et SYS-01.
   - [x] Lanceur éprouvé, 0 écart
-  - [x] Vingt et une images, chacune avec le verdict prévu
+  - [x] Vingt-huit images, chacune avec le verdict prévu
   - [x] Terminal, clavier, logo et programmes : écran comparé point par point
   - [x] Version de QEMU et durée notées au journal
 - [x] **V-08, NOVA dans le noyau** (INT-01, NOVA-09, NOVA-11). Débloque SYS-02 et INT-02.
@@ -549,6 +579,9 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
   - [x] Image du lanceur, sans fenêtre : 0 écart
   - [x] `ORIGIN.cmd` nomme les outils absents, code 1
 
+- [ ] **V-10, calcul d'une fonction depuis le terminal** (NOVA-14)
+  - [ ] Résultats demandés, réponse JSON relue, 0 écart
+
 ### Sur PC-B, à domicile
 
 - [x] **Machine prête.** Projet cloné ou à jour, versions de Rust et de Python notées dans [COMMANDES](COMMANDES.md)
@@ -558,6 +591,7 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
 - [x] **V-07.** Tous les verdicts prévus, version de QEMU et durée notées au journal
 - [x] **V-08.** Onze programmes identiques sur le PC et dans le noyau
 - [ ] **V-09.** ORIGIN OS ouvert d'un double-clic, session tapée au clavier
+- [x] **V-10.** 619 cas et 31 demandes, 0 écart
 
 ## Consigner un résultat
 

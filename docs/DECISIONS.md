@@ -291,3 +291,16 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Conséquences.** La version 3 n'est écrite que pour un source qui contient une fonction. Les autres programmes gardent leurs octets.
 - **Mesuré à la réalisation, NOVA-11.** La machine NOVA passe de 10 264 à 10 528 octets : une tâche tient toujours dans 40 Kio. L'interpréteur de référence, lui, s'appelle vraiment lui-même : le programme le plus profond demande 60 Mio de pile sans optimisation et 6 avec, d'où 128 Mio d'adresses réservées par la commande `nova`.
 - **À revoir** pour autoriser la récursion, avec un budget de profondeur explicite, ou pour des fonctions sans résultat.
+
+## D-032 | Adopté le 2026-12-23 | Appeler une fonction NOVA avec des valeurs du PC
+
+- **Problème.** Pour changer une donnée, il faut modifier le source. Un calcul NOVA ne peut donc servir ni à un script, ni à quelqu'un qui ne programme pas.
+- **Choix.** `nova call fichier fonction valeurs`, contrat dans [APPEL](APPEL.md) :
+  1. Les valeurs sont lues à part, puis placées dans les paramètres. Le texte reçu ne devient jamais du code.
+  2. Le fichier ne contient que des fonctions. Exécuter ses instructions mêlerait leur affichage au résultat, les ignorer tromperait le lecteur.
+  3. L'interpréteur de référence fait le calcul, comme pour `nova run`. Il n'y a donc pas de troisième façon de compter les étapes.
+  4. Les options précèdent le fichier. Un nombre négatif ne peut alors pas passer pour une option.
+  5. Les erreurs d'appel ont leur famille, N6xx. Le code de retour dit à qui revient la faute : fichier, demande, lecture ou calcul.
+  6. `--json` écrit une ligne en ASCII, sans bibliothèque supplémentaire. PowerShell 5.1 lirait mal les accents d'une sortie en UTF-8.
+- **Écarté.** Fabriquer `print(f(…));` avec le texte reçu : une valeur pourrait contenir du code, et le plus petit entier ne s'écrit pas en NOVA. Passer par un `.nvc` : il ne garde pas le nom des fonctions.
+- **À revoir** quand une valeur pourra être un texte ou un tableau (NOVA-12), et si beaucoup d'appels se suivent : le fichier est relu à chaque fois.

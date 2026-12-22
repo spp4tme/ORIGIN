@@ -497,3 +497,17 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - **Preuve dans QEMU, PC-B.** `py -3 outils/image.py --construire` : deux constructions identiques, noyau de 281 088 octets, exécuteur de 21 504 octets (18 944 avant). `py -3 outils/demarrer.py --demarrer` : 28 images, 0 écart, avec `jumeaux` lancé à côté de deux boucles sans fin. `py -3 outils/integration.py --moteur target/release/nova.exe` : 11 programmes, 0 écart, dont `fonctions` et `echec-profond`, nouveaux. `py -3 outils/ouvrir.py --essai` : 6 programmes, 0 écart.
 - Une tâche garde ses 40 Kio. La machine NOVA passe de 10 264 à 10 528 octets, dans une pile de 20 Kio où l'exécuteur en occupe 11.
 - **Reste.** Documents à jour, puis envoi et lecture de GitHub.
+
+### 2026-12-22 23:46 UTC | S02 | NOVA-11 validé, NOVA-14 commencé
+
+- [Exécution n°25](https://github.com/spp4tme/ORIGIN/actions/runs/51200214242), commit `0231d9a` : RÉUSSIE. Windows et Linux : 125 tests Rust, comparaisons aux témoins NOVA-2 (2 000 programmes) et NVC-3 (500), 28 images, 11 programmes INT-01, lanceur, 0 écart.
+- NOVA-14 : contrat de `nova call` écrit avant le code, [APPEL](APPEL.md), décision D-032. Reste : commande, bibliothèque de déploiement, vérification par énumération.
+
+### 2026-12-22 23:53 UTC | S02 | NOVA-14, une fonction NOVA calculée depuis le terminal
+
+- `nova call` : `nova/src/call.rs` (valeurs typées, contrôles, calcul par l'interpréteur de référence) et `nova/src/answer.rs` (JSON en ASCII). Erreurs N601 à N606. Fonctions de déploiement dans `examples/calculs/deploiement.nova`, version à exécuter dans `examples/vagues.nova`.
+- Les sept résultats demandés par Anthony sont obtenus. `py -3 outils/deploiement.py --moteur target/release/nova.exe` : 19 cas fixes, 600 au hasard, 2 419 appels, étapes et positions comparées au témoin, 31 demandes lues par le lecteur JSON de Python, 0 écart en 9 s. `ConvertFrom-Json` de PowerShell 5.1 relit aussi la réponse, accents et plus grand entier compris.
+- Deux attentes fausses dans mon premier essai de l'outil, corrigées : un nom de fichier du corpus qui n'existe pas, et une tabulation attendue comme caractère masqué. `nova` avait raison.
+- **Coût mesuré, PC-B** : 25,0 ms par lancement, dont 23,1 pour démarrer un programme. Lecture 48 µs, analyse 20 µs, calcul 0,3 µs (médianes).
+- `cargo test --no-fail-fast` : 127 réussis, 0 échec. Images `programmes`, `catalogue`, `interactif` et image du lanceur dans QEMU avec le nouvel exemple : 0 écart.
+- Reste : envoi et lecture de GitHub.

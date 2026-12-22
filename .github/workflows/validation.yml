@@ -39,7 +39,7 @@ jobs:
 
       - name: Témoins et outils Python
         run: |
-          for outil in temoin_nova0 temoin_nova1 temoin_nova2 temoin_nvc temoin_nvc2 temoin_nvc3 dessin ecran separation session taches image demarrer integration; do
+          for outil in temoin_nova0 temoin_nova1 temoin_nova2 temoin_nvc temoin_nvc2 temoin_nvc3 dessin ecran separation session taches image demarrer integration deploiement; do
             py -3 "outils/$outil.py" 2>&1 | tee -a target/resultats/V-00-outils.txt
           done
           py -3 outils/ouvrir.py --outil 2>&1 | tee -a target/resultats/V-00-outils.txt
@@ -63,6 +63,9 @@ jobs:
       - name: V-05, correcteur d'EVE
         run: py -3 eve/banc.py --moteur target/release/nova.exe 2>&1 | tee target/resultats/V-05-eve.txt
 
+      - name: V-10, calcul d'une fonction depuis le terminal
+        run: py -3 outils/deploiement.py --moteur target/release/nova.exe 2>&1 | tee target/resultats/V-10-appel.txt
+
       # Les commandes à taper du guide. Script sans accent, PowerShell 5.1 les lirait mal.
       - name: V-02 à V-05, démonstrations
         shell: powershell
@@ -84,6 +87,11 @@ jobs:
           $primes = "2 3 5 7 11 13 17 19 23 29 10"
           Assert-Equal "run, nombres premiers" $primes (cargo run -q -p nova -- run examples/premiers.nova)
           Assert-Equal "run, fonctions" "42 true" (cargo run -q -p nova -- run examples/fonctions.nova)
+          $library = "examples/calculs/deploiement.nova"
+          Assert-Equal "call" 96 (cargo run -q -p nova -- call $library duree 30 4 12)
+          $answer = cargo run -q -p nova -- call --json $library tient 30 4 12 90 | ConvertFrom-Json
+          Assert-Equal "call, JSON" "ok bool False 41" "$($answer.verdict) $($answer.type) $($answer.value) $($answer.steps)"
+
           'while true {}' | Set-Content -Encoding ascii target/sans-fin.nova
           $endless = @(cmd /c "cargo run -q -p nova -- run target/sans-fin.nova 2>&1")
           Assert-Equal "boucle sans fin, code de retour" 4 $LASTEXITCODE

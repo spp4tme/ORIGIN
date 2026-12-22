@@ -22,7 +22,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | NOVA-08 | VALIDE | NOVA-01 | Proposition de contrat NOVA-1 (types, conditions, boucles) éprouvée par un témoin | oui | - | oui | oui |
 | NOVA-09 | VALIDE | NOVA-08, NOVA-05 | Interpréteur, compilateur, format et machine virtuelle pour NOVA-1 | oui | oui | oui | oui |
 | NOVA-10 | VALIDE | NOVA-09 | Contrat des fonctions (NOVA-2), éprouvé par un témoin | oui | - | oui | oui |
-| NOVA-11 | A_VALIDER | NOVA-10 | Fonctions dans les deux moteurs, le format et le noyau | oui | oui | oui | oui |
+| NOVA-11 | VALIDE | NOVA-10 | Fonctions dans les deux moteurs, le format et le noyau | oui | oui | oui | oui |
+| NOVA-14 | A_VALIDER | NOVA-11 | Fonction NOVA calculée depuis le terminal du PC, avec des valeurs au choix | oui | oui | oui | oui |
 | NOVA-12 | ATTENTE | NOVA-11 | Textes et tableaux, avec leur mémoire | non | non | non | non |
 | NOVA-13 | ATTENTE | NOVA-12 | Programme en plusieurs fichiers | non | non | non | non |
 | NOVA-06 | ATTENTE | NOVA-13 | Fonctions, types composés, modules et mémoire : réunit NOVA-10 à NOVA-13 | non | non | non | non |
@@ -257,7 +258,20 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Corpus `nova-2` et `nvc-3`, programmes au hasard comparés aux témoins, machine coupée en tranches à chaque étape, neuf programmes INT-01 et un programme à fonctions dans le noyau, puis la CI.
 
-**État.** Écrit et réussi sur PC-B, en attente de la CI. 125 tests Rust, 28 images, 11 programmes INT-01 dont deux à fonctions, 0 écart.
+**État.** Validé le 23 décembre 2026 sur PC-B et par l'[exécution n°25](https://github.com/spp4tme/ORIGIN/actions/runs/51200214242) : 125 tests Rust, 28 images, 11 programmes INT-01 dont deux à fonctions, 0 écart. Deuxième des quatre étapes de NOVA-06.
+
+## NOVA-14 | Calculer une fonction depuis le PC
+
+**But.** Réutiliser un calcul NOVA avec d'autres valeurs sans modifier son fichier, sans QEMU ni ORIGIN OS.
+
+1. Écrire le contrat, [APPEL](APPEL.md) : commande, valeurs, codes de retour, réponse pour un autre programme.
+2. `nova call` dans `nova/src/`, avec des valeurs typées. Aucun source n'est fabriqué à partir des valeurs reçues.
+3. Bibliothèque de calcul d'un déploiement par vagues, `examples/calculs/deploiement.nova`, et sa version à exécuter.
+4. `outils/deploiement.py` : calcul indépendant par énumération, au moins 500 cas, puis lecture du JSON par un vrai lecteur.
+
+**Preuve.** Les sept résultats demandés par Anthony, 0 écart avec l'énumération, erreurs distinguées de `false`, coût d'un appel mesuré.
+
+**État.** Écrit et réussi sur PC-B, en attente de la CI. 619 cas et 2 419 appels comparés, 31 demandes lues en JSON, 0 écart.
 
 ## SYS-05 | Interruptions et horloge
 

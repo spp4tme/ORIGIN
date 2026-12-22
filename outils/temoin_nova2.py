@@ -251,7 +251,9 @@ class Execution(nova1.Execution):
         raise Retour(valeur)
 
     def appeler(self, nom, arguments):
-        valeurs = [self.calculer(calcul) for _, calcul in arguments]
+        return self.entrer(nom, [self.calculer(calcul) for _, calcul in arguments])
+
+    def entrer(self, nom, valeurs):
         self.compter()
         appelant = self.variables, self.boucle
         fonction = self.fonctions[nom]
@@ -264,6 +266,14 @@ class Execution(nova1.Execution):
         raise AssertionError("fonction finie sans retour")
 
 
+def controler(texte):
+    """Étapes 2 à 4 : fonctions et instructions d'un source valide."""
+    fonctions, instructions = Analyse(nova1.decouper(texte, JETON)).programme()
+    Controle(fonctions).programme(instructions)
+    controler_appels(fonctions, instructions)
+    return fonctions, instructions
+
+
 def evaluer(octets, budget=BUDGET):
     """Renvoie (résultat, position, sortie, étapes) comme dans attendus.tsv."""
     try:
@@ -274,14 +284,28 @@ def evaluer(octets, budget=BUDGET):
         return nova1.evaluer(octets) + (0,)
     execution = Execution(budget)
     try:
-        fonctions, instructions = Analyse(nova1.decouper(texte, JETON)).programme()
-        Controle(fonctions).programme(instructions)
-        controler_appels(fonctions, instructions)
+        fonctions, instructions = controler(texte)
         execution = Execution(budget, fonctions)
         execution.bloc(instructions)
         return "ok", "-", "".join(execution.sortie), budget - execution.reste
     except Erreur as erreur:
         return erreur.code, situer(texte, erreur.indice), erreur.sortie, budget - execution.reste
+
+
+class Bibliotheque:
+    """Fonctions d'un source valide, appelées avec des valeurs comme le veut docs/APPEL.md."""
+
+    def __init__(self, octets):
+        self.texte = sans_bom(octets.decode("utf-8"))
+        self.fonctions, _ = controler(self.texte)
+
+    def appeler(self, nom, valeurs, budget=BUDGET):
+        """Renvoie (résultat, position, valeur, étapes). Recevoir les valeurs n'en coûte aucune."""
+        execution = Execution(budget, self.fonctions)
+        try:
+            return "ok", "-", execution.entrer(nom, valeurs), budget - execution.reste
+        except Erreur as erreur:
+            return erreur.code, situer(self.texte, erreur.indice), None, budget - execution.reste
 
 
 def lire_attendus():

@@ -13,6 +13,8 @@ pub struct Program {
     /// Dans l'ordre du source.
     pub(crate) functions: Vec<Function>,
     pub(crate) statements: Vec<Statement>,
+    /// Emplacement de la première instruction, s'il y en a une.
+    pub(crate) start: Option<Position>,
     /// Complété avec les noms : déclarations hors des fonctions, tous blocs confondus.
     pub(crate) variables: usize,
 }
@@ -169,6 +171,16 @@ impl fmt::Display for Type {
             Type::Integer => "un entier",
             Type::Boolean => "un booléen",
         })
+    }
+}
+
+impl Type {
+    /// Mot qui le désigne dans une signature.
+    pub(crate) const fn word(self) -> &'static str {
+        match self {
+            Type::Integer => "int",
+            Type::Boolean => "bool",
+        }
     }
 }
 

@@ -21,6 +21,7 @@ origin> programs
   premiers              298 octets
   somme                 130 octets
   tours                  59 octets
+  vagues                802 octets
 Pour en exécuter un : run, puis son nom. En arrière-plan : start, puis son nom.
 origin> start somme
 [1 somme] Lancé.
@@ -71,6 +72,14 @@ examples/tours.nova:2:7: erreur[N401]: variable « tour » inconnue ici
   |       ^^^^
   = conseil : déclarez-la plus haut avec let, dans ce bloc ou autour de lui
 ```
+
+Une fonction se calcule aussi directement depuis le terminal, avec ses propres valeurs et sans modifier le fichier. Ici, la durée d'une mise à jour de 30 postes, 4 à la fois, à 12 minutes par vague :
+
+```powershell
+cargo run -q -p nova -- call examples/calculs/deploiement.nova duree 30 4 12
+```
+
+La réponse est `96`. Le détail est dans [APPEL](docs/APPEL.md).
 
 Dans le noyau d'ORIGIN OS, démarré par QEMU, le même programme donne cette trace :
 
@@ -123,6 +132,7 @@ Elle ne voit que ses paramètres, rend toujours une valeur et ne peut pas s'appe
 | --- | --- | --- | --- | --- | --- |
 | Contrats NOVA-0 à NOVA-2, corpus et témoins Python | oui | sans objet | oui | oui | Acquis |
 | Interpréteur NOVA et commande `nova` | oui | oui | oui | oui | Acquis pour NOVA-2 |
+| Calcul d'une fonction depuis le PC, `nova call` | oui | oui | oui | oui | Acquis pour des entiers et des booléens |
 | Format `.nvc`, compilateur et machine virtuelle | oui | oui | oui | oui | Acquis pour NOVA-2 |
 | Noyau ORIGIN OS, démarré dans QEMU | oui | oui | oui | oui | Acquis : terminal interactif, plusieurs programmes NOVA à la fois et lanceur Windows |
 | Programme NOVA dans le noyau | oui | oui | oui | oui | Acquis pour NOVA-2 |
@@ -139,7 +149,7 @@ Les tests s'exécutent sur les machines de GitHub à chaque envoi de code. Le d�
 | `corpus` | Programmes et résultats attendus : 79 pour NOVA-0, 194 de plus pour NOVA-1, 111 pour NOVA-2, 353 fichiers `.nvc` valides ou non |
 | `system` | Ce que le noyau décide sans toucher au matériel, testé sur le PC |
 | `eve` | Exercices, candidats de contrôle et correcteur |
-| `examples` | Programmes de démonstration |
+| `examples` | Programmes de démonstration, et fonctions à appeler dans `examples/calculs` |
 | `kernel` | Noyau d'ORIGIN OS, construit à part |
 | `runner` | Ce qui exécute un programme NOVA dans ORIGIN OS, sans les droits du noyau |
 | `outils` | Contrôle du suivi, témoins indépendants, image et lanceur du noyau |

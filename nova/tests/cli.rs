@@ -2,6 +2,7 @@
 
 mod common;
 
+use std::ffi::OsStr;
 use std::fs;
 use std::process::Output;
 
@@ -92,6 +93,60 @@ fn functions_run_from_a_real_file() {
     }
 }
 
+fn call(request: &[&str]) -> Output {
+    let library = project("examples/calculs/deploiement.nova");
+    let mut arguments = vec!["call".as_ref(), library.as_os_str()];
+    arguments.extend(request.iter().map(AsRef::<OsStr>::as_ref));
+    nova(&arguments)
+}
+
+#[test]
+fn a_call_gives_only_the_result() {
+    for (request, expected) in [
+        (&["duree", "30", "4", "12"][..], "96\n"),
+        (&["tient", "30", "4", "12", "90"], "false\n"),
+        (&["minimum", "30", "12", "-90"], "-1\n"),
+    ] {
+        let output = call(request);
+        assert_eq!(stderr(&output), "", "{request:?}");
+        assert_eq!(output.stdout, expected.as_bytes(), "{request:?}");
+        assert_eq!(output.status.code(), Some(0), "{request:?}");
+    }
+}
+
+#[test]
+fn a_failed_call_tells_whose_fault_it_is() {
+    let largest = i64::MAX.to_string();
+    for (request, code, expected) in [
+        (
+            &["duree", &largest, "1", "2"][..],
+            4,
+            "deploiement.nova:21:39: erreur[N501]: ",
+        ),
+        (&["duree", "30", "4"], 2, "nova: erreur[N603]: "),
+        (
+            &["duree", "30", "4", "douze"],
+            2,
+            "nova: erreur[N604]: « douze »",
+        ),
+        (&["Duree", "30", "4", "12"], 2, "nova: erreur[N602]: "),
+    ] {
+        let output = call(request);
+        let message = stderr(&output);
+        assert!(message.contains(expected), "{message}");
+        assert_eq!(output.stdout, b"", "{request:?}");
+        assert_eq!(output.status.code(), Some(code), "{request:?}");
+    }
+    let program = project("examples/tours.nova");
+    let output = nova(&["call".as_ref(), program.as_os_str(), "tours".as_ref()]);
+    let message = stderr(&output);
+    assert!(
+        message.contains("tours.nova:1:1: erreur[N601]: "),
+        "{message}"
+    );
+    assert_eq!(output.status.code(), Some(1));
+}
+
 #[test]
 fn unknown_variable_is_shown_with_its_line() {
     let output = run_source("inconnue.nova", b"let tours = 6;\nprint(tour * 7);\n");
@@ -176,6 +231,9 @@ fn wrong_usage_is_explained_on_stderr() {
         &["run"],
         &["lancer", "a.nova"],
         &["run", "a.nova", "b.nova"],
+        &["call", "a.nova"],
+        &["call", "--budget", "5", "a.nova"],
+        &["call", "--rapide", "a.nova", "f"],
     ] {
         let output = nova(arguments);
         assert!(

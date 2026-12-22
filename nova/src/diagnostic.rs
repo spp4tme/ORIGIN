@@ -1,5 +1,6 @@
-//! Erreurs du langage. Codes et positions sont fixés par `docs/NOVA-0.md`,
-//! `docs/NOVA-1.md` et `docs/NOVA-2.md`, le texte des messages est libre.
+//! Erreurs du langage et des appels venus du PC. Codes et positions sont fixés par
+//! `docs/NOVA-0.md`, `docs/NOVA-1.md`, `docs/NOVA-2.md` et `docs/APPEL.md`, le texte des
+//! messages est libre.
 
 use nova_vm::Failure;
 pub use nova_vm::Position;
@@ -30,6 +31,12 @@ pub enum Code {
     MissingReturn,
     CyclicCall,
     TooManyCalls,
+    StatementOutsideFunctions,
+    UnknownFunction,
+    WrongValueCount,
+    MalformedValue,
+    ValueOutOfRange,
+    WrongValueType,
     /// Erreur survenue pendant l'exécution.
     Execution(Failure),
 }
@@ -61,6 +68,12 @@ impl Code {
             Code::MissingReturn => "N408",
             Code::CyclicCall => "N409",
             Code::TooManyCalls => "N410",
+            Code::StatementOutsideFunctions => "N601",
+            Code::UnknownFunction => "N602",
+            Code::WrongValueCount => "N603",
+            Code::MalformedValue => "N604",
+            Code::ValueOutOfRange => "N605",
+            Code::WrongValueType => "N606",
             Code::Execution(failure) => failure.code(),
         }
     }
@@ -106,7 +119,7 @@ impl Diagnostic {
                 "contrôlez le diviseur avant de diviser, par exemple avec if".to_string()
             }
             Failure::BudgetExhausted { .. } => {
-                "si la boucle doit bien finir, accordez plus d'étapes avec --budget".to_string()
+                "si le calcul doit bien finir, accordez plus d'étapes avec --budget".to_string()
             }
         };
         Diagnostic::new(Code::Execution(failure), position, 1, failure.to_string()).with_help(help)

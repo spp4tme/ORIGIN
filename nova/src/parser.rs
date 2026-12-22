@@ -54,12 +54,14 @@ pub(crate) fn parse(tokens: &[Token]) -> Parsed<Program> {
     while parser.accept("fn") {
         functions.push(parser.function()?);
     }
+    let next = parser.peek();
     let mut statements = Vec::new();
     while parser.peek().kind != EndOfFile {
         statements.push(parser.statement()?);
     }
     Ok(Program {
         functions,
+        start: (!statements.is_empty()).then_some(next.position),
         statements,
         variables: 0,
     })

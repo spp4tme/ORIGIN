@@ -1,0 +1,44 @@
+// 30 postes à mettre à jour, 12 minutes par vague : avec 4 postes à la fois, puis avec 5, et
+// combien au moins pour tenir dans un créneau. Les fonctions sont celles de
+// examples/calculs/deploiement.nova.
+
+// Nombre de vagues, la dernière pouvant être incomplète.
+fn vagues(postes: int, simultanes: int) -> int {
+    if postes < 1 || simultanes < 1 {
+        return -1;
+    }
+    return (postes - 1) / simultanes + 1;
+}
+
+// Durée totale, en minutes.
+fn duree(postes: int, simultanes: int, minutes: int) -> int {
+    if postes < 1 || simultanes < 1 || minutes < 1 {
+        return -1;
+    }
+    return vagues(postes, simultanes) * minutes;
+}
+
+// Vrai si tout finit dans le créneau, égalité comprise. Compare des nombres de vagues : une
+// durée pourrait dépasser 64 bits.
+fn tient(postes: int, simultanes: int, minutes: int, creneau: int) -> bool {
+    if postes < 1 || simultanes < 1 || minutes < 1 || creneau < 1 {
+        return false;
+    }
+    return vagues(postes, simultanes) <= creneau / minutes;
+}
+
+// Plus petit nombre de postes simultanés qui tient dans le créneau, ou -1 s'il n'y en a pas.
+fn minimum(postes: int, minutes: int, creneau: int) -> int {
+    if postes < 1 || minutes < 1 || creneau < minutes {
+        return -1;
+    }
+    return vagues(postes, creneau / minutes);
+}
+
+print(duree(30, 4, 12));
+print(tient(30, 4, 12, 90));
+print(minimum(30, 12, 90));
+print(duree(30, 5, 12));
+print(tient(30, 5, 12, 90));
+print(tient(30, 5, 12, 72));
+print(minimum(30, 12, 11));

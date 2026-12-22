@@ -49,6 +49,8 @@ Sur une machine qui ne peut pas lancer `nova`, le témoin exécute aussi un prog
 py -3 outils/temoin_nova2.py --executer examples/jumeaux.nova
 ```
 
+`py -3 outils/deploiement.py` vérifie de la même façon le calcul de [déploiement](APPEL.md) : `Déploiement : 19 cas fixes et 600 au hasard, 2419 appels, graine 1, moteur témoin, 0 écart(s).` Le premier écart serait conservé dans `target/deploiement`.
+
 Avec `--comparer target/release/nova.exe`, `temoin_nova2.py` et `temoin_nvc3.py`, les plus récents, confrontent le vrai moteur à leurs propres résultats, sur des programmes tirés au hasard. Voir [la validation](VALIDATION_MAISON.md), V-02 et V-04.
 
 ### Éprouver le correcteur d'EVE
@@ -169,10 +171,12 @@ Sur une machine qui en a le droit, donc pas PC-A. Les commandes complètes sont 
 
 | Commande | Résultat de référence sur GitHub |
 | --- | --- |
-| `cargo test` | 125 tests réussis, sous Windows et sous Linux |
+| `cargo test` | 127 tests réussis, sous Windows et sous Linux |
 | `cargo run -q -p nova -- run examples/tours.nova` | `42` |
 | `cargo run -q -p nova -- run examples/premiers.nova` | Les nombres premiers de `2` à `29`, puis `10` |
 | `cargo run -q -p nova -- run examples/fonctions.nova` | `42`, puis `true` |
+| `cargo run -q -p nova -- call examples/calculs/deploiement.nova duree 30 4 12` | `96` |
+| `py -3 outils/deploiement.py --moteur target/release/nova.exe` | Les mêmes 619 cas avec `nova call --json`, puis 31 demandes, 0 écart |
 | `cargo run -q -p nova -- run --budget 38 examples/compte-a-rebours.nova` | `3`, `2`, `1`, puis `erreur[B301]` en `2:1`, code 4. Avec 39 étapes, aucune erreur |
 | `py -3 outils/image.py --construire` | `deux constructions comparées, 0 écart(s)` |
 | `python3 outils/demarrer.py --demarrer` (Linux) | `origin : RÉUSSI`, `panique : PANIQUE`, `vide : DÉLAI DÉPASSÉ`, 0 écart |

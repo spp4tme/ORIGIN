@@ -1,7 +1,9 @@
 //! Commande `nova`. Seul endroit du paquet qui touche aux fichiers et au terminal.
 
+mod answer;
+
 use std::env;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Read, Write};
@@ -9,8 +11,9 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::{panic, thread};
 
+use answer::{Answer, Fault};
 use nova::diagnostic::Diagnostic;
-use nova::{MAX_SOURCE_BYTES, RunError};
+use nova::{MAX_SOURCE_BYTES, Refusal, RunError, Value};
 use nova_vm::format::MAX_FILE_BYTES;
 use nova_vm::{DEFAULT_BUDGET, Machine, Program, Stop};
 
@@ -20,11 +23,13 @@ Utilisation :
   nova compile <source.nova> <sortie.nvc>        traduit un source en bytecode
   nova exec [--budget <étapes>] <fichier.nvc>    exécute un bytecode avec la machine virtuelle
   nova dump <fichier.nvc>                        montre les instructions d'un bytecode
+  nova call [--budget <étapes>] [--json] <fichier.nova> <fonction> [valeur ...]
+                                                 calcule une fonction avec ces valeurs
   nova --help                                    affiche cette aide
   nova --version                                 affiche la version
 ";
 
-/// Codes de retour, fixés par `docs/NOVA-0.md` et `docs/NVC-1.md`.
+/// Codes de retour, fixés par `docs/NOVA-0.md`, `docs/NVC-1.md` et `docs/APPEL.md`.
 mod exit {
     pub const SUCCESS: u8 = 0;
     pub const REFUSED: u8 = 1;
@@ -65,18 +70,25 @@ fn work() -> Result<(), Failed> {
         [command, option, budget, file]
             if option == "--budget" && (command == "run" || command == "exec") =>
         {
-            match budget.to_str().map(str::parse) {
-                Some(Ok(budget)) if command == "run" => run(Path::new(file), budget),
-                Some(Ok(budget)) => exec(Path::new(file), budget),
-                _ => Err(fail(
-                    exit::USAGE,
-                    "nova: le budget doit être un nombre d'étapes\n",
-                )),
+            let (budget, file) = (parse_budget(budget)?, Path::new(file));
+            if command == "run" {
+                run(file, budget)
+            } else {
+                exec(file, budget)
             }
         }
         [command, file] if command == "dump" => dump(Path::new(file)),
+        [command, request @ ..] if command == "call" => call(request),
         _ => Err(fail(exit::USAGE, USAGE)),
     }
+}
+
+fn parse_budget(text: &OsStr) -> Result<u64, Failed> {
+    let budget = text.to_str().and_then(|text| text.parse().ok());
+    budget.ok_or_else(|| {
+        let message = "nova: le budget doit être un nombre d'étapes\n";
+        fail(exit::USAGE, message)
+    })
 }
 
 fn run(path: &Path, budget: u64) -> Result<(), Failed> {
@@ -111,6 +123,84 @@ fn compile(path: &Path, target: &Path) -> Result<(), Failed> {
         );
         fail(exit::INPUT_OUTPUT, &message)
     })
+}
+
+/// Les options viennent avant le fichier : après lui, `-5` ou `--json` sont des valeurs.
+fn call(mut request: &[OsString]) -> Result<(), Failed> {
+    let (mut budget, mut json) = (DEFAULT_BUDGET, false);
+    let answer = loop {
+        match request {
+            [option, rest @ ..] if option == "--json" => (json, request) = (true, rest),
+            [option, value, rest @ ..] if option == "--budget" => {
+                (budget, request) = (parse_budget(value)?, rest);
+            }
+            [file, function, values @ ..] if !file.as_encoded_bytes().starts_with(b"--") => {
+                break compute(Path::new(file), function, values, budget);
+            }
+            _ => return Err(fail(exit::USAGE, USAGE)),
+        }
+    };
+    if json {
+        print_text(&answer::to_json(&answer))?;
+        return answer.map(drop).map_err(|fault| fault.exit);
+    }
+    let (value, _) = answer.map_err(|fault| fail(fault.exit, &fault.text))?;
+    print_text(&format!("{value}\n"))
+}
+
+/// Un texte qui n'est pas en Unicode devient un nom inconnu ou une valeur mal écrite.
+fn compute(path: &Path, function: &OsStr, values: &[OsString], budget: u64) -> Answer {
+    let source = open(path, MAX_SOURCE_BYTES).map_err(unreadable)?;
+    let in_source = |exit, steps, diagnostic: Diagnostic| Fault {
+        exit,
+        steps,
+        code: Some(diagnostic.code.as_str()),
+        position: Some(diagnostic.position),
+        text: diagnostic.render(&path.display().to_string(), &source),
+        message: diagnostic.message,
+        help: diagnostic.help,
+    };
+    let program = nova::analyze(&source)
+        .and_then(|program| program.check_definitions_only().map(|()| program))
+        .map_err(|diagnostic| in_source(exit::REFUSED, 0, diagnostic))?;
+    let function = program.function(&function.to_string_lossy());
+    let function = function.map_err(misused)?;
+    let values = values
+        .iter()
+        .map(|text| Value::parse(&text.to_string_lossy()));
+    let values: Vec<_> = values.collect::<Result<_, _>>().map_err(misused)?;
+    let outcome = function.call(&values, budget).map_err(misused)?;
+    match outcome.result {
+        Ok(value) => Ok((value, outcome.steps)),
+        Err(diagnostic) => Err(in_source(exit::RUNTIME, outcome.steps, diagnostic)),
+    }
+}
+
+fn unreadable(message: String) -> Fault {
+    Fault {
+        exit: exit::INPUT_OUTPUT,
+        steps: 0,
+        code: None,
+        position: None,
+        text: format!("nova: {message}\n"),
+        message,
+        help: None,
+    }
+}
+
+fn misused(refusal: Refusal) -> Fault {
+    let code = refusal.code.as_str();
+    let help = refusal.help.as_ref();
+    let help = help.map_or_else(String::new, |help| format!("  = conseil : {help}\n"));
+    Fault {
+        exit: exit::USAGE,
+        steps: 0,
+        code: Some(code),
+        position: None,
+        text: format!("nova: erreur[{code}]: {}\n{help}", refusal.message),
+        message: refusal.message,
+        help: refusal.help,
+    }
 }
 
 /// Affichages de la machine virtuelle, dans la forme de l'interpréteur.
@@ -150,19 +240,17 @@ fn load<'f>(path: &Path, file: &'f [u8]) -> Result<Program<'f>, Failed> {
         .map_err(|refusal| fail(exit::BYTECODE, &format!("{}:{refusal}\n", path.display())))
 }
 
+fn read(path: &Path, max_bytes: usize) -> Result<Vec<u8>, Failed> {
+    open(path, max_bytes).map_err(|message| fail(exit::INPUT_OUTPUT, &format!("nova: {message}\n")))
+}
+
 /// Lit au plus un octet de trop, assez pour constater qu'un fichier est trop
 /// grand sans le charger en entier.
-fn read(path: &Path, max_bytes: usize) -> Result<Vec<u8>, Failed> {
+fn open(path: &Path, max_bytes: usize) -> Result<Vec<u8>, String> {
     let mut content = Vec::new();
     File::open(path)
         .and_then(|file| file.take(max_bytes as u64 + 1).read_to_end(&mut content))
-        .map_err(|error| {
-            let message = format!(
-                "nova: lecture de « {} » impossible : {error}\n",
-                path.display()
-            );
-            fail(exit::INPUT_OUTPUT, &message)
-        })?;
+        .map_err(|error| format!("lecture de « {} » impossible : {error}", path.display()))?;
     Ok(content)
 }
 
