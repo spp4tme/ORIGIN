@@ -117,3 +117,12 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - Code machine du noyau relu avec `dumpbin` : champs `58h` et `60h` de la table système, appels `38h`, `E8h` et `68h`, second essai avec une nouvelle clé, ports `3F8h` à `3FDh`. Conforme à la spécification recoupée.
 - **État.** Le noyau n'a jamais démarré : NON TESTÉ. Avec la cible UEFI : NON TESTÉ, V-06 préparée.
 - **Prochain geste.** OS-02, lanceur et verdicts.
+
+### 2026-12-22 10:37 UTC | S01 | OS-02
+
+- **Changement.** `outils/demarrer.py` : recherche de QEMU et de son micrologiciel, essai dans un dossier neuf, cinq verdicts. Le verdict « sans marqueur » du plan devient « trace incorrecte », qui couvre aussi un marqueur répété ou incomplet. Fiche V-07.
+- `py -3 outils/demarrer.py` (racine) : RÉUSSI, code 0, 17 situations, 0 écart, 5,4 s.
+- Contrôle négatif : 11 défauts plantés dans des copies. 2 échappaient à l'épreuve, complétée depuis. Les 11 sont signalés.
+- `py -3 outils/demarrer.py --demarrer` : LANCEMENT IMPOSSIBLE, QEMU absent, code 1. C'est la réponse attendue sur PC-A.
+- **État.** Premier démarrage : NON TESTÉ, V-07 préparée. Les options de QEMU viennent de sa documentation.
+- **Prochain geste.** INT-01, lecture d'un `.nvc` par le noyau.

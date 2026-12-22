@@ -47,17 +47,33 @@ Deux options du compilateur rendent les octets reproductibles. `/brepro` remplac
 
 ## Démarrage vérifié
 
-Chaque essai utilise une VM neuve, une image reconstruite et un nouveau fichier de trace. Le réseau est coupé. Le lanceur n'arrête que le processus qu'il a créé.
+`outils/demarrer.py` reconstruit les images, puis donne à chacune une VM neuve et un dossier neuf dans `target/demarrage`. La VM travaille sur une copie de l'image, sans réseau. Le lanceur n'arrête que le processus qu'il a créé.
 
-| Verdict | Condition |
+```powershell
+py -3 outils/demarrer.py --demarrer
+```
+
+Le noyau doit écrire ces trois lignes sur le port série, puis éteindre la machine. La quantité de mémoire dépend du micrologiciel, elle doit seulement être positive.
+
+```text
+ORIGIN noyau 0.1.0
+ORIGIN memoire 245000 Kio
+ORIGIN fin
+```
+
+QEMU enregistre le port série dans `trace.txt`. Le lanceur lit ce fichier et n'y écrit jamais. Le micrologiciel utilise le même port : seules comptent les lignes qui commencent par `ORIGIN`.
+
+| Verdict | Condition, examinée dans cet ordre |
 | --- | --- |
-| RÉUSSI | Le marqueur attendu est présent une seule fois, puis la VM s'éteint dans le délai |
-| PANIQUE | La trace contient une ligne de panique du noyau |
-| SANS MARQUEUR | La VM s'éteint sans avoir écrit le marqueur |
+| PANIQUE | La trace contient une ligne `ORIGIN panique` |
 | DÉLAI DÉPASSÉ | La VM tourne encore à la fin du délai, même si le marqueur est là |
 | LANCEMENT IMPOSSIBLE | QEMU, le micrologiciel ou l'image manque, ou QEMU rend une erreur |
+| RÉUSSI | Les lignes attendues, dans l'ordre et une seule fois, puis une extinction dans le délai |
+| TRACE INCORRECTE | La VM s'éteint sans cette trace exacte : ligne absente, répétée ou imprévue |
 
-Avant de croire un succès, le lanceur doit refuser une trace vide, une trace d'un essai précédent, une image sans `BOOTX64.EFI` et un noyau construit pour paniquer.
+Les trois images doivent donner trois verdicts : RÉUSSI pour `origin.img`, PANIQUE pour `panique.img`, DÉLAI DÉPASSÉ pour `vide.img`, où le micrologiciel attend en vain de quoi démarrer.
+
+`py -3 outils/demarrer.py` éprouve le lanceur sans QEMU, avec un faux processus qui joue 17 situations : trace vide, trace d'un essai précédent, marqueur répété ou cité dans une autre ligne, panique, blocage, erreur, fichier manquant.
 
 ## Contraintes du noyau
 
@@ -79,6 +95,7 @@ Rien n'est téléchargé sans l'accord d'Anthony. VirtualBox et VMware Workstati
 
 ## Ce qui reste à confirmer au premier démarrage
 
+- QEMU accepte les options du lanceur. Elles viennent de sa documentation, aucune n'a pu être essayée.
 - L'extinction par `ResetSystem` fonctionne avec le micrologiciel de QEMU. Il a le droit de ne rien faire. Le noyau met alors le processeur en attente et le lanceur conclut à un délai dépassé.
 - Le micrologiciel accepte un volume FAT sans table de partitions.
 - La durée réelle d'un démarrage, pour fixer le délai maximal. Valeur de départ : 60 secondes.

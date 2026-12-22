@@ -68,6 +68,14 @@ py -3 outils/image.py --construire --controle
 
 Résultat de référence : `Images de contrôle, à ne pas démarrer : deux constructions comparées, 0 écart(s).`, code 0. Un écart nomme la règle non respectée.
 
+### Éprouver le lanceur du noyau sans QEMU
+
+```powershell
+py -3 outils/demarrer.py
+```
+
+Résultat de référence : `Lanceur : 17 situations, 0 écart(s).`, code 0, en six secondes environ. Un faux QEMU joue chaque situation. Un écart montre le verdict obtenu et celui attendu.
+
 ### Contrôler le noyau
 
 Depuis le dossier `kernel`. La cible est donnée à la main, car la cible UEFI manque sur PC-A.
@@ -107,4 +115,4 @@ Un refus signifie que les deux copies ont divergé. Ne rien forcer : lire `git l
 | --- | --- | --- |
 | Toutes celles de [VALIDATION_MAISON](VALIDATION_MAISON.md) | Tester les lots `A_VALIDER` | Exécution bloquée sur PC-A. À lancer sur une machine autorisée |
 | `rustup target add x86_64-unknown-uefi`, puis `py -3 outils/image.py --construire` | Construire l'image démarrable (OS-01) | Téléchargement de 25,1 Mo depuis le serveur officiel de Rust, accord nécessaire |
-| `winget install SoftwareFreedomConservancy.QEMU` | Démarrer ORIGIN OS dans une VM (OS-02) | Installation de 190,0 Mo, version 11.2.0, accord nécessaire |
+| `winget install SoftwareFreedomConservancy.QEMU`, puis `py -3 outils/demarrer.py --demarrer` | Démarrer ORIGIN OS dans une VM (OS-02) | Installation de 190,0 Mo, version 11.2.0, accord nécessaire |

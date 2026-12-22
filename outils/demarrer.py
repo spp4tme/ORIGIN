@@ -1,0 +1,228 @@
+"""Démarre les images d'ORIGIN OS dans QEMU et juge leur trace série.
+
+Chaque essai a un dossier neuf dans target/demarrage, avec sa copie de l'image. Le réseau
+est coupé, et seul le processus créé ici est arrêté. Python 3.8+, bibliothèque standard.
+
+  py -3 outils/demarrer.py                     éprouve le lanceur avec de faux QEMU
+  py -3 outils/demarrer.py --demarrer          construit puis démarre les trois images
+  py -3 outils/demarrer.py --demarrer origin   construit tout, n'en démarre qu'une
+"""
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import image
+
+REUSSI, PANIQUE, DELAI = "RÉUSSI", "PANIQUE", "DÉLAI DÉPASSÉ"
+IMPOSSIBLE, INCORRECTE = "LANCEMENT IMPOSSIBLE", "TRACE INCORRECTE"
+
+# Ce que le noyau doit écrire, dans cet ordre, une seule fois et rien d'autre.
+ATTENDU = (r"ORIGIN noyau \d+\.\d+\.\d+", r"ORIGIN memoire [1-9]\d* Kio", r"ORIGIN fin")
+# Verdicts admis pour les images de outils/image.py. Sans noyau, le micrologiciel attend.
+IMAGES = {"origin": (REUSSI,), "panique": (PANIQUE,), "vide": (DELAI, INCORRECTE)}
+
+MICROLOGICIEL = ("edk2-x86_64-code.fd", "edk2-i386-vars.fd")  # livré avec QEMU
+# La machine n'a que ce qui est écrit ici, et ne voit que les fichiers de son essai.
+OPTIONS = (
+    "-nodefaults", "-nic", "none", "-display", "none", "-no-reboot",
+    "-machine", "q35", "-m", "256M", "-serial", "file:trace.txt",
+    "-drive", "if=pflash,format=raw,unit=0,readonly=on,file=code.fd",
+    "-drive", "if=pflash,format=raw,unit=1,file=variables.fd",
+    "-drive", "format=raw,file=image.img",
+)
+
+
+def trouver_qemu(choix=None):
+    """Chemins de QEMU et de son micrologiciel. Lève FileNotFoundError s'il en manque un."""
+    candidats = [choix] if choix else [
+        shutil.which("qemu-system-x86_64"),
+        os.path.join(os.environ.get("ProgramFiles", ""), "qemu", "qemu-system-x86_64.exe")]
+    binaire = next((Path(c).resolve() for c in candidats if c and Path(c).is_file()), None)
+    if binaire is None:
+        raise FileNotFoundError("QEMU est introuvable")
+    base = binaire.parent
+    for dossier in (base / "share", base, base.parent / "share" / "qemu"):
+        fichiers = [dossier / nom for nom in MICROLOGICIEL]
+        if all(fichier.is_file() for fichier in fichiers):
+            return binaire, fichiers
+    raise FileNotFoundError("%s et %s sont introuvables près de QEMU" % MICROLOGICIEL)
+
+
+def lignes_noyau(trace):
+    """Lignes écrites par le noyau, débarrassées de celles du micrologiciel."""
+    lignes = trace.decode("utf-8", "replace").replace("\r", "").split("\n")
+    return [ligne for ligne in lignes if ligne.startswith("ORIGIN")]
+
+
+def juger(trace, code):
+    """Verdict d'un essai. Le code de sortie vaut None quand il a fallu l'interrompre."""
+    lignes = lignes_noyau(trace)
+    if any(ligne.startswith("ORIGIN panique") for ligne in lignes):
+        return PANIQUE
+    if code is None:
+        return DELAI
+    if code != 0:
+        return IMPOSSIBLE
+    conforme = len(lignes) == len(ATTENDU) and all(map(re.fullmatch, ATTENDU, lignes))
+    return REUSSI if conforme else INCORRECTE
+
+
+def essayer(qemu, micrologiciel, source, delai, parent):
+    """Démarre une copie de l'image. Renvoie (verdict, dossier de l'essai, durée)."""
+    parent.mkdir(parents=True, exist_ok=True)
+    prefixe = time.strftime("%Y%m%d-%H%M%S-") + source.stem + "-"
+    dossier = Path(tempfile.mkdtemp(prefix=prefixe, dir=str(parent)))
+    debut = time.monotonic()
+    with open(dossier / "qemu.txt", "wb") as messages:
+        try:
+            for origine, nom in zip((*micrologiciel, source), ("code.fd", "variables.fd", "image.img")):
+                shutil.copyfile(str(origine), str(dossier / nom))
+            processus = subprocess.Popen([*map(str, qemu), *OPTIONS], cwd=str(dossier),
+                                         stdin=subprocess.DEVNULL, stdout=messages, stderr=messages)
+        except OSError as erreur:
+            messages.write(str(erreur).encode("utf-8"))
+            return IMPOSSIBLE, dossier, 0.0
+        try:
+            code = processus.wait(timeout=delai)
+        except subprocess.TimeoutExpired:
+            code = None
+        finally:
+            if processus.poll() is None:
+                processus.kill()
+                processus.wait()
+    trace = dossier / "trace.txt"
+    octets = trace.read_bytes() if trace.is_file() else b""
+    return juger(octets, code), dossier, time.monotonic() - debut
+
+
+# Se comporte comme QEMU vu du lanceur : écrit la trace, abîme son disque, attend, s'arrête.
+FAUX_QEMU = """
+import json, sys, time
+texte, attente, code = json.loads(sys.argv[1])
+if texte is not None:
+    with open(sys.argv[sys.argv.index("-serial") + 1][len("file:"):], "wb") as trace:
+        trace.write(texte.encode())
+with open("image.img", "ab") as disque:
+    disque.write(b"abime")
+time.sleep(attente)
+sys.exit(code)
+"""
+
+
+def eprouver():
+    """Soumet au lanceur des situations dont le verdict est connu. Renvoie les écarts."""
+    complet = "\r\nORIGIN noyau 0.1.0\r\nORIGIN memoire 245000 Kio\r\nORIGIN fin\r\n"
+    panique = "\r\nORIGIN noyau 0.1.0\r\n\r\nORIGIN panique panicked at src/main.rs:1:1:\r\n"
+    blocage = 60  # secondes, bien au-delà du délai de ces essais
+    situations = (
+        ("démarrage complet", complet, 0, 0, REUSSI),
+        ("micrologiciel bavard", "\x1b[2J\x1b[01;01HBdsDxe: volume ORIGIN" + complet, 0, 0, REUSSI),
+        ("trace vide", "", 0, 0, INCORRECTE),
+        ("noyau arrêté en route", "\r\nORIGIN noyau 0.1.0\r\n", 0, 0, INCORRECTE),
+        ("marqueur répété", complet * 2, 0, 0, INCORRECTE),
+        ("marqueur cité dans une ligne", "\r\n> " + complet.replace("\r\n", " "), 0, 0, INCORRECTE),
+        ("ligne presque juste", complet.replace("fin", "fin bis"), 0, 0, INCORRECTE),
+        ("aucune mémoire libre", complet.replace("245000", "0"), 0, 0, INCORRECTE),
+        ("panique", panique, 0, 0, PANIQUE),
+        ("panique puis blocage", panique, blocage, 0, PANIQUE),
+        ("marqueur puis blocage", complet, blocage, 0, DELAI),
+        ("blocage muet", "", blocage, 0, DELAI),
+        ("erreur de QEMU", complet, 0, 1, IMPOSSIBLE),
+    )
+    apres_un_succes = ("aucune trace après un essai réussi", None, 0, 0, INCORRECTE)
+    ecarts = []
+
+    def exiger(nom, obtenu, attendu):
+        if obtenu != attendu:
+            ecarts.append("%s : %s au lieu de %s" % (nom, obtenu, attendu))
+
+    with tempfile.TemporaryDirectory() as temporaire:
+        base = Path(temporaire)
+        essais, partage, source = base / "essais", base / "qemu" / "share", base / "origin.img"
+        partage.mkdir(parents=True)
+        source.write_bytes(b"image")
+        faux = partage.parent / "qemu-system-x86_64.exe"
+        for fichier in (faux, *(partage / nom for nom in MICROLOGICIEL)):
+            fichier.write_bytes(b"")
+        binaire, micrologiciel = trouver_qemu(str(faux))
+        exiger("recherche de QEMU", (binaire, micrologiciel[0].parent), (faux.resolve(), partage.resolve()))
+
+        def jouer(situation):
+            nom, texte, attente, code, attendu = situation
+            commande = [sys.executable, "-c", FAUX_QEMU, json.dumps([texte, attente, code])]
+            exiger(nom, essayer(commande, micrologiciel, source, 5 if attente else 60, essais)[0], attendu)
+
+        with ThreadPoolExecutor(4) as ensemble:
+            list(ensemble.map(jouer, situations))
+        jouer(apres_un_succes)
+        exiger("image d'origine", source.read_bytes(), b"image")
+        absent = base / "absent"
+        for nom, qemu, fichiers, disque in (("QEMU absent", [absent], micrologiciel, source),
+                                            ("micrologiciel absent", [faux], [absent, absent], source),
+                                            ("image absente", [faux], micrologiciel, absent)):
+            exiger(nom, essayer(qemu, fichiers, disque, 60, essais)[0], IMPOSSIBLE)
+        micrologiciel[0].unlink()
+        for nom, choix in (("recherche sans micrologiciel", faux), ("recherche sans QEMU", absent)):
+            try:
+                exiger(nom, trouver_qemu(str(choix)), "un refus")
+            except FileNotFoundError:
+                pass
+    return ecarts, len(situations) + 4
+
+
+def demarrer(noms, choix, delai):
+    """Reconstruit les images, démarre celles demandées et compare leurs verdicts."""
+    try:
+        qemu, micrologiciel = trouver_qemu(choix)
+    except FileNotFoundError as erreur:
+        print("%s : %s. Voir docs/VALIDATION_MAISON.md, V-07." % (IMPOSSIBLE, erreur))
+        return 1
+    version = subprocess.run([str(qemu), "--version"], stdout=subprocess.PIPE).stdout
+    print(version.decode("utf-8", "replace").split("\n")[0].strip())
+    if image.construire(controle=False):
+        return 1
+    ecarts = 0
+    for nom in noms:
+        source = image.RACINE / "target" / "image" / (nom + ".img")
+        verdict, dossier, duree = essayer([qemu], micrologiciel, source, delai, image.RACINE / "target" / "demarrage")
+        ecarts += verdict not in IMAGES[nom]
+        print("\n%s : %s en %.1f s, attendu %s" % (nom, verdict, duree, " ou ".join(IMAGES[nom])))
+        trace = dossier / "trace.txt"
+        for ligne in lignes_noyau(trace.read_bytes() if trace.is_file() else b""):
+            print("  | " + ligne)
+        messages = (dossier / "qemu.txt").read_bytes().decode("utf-8", "replace").strip()
+        if messages:
+            print("  QEMU : " + messages)
+        print("  Dossier : %s" % dossier.relative_to(image.RACINE))
+    print("\nDémarrage : %d image(s), %d écart(s)." % (len(noms), ecarts))
+    return 1 if ecarts else 0
+
+
+def main():
+    options = argparse.ArgumentParser(description="Démarrage vérifié d'ORIGIN OS dans QEMU.")
+    options.add_argument("--demarrer", nargs="*", choices=list(IMAGES), metavar="IMAGE",
+                         help="démarre ces images, toutes par défaut : " + ", ".join(IMAGES))
+    options.add_argument("--qemu", help="chemin de qemu-system-x86_64, s'il n'est pas trouvé seul")
+    options.add_argument("--delai", type=int, default=60, help="secondes laissées à chaque machine")
+    choix = options.parse_args()
+    if choix.demarrer is not None:
+        return demarrer(choix.demarrer or list(IMAGES), choix.qemu, choix.delai)
+    ecarts, situations = eprouver()
+    for ecart in ecarts:
+        print("ÉCART", ecart)
+    print("Lanceur : %d situations, %d écart(s)." % (situations, len(ecarts)))
+    return 1 if ecarts else 0
+
+
+if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
+    raise SystemExit(main())

@@ -49,6 +49,7 @@ Le noyau a ses propres fiches, à partir de V-06. Elles demandent des outils en 
 | Éditeur de liens C++ | Build Tools 2022, charge « Développement Desktop en C++ » | Une compilation Rust aboutit | `winget install Microsoft.VisualStudio.2022.BuildTools`, puis cocher la charge |
 | Python | 3.8 | `py -3 --version` | `winget install Python.Python.3.12` |
 | Cible Rust UEFI, 25,1 Mo, pour le noyau seulement | celle de Rust | `rustup target list --installed` | `rustup target add x86_64-unknown-uefi` |
+| QEMU, 190,0 Mo, pour le noyau seulement | 11.2.0 visée | `& "$env:ProgramFiles\qemu\qemu-system-x86_64.exe" --version` | `winget install SoftwareFreedomConservancy.QEMU` |
 
 Première fois, dans le dossier parent de ton choix :
 
@@ -275,7 +276,7 @@ py -3 outils/image.py --construire
 
 Cette réussite permet aussi d'adopter D-010 dans [les décisions](DECISIONS.md).
 
-**En dépendent.** Le premier démarrage (OS-02) et tout le système.
+**En dépendent.** Le premier démarrage (V-07) et tout le système.
 
 **Si ça échoue.**
 
@@ -283,6 +284,38 @@ Cette réussite permet aussi d'adopter D-010 dans [les décisions](DECISIONS.md)
 - `deux constructions donnent deux noyaux différents` : comparer les fichiers `origin-kernel.efi` de `target/kernel/essai-1` et `essai-2` avec `fc.exe /b`. Des écarts dans les premiers 200 octets désignent la date, ailleurs un chemin ou un identifiant de débogage. Les options sont dans `kernel/.cargo/config.toml`.
 - `undefined symbol` pendant la compilation : relever le nom. Une fonction de base attendue de la cible UEFI manque.
 - Un autre `ÉCART` nomme la règle non respectée. Elle est dans `defauts_efi` ou `lire_volume`, dans `outils/image.py`.
+
+### V-07 | Premier démarrage (OS-02)
+
+**Prérequis.** V-06 réussie et QEMU. Le lanceur le trouve seul dans son dossier d'installation habituel.
+
+```powershell
+py -3 outils/demarrer.py
+```
+
+```powershell
+py -3 outils/demarrer.py --demarrer
+```
+
+**Attendu.**
+
+- `Lanceur : 17 situations, 0 écart(s).`
+- `origin : RÉUSSI` avec ses trois lignes, `panique : PANIQUE` avec le fichier et la ligne de la panique, `vide : DÉLAI DÉPASSÉ` au bout d'une minute.
+- `Démarrage : 3 image(s), 0 écart(s).`
+- Noter au journal la version de QEMU, la durée d'`origin` et la mémoire annoncée.
+
+**En dépendent.** L'exécution de NOVA dans le noyau (INT-01), puis les interruptions, la mémoire et les tâches (SYS-01).
+
+**Si ça échoue.** Chaque essai laisse son dossier, indiqué à l'écran : `trace.txt` pour le port série, `qemu.txt` pour les messages de QEMU. Pour ne relancer qu'une image : `py -3 outils/demarrer.py --demarrer origin`.
+
+| Verdict | Piste |
+| --- | --- |
+| LANCEMENT IMPOSSIBLE | Lire `qemu.txt`. Une option peut être refusée par cette version. QEMU installé ailleurs : ajouter `--qemu` et son chemin |
+| DÉLAI DÉPASSÉ, aucune ligne `ORIGIN` | Lire `trace.txt`. Presque vide : machine lente, essayer `--delai 180`. Avec un message du micrologiciel : il n'a pas reconnu l'image |
+| DÉLAI DÉPASSÉ après `ORIGIN fin` | Le noyau marche, mais le micrologiciel ignore l'extinction. Voir `shut_down` dans `kernel/src/machine.rs` |
+| TRACE INCORRECTE, aucune ligne `ORIGIN` | La VM s'est arrêtée avant le port série. Suspecter `leave_firmware` dans `kernel/src/machine.rs` |
+| TRACE INCORRECTE, lignes manquantes | Le défaut est juste après la dernière ligne reçue, dans `kernel/src/main.rs` |
+| PANIQUE sur `origin` | La ligne de panique donne le fichier et la ligne du noyau |
 
 ## Diagnostic
 
@@ -340,6 +373,10 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
   - [ ] Constructeur : 6 volumes, 0 écart
   - [ ] Deux constructions identiques avec la cible UEFI
   - [ ] Empreinte du noyau notée au journal
+- [ ] **V-07, premier démarrage** (OS-02). Débloque INT-01 et SYS-01.
+  - [ ] Lanceur : 17 situations, 0 écart
+  - [ ] `origin` : RÉUSSI, `panique` : PANIQUE, `vide` : DÉLAI DÉPASSÉ
+  - [ ] Version de QEMU et durée notées au journal
 
 ## Consigner un résultat
 

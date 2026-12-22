@@ -43,6 +43,7 @@ Trois façons d'exécuter, à ne pas confondre :
 | Générateur EVE | Consigne publique | Fragment candidat | À définir | Prévu, EVE-02 |
 | Noyau ORIGIN OS | Image contenant un `.nvc` | Sortie série | `kernel`, voir le [plan](DEMARRAGE-OS.md) | Noyau minimal écrit, jamais démarré (OS-01). Aucun `.nvc` pour l'instant |
 | Constructeur d'image | Noyau compilé et fichiers à embarquer | Volume FAT16 reproductible | `outils/image.py` | Testé, sauf avec la cible UEFI (OS-01) |
+| Lanceur du noyau | Images, QEMU et son micrologiciel | Verdict et trace série | `outils/demarrer.py` | Testé avec de faux QEMU (OS-02) |
 | Laboratoire EVOLUTION | Référence et variante | Rapport comparatif | À définir | Prévu, EVO-01 |
 
 ## Dépendances interdites
