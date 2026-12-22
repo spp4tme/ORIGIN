@@ -2,32 +2,34 @@
 
 Les trois premières colonnes sont utilisées par l’outil facultatif de suivi. Séparer plusieurs dépendances par une virgule. Garder les identifiants stables, même si les priorités changent. La cible actuelle figure dans [la reprise](REPRISE.md). Les preuves datées sont dans [le journal](JOURNAL.md).
 
-| ID | Statut | Dépendances | Résultat à démontrer |
-| --- | --- | --- | --- |
-| ORG-01 | VALIDE | - | Environnement identifié, suivi opérationnel et architecture initiale |
-| NOVA-01 | VALIDE | ORG-01 | Grammaire et exemples de référence de NOVA-0 |
-| NOVA-02 | PRET | NOVA-01 | Premier calcul depuis un vrai fichier, erreurs comprises |
-| NOVA-03 | ATTENTE | NOVA-02 | Démo tours, tests positifs et négatifs, guide vérifié |
-| NOVA-04 | ATTENTE | NOVA-03 | Format .nvc versionné et compilation reproductible |
-| NOVA-05 | ATTENTE | NOVA-04 | Machine virtuelle bornée et comparaison à la référence |
-| OS-01 | PRET | ORG-01 | Image x86-64 reproductible et plan de démarrage |
-| OS-02 | ATTENTE | OS-01 | Nouveau démarrage QEMU et trace série vérifiée |
-| INT-01 | ATTENTE | OS-02, NOVA-05 | Même calcul sur l’hôte et le noyau pour deux programmes |
-| EVE-01 | ATTENTE | NOVA-03 | Correcteur indépendant évalué sur des candidats contrôlés |
-| EVE-02 | ATTENTE | EVE-01, NOVA-05 | Première génération locale isolée et résultats de référence |
-| EVE-03 | ATTENTE | EVE-02 | Expérience d’adaptation avec comparaison indépendante |
-| INT-02 | ATTENTE | INT-01, EVE-02 | Candidat réellement généré puis exécuté et contrôlé dans la VM |
-| NOVA-06 | ATTENTE | NOVA-05 | Fonctions, types, modules et sémantique mémoire à décomposer |
-| NOVA-07 | ATTENTE | NOVA-06 | Compilation native et reconstruction du compilateur en NOVA |
-| SYS-01 | ATTENTE | OS-02 | Temps, mémoire, tâches et isolation à décomposer |
-| SYS-02 | ATTENTE | SYS-01, INT-01 | Console, fichiers, shell et programmes utilisateurs |
-| SYS-03 | ATTENTE | SYS-02, NOVA-07 | Migration vérifiée d’un premier composant en NOVA |
-| EVO-01 | ATTENTE | INT-02 | Comparaison reproductible d’une variante à la référence |
+| ID | Statut | Dépendances | Résultat à démontrer | Développé | Compilé | Statique | Testé |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| ORG-01 | VALIDE | - | Environnement identifié, suivi opérationnel et architecture initiale | oui | - | oui | - |
+| NOVA-01 | VALIDE | ORG-01 | Grammaire et exemples de référence de NOVA-0 | oui | - | oui | oui |
+| NOVA-02 | A_VALIDER | NOVA-01 | Premier calcul depuis un vrai fichier, erreurs comprises | oui | oui | oui | non |
+| NOVA-03 | PRET | NOVA-02 | Démo tours, tests positifs et négatifs, guide vérifié | non | non | non | non |
+| NOVA-04 | ATTENTE | NOVA-03 | Format .nvc versionné et compilation reproductible | non | non | non | non |
+| NOVA-05 | ATTENTE | NOVA-04 | Machine virtuelle bornée et comparaison à la référence | non | non | non | non |
+| OS-01 | PRET | ORG-01 | Image x86-64 reproductible et plan de démarrage | plan | non | non | non |
+| OS-02 | ATTENTE | OS-01 | Nouveau démarrage QEMU et trace série vérifiée | non | non | non | non |
+| INT-01 | ATTENTE | OS-02, NOVA-05 | Même calcul sur l’hôte et le noyau pour deux programmes | non | non | non | non |
+| EVE-01 | ATTENTE | NOVA-03 | Correcteur indépendant évalué sur des candidats contrôlés | non | non | non | non |
+| EVE-02 | ATTENTE | EVE-01, NOVA-05 | Première génération locale isolée et résultats de référence | non | non | non | non |
+| EVE-03 | ATTENTE | EVE-02 | Expérience d’adaptation avec comparaison indépendante | non | non | non | non |
+| INT-02 | ATTENTE | INT-01, EVE-02 | Candidat réellement généré puis exécuté et contrôlé dans la VM | non | non | non | non |
+| NOVA-06 | ATTENTE | NOVA-05 | Fonctions, types, modules et sémantique mémoire à décomposer | non | non | non | non |
+| NOVA-07 | ATTENTE | NOVA-06 | Compilation native et reconstruction du compilateur en NOVA | non | non | non | non |
+| SYS-01 | ATTENTE | OS-02 | Temps, mémoire, tâches et isolation à décomposer | non | non | non | non |
+| SYS-02 | ATTENTE | SYS-01, INT-01 | Console, fichiers, shell et programmes utilisateurs | non | non | non | non |
+| SYS-03 | ATTENTE | SYS-02, NOVA-07 | Migration vérifiée d’un premier composant en NOVA | non | non | non | non |
+| EVO-01 | ATTENTE | INT-02 | Comparaison reproductible d’une variante à la référence | non | non | non | non |
 
 ## Comment tenir ce registre
 
 - `ATTENTE` correspond à un lot futur ou dépendant d’un autre résultat. `PRET` signifie que les prérequis sont satisfaits et que le lot est suffisamment défini.
+- `A_VALIDER` signifie « en attente de validation à domicile » : le lot est écrit, compilé et vérifié statiquement, mais ses tests n'ont pas été exécutés. On peut développer la suite dessus. Il ne compte jamais comme réussi. Les commandes à lancer sont dans [la validation à domicile](VALIDATION_MAISON.md).
 - `EN_COURS` identifie le seul lot actif. `BLOQUE` demande un motif et une condition de déblocage dans la fiche. Les travaux indépendants peuvent avancer.
+- Les quatre dernières colonnes disent ce qui est acquis. **Développé** : le code ou le document est écrit. **Compilé** : `cargo build` et `cargo test --no-run` réussissent. **Statique** : format conforme, Clippy sans avertissement, relecture face au contrat. **Testé** : le comportement a été observé en exécutant le lot. `partiel` renvoie à la fiche, `-` veut dire sans objet.
 - Pour passer à `VALIDE`, relier la fiche à une entrée datée du journal et montrer que tous ses critères sont satisfaits. Si le comportement régresse, rouvrir le lot concerné et signaler les preuves en aval à recontrôler.
 - En fin de lot, préparer la prochaine fiche, sélectionner la prochaine tâche prête et actualiser la cible. Si une tâche est trop grosse, créer des sous-tâches avec de nouveaux ID et ajuster les dépendances.
 - Conserver une fiche courte par lot proche. Pour les lots éloignés, détailler le contrat et la preuve avant de les activer.
@@ -67,6 +69,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Exécuter le binaire depuis le terminal sur les cas annoncés. Noter la commande, les résultats et les fonctionnalités que cette tranche n’implémente pas encore. Si la compilation est impossible, le lot reste ouvert.
 
+**État.** A_VALIDER le 2026-12-22. Code dans `crates/nova`, compilé et vérifié statiquement. Aucun test exécuté : PC-A bloque les exécutables fraîchement compilés. À lancer : V-01 de la [validation à domicile](VALIDATION_MAISON.md).
+
 ## NOVA-03 | Démonstration reproductible
 
 **But.** Couvrir tout le contrat de NOVA-0 et le présenter dans `README.md`.
@@ -76,3 +80,15 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 3. Mettre à jour `docs/COMMANDES.md` avec les commandes réellement utilisées. Tester la procédure depuis la racine.
 
 **Preuve.** Résultats réels et contrôles négatifs datés. Une fois la démo réussie, préparer NOVA-04. OS-01 ou EVE-01 peuvent avancer séparément lorsque leurs prérequis sont remplis.
+
+## OS-01 | Image et plan de démarrage
+
+**But.** Savoir comment le noyau démarre, avec quels outils, et produire une image que l'on peut reconstruire à l'identique.
+
+1. Comparer les façons de démarrer un noyau x86-64 écrit en Rust et retenir celle qui demande le moins de code étranger.
+2. Écrire le plan : chaîne de démarrage, trace attendue, arrêt, délai, critères d'échec, outils et leur source.
+3. Écrire le noyau minimal, construire l'image deux fois depuis zéro et comparer les empreintes. Contrôler l'image sans la démarrer.
+
+**Preuve.** Deux constructions propres donnent la même empreinte, et le fichier relu dans l'image est identique à celui du compilateur. Le démarrage lui-même relève d'OS-02.
+
+**État.** [Plan](DEMARRAGE-OS.md) écrit, décision D-010 proposée. Noyau et image à écrire.

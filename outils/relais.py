@@ -8,7 +8,9 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 ID = r"[A-Z][A-Z0-9]*-[0-9]+"
-STATES = {"ATTENTE", "PRET", "EN_COURS", "BLOQUE", "VALIDE"}
+STATES = {"ATTENTE", "PRET", "EN_COURS", "BLOQUE", "A_VALIDER", "VALIDE"}
+# A_VALIDER : écrit, compilé et relu, mais ses tests n’ont pas encore été exécutés.
+WORKABLE = {"PRET", "EN_COURS", "A_VALIDER"}
 
 
 def inspect_git():
@@ -79,14 +81,16 @@ def check(reprise, tasks):
     if target and target != "AUCUNE":
         if target not in table:
             errors.append("Cible inconnue du registre.")
-        elif table[target][0] not in {"PRET", "EN_COURS"}:
-            errors.append("La cible doit être PRET ou EN_COURS.")
+        elif table[target][0] not in WORKABLE:
+            errors.append("La cible doit être PRET, EN_COURS ou A_VALIDER.")
     for name, (state, deps) in table.items():
         for dep in deps:
             if dep not in table or dep == name:
                 errors.append("Dépendance inconnue ou réflexive pour " + name)
-            elif state in {"PRET", "EN_COURS", "VALIDE"} and table[dep][0] != "VALIDE":
-                errors.append(name + " dépend de " + dep + " qui reste à valider.")
+            elif state == "VALIDE" and table[dep][0] != "VALIDE":
+                errors.append(name + " est VALIDE alors que " + dep + " ne l’est pas.")
+            elif state in WORKABLE and table[dep][0] not in {"A_VALIDER", "VALIDE"}:
+                errors.append(name + " dépend de " + dep + " qui reste à développer.")
     return table, target, errors
 
 
@@ -98,7 +102,7 @@ def main():
         return 2
     print("ORIGIN | Contrôle du suivi")
     print("Cible :", target or "indéterminée", "| Tâches :", len(table))
-    for state in ("EN_COURS", "PRET", "BLOQUE"):
+    for state in ("EN_COURS", "PRET", "A_VALIDER", "BLOQUE"):
         ids = [name for name, (s, _) in table.items() if s == state]
         print(state, ", ".join(ids) or "—")
     print("\nCopie de travail au moment du contrôle")

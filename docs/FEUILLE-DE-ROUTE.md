@@ -6,6 +6,8 @@ Les étapes décrivent les résultats recherchés. Les statuts sont dans [le reg
 
 **ORG-01 et NOVA-01 à NOVA-03.** Un fichier NOVA est lu par la commande locale. Pour 6 tours à 7 points, le programme affiche 42. Sur une copie modifiée à 9 tours, il affiche 63. Une variable absente déclenche un diagnostic localisé. Le lecteur peut relancer cette démo à partir du guide.
 
+**Avancement** au 2026-12-22. Contrat et corpus testés (NOVA-01). Premier calcul développé, compilé, vérifié statiquement et en attente de validation à domicile (NOVA-02). Variables à développer (NOVA-03).
+
 ## 2. Un programme qui voyage entre deux environnements
 
 **NOVA-04 et NOVA-05.** Le compilateur hôte produit un fichier `.nvc`. Un second moteur interprète ses instructions sans relire le source. Comparer les résultats à ceux de l’interpréteur de référence. Refuser les fichiers tronqués ou incompatibles. Le cœur d’exécution doit pouvoir fonctionner sur la cible sans système hôte.
@@ -14,6 +16,8 @@ Les étapes décrivent les résultats recherchés. Les statuts sont dans [le reg
 
 **INT-01.** Intégrer le bytecode à l’image. Pour chacun des deux programmes, reconstruire l’image, démarrer une VM neuve et vérifier la ligne de sortie du noyau. Contrôler qu’une image ou une sortie obsolète ne peut pas faire passer le test. La première intégration s’exécute dans le noyau, sans prétendre fournir une isolation utilisateur.
 
+**Avancement** au 2026-12-22. Plan de démarrage du noyau écrit (OS-01). Bytecode, machine virtuelle et noyau à développer.
+
 ## 3. Une IA dont on peut évaluer les propositions
 
 **EVE-01.** Préparer des exercices et un correcteur indépendants. Pour chaque candidat, changer les entrées en conservant le même code. Le correcteur accepte les solutions exactes et refuse les réponses constantes, les programmes invalides, les sorties superflues et les dépassements de budget.
@@ -21,6 +25,8 @@ Les étapes décrivent les résultats recherchés. Les statuts sont dans [le reg
 **EVE-02 et EVE-03.** Après contrôle de l’isolation, connecter un modèle disponible localement, mesurer une référence et archiver les erreurs par famille. Séparer exercices de développement et évaluation réservée. Si les données et le matériel le permettent, comparer une adaptation des poids à la référence, avec les mêmes budgets et consignes. Un gain n’est jamais garanti.
 
 **INT-02.** Donner à EVE une consigne inédite. Compiler le candidat sur l’hôte, le lancer dans une copie jetable du système et vérifier automatiquement plusieurs entrées. Conserver une trace de la provenance du candidat, des critères et des résultats.
+
+**Avancement** au 2026-12-22. Correcteur à développer (EVE-01). Aucun modèle utilisé.
 
 ## 4. Du prototype au système utilisable
 

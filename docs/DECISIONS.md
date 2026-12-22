@@ -20,7 +20,7 @@ Une décision adoptée comporte la date UTC, son statut, le problème, l'option 
 
 ## D-003 | Proposé | Un noyau x86-64 testé dans QEMU
 
-Capturer une sortie série sur une machine virtuelle jetable permet de répéter le démarrage. La prise en charge d'un ordinateur réel reste à démontrer ultérieurement. Le chargeur et la méthode de création d'image seront arrêtés dans OS-01. QEMU est absent de PC-A au 2026-12-22.
+Capturer une sortie série sur une machine virtuelle jetable permet de répéter le démarrage. La prise en charge d'un ordinateur réel reste à démontrer ultérieurement. Le chargeur et la méthode de création d'image sont proposés dans D-010. QEMU est absent de PC-A au 2026-12-22.
 
 ## D-004 | Adopté le 2026-12-22 | Un correcteur EVE avant le premier modèle
 
@@ -69,3 +69,22 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Écarté.** Une relecture manuelle seule, impossible à rejouer.
 - **Conséquences.** Le témoin reste figé sur NOVA-0. Il n'a pas à suivre le langage.
 - **À revoir si** NOVA change de contrat : décider alors d'un nouveau témoin ou d'un autre contrôle indépendant.
+
+## D-010 | Proposé | Le noyau est une application UEFI écrite en Rust
+
+- **Problème.** Choisir ce qui lance le noyau et la forme de l'image, sans multiplier les outils.
+- **Choix proposé.** Une application UEFI construite pour la cible Rust `x86_64-unknown-uefi`, posée sur un petit volume FAT écrit par un script du dépôt. Détail dans [le plan de démarrage](DEMARRAGE-OS.md).
+- **Écarté.** L'option `-kernel` de QEMU, propre à cet émulateur et qui demande de passer en mode 64 bits en assembleur. Limine, un programme tiers de plus dans la chaîne. La bibliothèque `bootloader`, qui exige un compilateur Rust instable et contredit D-007.
+- **Conséquences.** Une cible Rust à télécharger. Aucun autre code étranger que le micrologiciel de la machine virtuelle. Pas de calcul flottant dans le noyau au départ, NOVA n'en a pas besoin.
+- **Adoption** quand une première image aura été construite deux fois à l'identique.
+- **À revoir si** le projet doit démarrer sur une machine sans UEFI.
+
+## D-011 | Adopté le 2026-12-22 | Développer sur PC-A, valider à domicile
+
+- **Problème.** PC-A compile mais n'a pas le droit de lancer ce qu'il compile. S'arrêter là gèlerait tous les lots NOVA.
+- **Choix.** À la demande d'Anthony, le développement continue. Un lot écrit, compilé et vérifié statiquement prend le statut `A_VALIDER`. Ses tests attendent dans [VALIDATION_MAISON](VALIDATION_MAISON.md). `VALIDE` reste réservé aux tests réellement exécutés.
+- **Conséquences pour Git.** Un lot `A_VALIDER` est committé et envoyé, sinon il n'atteindrait jamais PC-B. Le titre du commit porte alors « (compilé, non testé) ». Ce point complète D-006.
+- **Conséquences pour les outils.** `outils/relais.py` connaît le nouveau statut. Il refuse toujours un lot `VALIDE` qui repose sur un lot non testé. Les outils annexes (témoins, constructeur d'image, lanceur, correcteur) sont écrits en Python quand rien ne s'y oppose, car ils peuvent être testés dès maintenant.
+- **Écarté.** Contourner ou désactiver la protection de Windows. Attendre PC-B sans rien développer.
+- **Risque accepté.** Une erreur trouvée dans un lot ancien peut en toucher plusieurs. Les validations se font donc dans l'ordre, de la couche la plus basse à la plus haute.
+- **À revoir si** PC-A obtient une exception ou si tout le développement passe sur PC-B.

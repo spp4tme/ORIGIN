@@ -11,6 +11,8 @@ Sauf mention contraire, le terminal est PowerShell 5.1 et le répertoire est la 
 
 Un résultat obtenu sur une machine ne vaut pas pour l'autre. Relever PC-B avec les commandes d'inspection ci-dessous avant d'y travailler.
 
+**Limite de PC-A.** Une règle Microsoft Defender, posée par l'administrateur du poste, bloque les exécutables fraîchement compilés. On peut y compiler NOVA, pas y lancer ses tests. Ne pas désactiver la règle, ne pas déplacer les binaires pour y échapper. Détail au journal du 2026-12-22.
+
 ## Commandes testées
 
 ### Inspecter la machine
@@ -34,6 +36,18 @@ py -3 outils/temoin_nova0.py
 
 Résultat de référence : `Corpus NOVA-0 : 79 cas, 0 écart(s).`, code 0. En cas d'écart, l'outil affiche le cas, l'attente et ce qu'il a obtenu. L'erreur est alors dans `corpus/nova-0/attendus.tsv`, dans le contrat ou dans le témoin.
 
+### Compiler et contrôler NOVA
+
+Prérequis : Rust 1.85 ou plus. Aucune dépendance à télécharger.
+
+| Commande | Résultat de référence sur PC-A | En cas d'échec |
+| --- | --- | --- |
+| `cargo fmt --check` | Aucune sortie, code 0 | Différences affichées : lancer `cargo fmt` |
+| `cargo clippy --workspace --all-targets -- -D warnings` | `Finished`, aucun avertissement | Avertissement traité comme une erreur, à corriger |
+| `cargo build --release` | `Finished`, produit `target/release/nova.exe` | Erreur de compilation située |
+
+Ces contrôles ne disent rien du comportement du programme. Seul `cargo test`, plus bas, le fera.
+
 ### Changer de machine
 
 GitHub sert de relais entre PC-A et PC-B. Avant de travailler :
@@ -48,5 +62,6 @@ Un refus signifie que les deux copies ont divergé. Ne rien forcer : lire `git l
 
 | Commande | But | Pourquoi elle attend |
 | --- | --- | --- |
-| `rustup target add x86_64-unknown-uefi` | Compiler un noyau sans système hôte | Téléchargement et changement de la chaîne Rust, accord nécessaire |
-| `winget install SoftwareFreedomConservancy.QEMU` | Démarrer ORIGIN OS dans une VM | Installation globale sur un poste de travail, accord nécessaire |
+| `cargo test -p nova` | Valider NOVA-02 | Exécution bloquée sur PC-A. À lancer sur une machine autorisée |
+| `rustup target add x86_64-unknown-uefi` | Construire le noyau (OS-01) | Téléchargement de 25,1 Mo depuis le serveur officiel de Rust, accord nécessaire |
+| `winget install SoftwareFreedomConservancy.QEMU` | Démarrer ORIGIN OS dans une VM (OS-02) | Installation de 190,0 Mo, version 11.2.0, accord nécessaire |

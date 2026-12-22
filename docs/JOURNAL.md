@@ -39,3 +39,27 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - Contrôle négatif sur une copie faussée, deux attentes modifiées et un fichier orphelin : RÉUSSI, 3 écarts plantés, 3 détectés.
 - **Limite.** Cette preuve porte sur le contrat et le corpus, pas sur l'interpréteur.
 - **Prochain geste.** NOVA-02, premier calcul par un exécutable Rust.
+
+### 2026-12-22 09:38 UTC | S01 | NOVA-02, blocage d'exécution sur PC-A
+
+- **Changement.** Espace de travail Cargo et paquet `crates/nova` : jetons, expressions, `print`, interpréteur, commande `run`. Variables non traitées, elles relèvent de NOVA-03.
+- `cargo test -p nova` : INTERROMPU. Le code compile, puis Windows refuse de lancer le binaire de test, « Accès refusé (os error 5) ».
+- **Cause.** Règle Microsoft Defender ASR `01443614-cd74-433a-b99e-2ecdc07bfc25`, événement 1121 : les exécutables peu répandus ou récents sont bloqués. Elle est posée par l'administrateur du poste de travail. Elle n'est ni désactivée ni contournée. En particulier, on ne déplace pas les binaires vers un dossier où ils pourraient passer.
+- `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo build --release` : RÉUSSI. Ces contrôles ne prouvent pas le comportement.
+- **État.** Écrit, NON TESTÉ. NOVA-02 n'est pas validé.
+- **Déblocage.** Exécuter les tests ailleurs que sur PC-A (PC-B ou intégration continue), ou obtenir une exception du service informatique.
+
+### 2026-12-22 09:51 UTC | S01 | NOVA-02 et suivi, consigne « valider à domicile »
+
+- **Consigne d'Anthony.** Poursuivre sans toucher aux protections de Windows, distinguer six états, préparer les tests à lancer chez lui. Décision D-011.
+- `cargo check --all-targets`, `cargo test --no-run`, `cargo clippy --all-targets`, `cargo fmt --check` (PowerShell, racine) : RÉUSSI, code 0 pour les quatre. Trois binaires de test construits, aucun lancé.
+- NOVA-02 passe de bloqué à `A_VALIDER`. Comportement : NON TESTÉ.
+- **Règle en cause**, d'après la documentation Microsoft : « Block executable files from running unless they meet a prevalence, age, or trusted list criterion ». Elle dépend d'une vérification dans le cloud. L'essai hors projet de 09:27 était passé, ce qui ne garantit rien pour les suivants.
+- `outils/relais.py` : statut `A_VALIDER` ajouté. Règles vérifiées sur 8 registres factices, dont 6 erreurs attendues : RÉUSSI.
+
+### 2026-12-22 09:51 UTC | S01 | OS-01, plan de démarrage
+
+- **Changement.** `docs/DEMARRAGE-OS.md`, fiche OS-01, décision D-010 proposée.
+- `rustc --print cfg --target x86_64-unknown-uefi` : la cible est connue de ce compilateur, `panic="abort"`, ni SSE ni calcul flottant. Sa bibliothèque `core` n'est pas installée.
+- Tailles relevées par requête d'en-tête, sans téléchargement : cible UEFI 25,1 Mo, QEMU 11.2.0 190,0 Mo.
+- **Limite.** Étude documentaire. Rien n'a été construit ni démarré. La spécification UEFI n'a pas pu être relue (accès refusé), les faits ont été recoupés ailleurs, voir les sources du plan.

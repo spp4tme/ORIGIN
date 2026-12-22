@@ -1,0 +1,98 @@
+# ORIGIN | Validation à domicile
+
+Le poste de travail (PC-A) compile le projet mais n'a pas le droit de lancer un exécutable fraîchement compilé. Ce fichier liste tout ce qui reste à exécuter sur une machine qui en a le droit.
+
+**Aucune validation de cette page n'a encore été exécutée.** Un lot ne passe à `VALIDE` qu'après son test, jamais avant.
+
+## Comment s'en servir
+
+1. Préparer la machine, une seule fois.
+2. Lancer les validations dans l'ordre. Si l'une échoue, s'arrêter : les suivantes reposent sur elle.
+3. Pour chaque réussite, cocher la case, noter la commande et le résultat dans [le journal](JOURNAL.md), puis passer le lot à `VALIDE` dans [le registre](TACHES.md).
+
+Avec Claude Code, ouvrir le dossier et écrire `/origin-reprise` suffit : la session lira ce fichier et déroulera les commandes.
+
+## Préparer la machine
+
+| Outil | Version minimale | Vérifier | Installer sous Windows |
+| --- | --- | --- | --- |
+| Git | 2.30 | `git --version` | `winget install Git.Git` |
+| Rust | 1.85, projet écrit avec 1.100 | `rustc --version` | `winget install Rustlang.Rustup` |
+| Éditeur de liens C++ | Build Tools 2022, charge « Développement Desktop en C++ » | Une compilation Rust aboutit | `winget install Microsoft.VisualStudio.2022.BuildTools`, puis cocher la charge |
+| Python | 3.8 | `py -3 --version` | `winget install Python.Python.3.12` |
+
+Première fois, dans le dossier parent de ton choix :
+
+```powershell
+git clone https://github.com/spp4tme/ORIGIN.git
+```
+
+Les fois suivantes, depuis la racine du projet :
+
+```powershell
+git pull --ff-only
+```
+
+**Répertoire.** Toutes les commandes de cette page se lancent depuis la racine du projet, le dossier qui contient `Cargo.toml` et `CLAUDE.md`.
+
+## Validations
+
+### V-01 | Premier calcul (NOVA-02)
+
+**Prérequis.** Rust et l'éditeur de liens.
+
+```powershell
+cargo test -p nova
+```
+
+**Attendu.** Chaque groupe se termine par `test result: ok` avec `0 failed`. Les tests de `cli.rs` prouvent que l'exécutable affiche 42 pour `print(6 * 7);`, 63 pour `print(9 * 7);`, rend le code 1 pour un symbole invalide et le code 3 pour un fichier absent.
+
+**En dépendent.** Lecture d'un fichier, jetons, expressions, affichage, diagnostics, codes de retour. Tous les lots suivants reposent dessus.
+
+**Si ça échoue.** Voir « Un test Rust échoue » plus bas. Un échec dans `lexer` ou `diagnostic` fausse aussi les positions de toutes les autres erreurs : commencer par là.
+
+## Diagnostic
+
+### Un test Rust échoue
+
+1. Repérer dans la sortie le bloc `---- nom_du_test stdout ----`. Il donne la valeur obtenue et la valeur attendue.
+2. Relancer ce test seul :
+
+```powershell
+cargo test -p nova nom_du_test -- --nocapture
+```
+
+3. Comparer avec le contrat, [NOVA-0](NOVA-0.md). C'est lui qui tranche entre le test et le moteur.
+4. Corriger, relancer le test, puis toute la validation. Ne jamais modifier une attente pour faire passer un test sans l'expliquer au journal.
+
+### Autres symptômes
+
+| Symptôme | Cause probable | Que faire |
+| --- | --- | --- |
+| `Accès refusé (os error 5)` au lancement d'un test | La protection de Windows bloque aussi cette machine | Ne pas la désactiver. Noter le lot comme bloqué et utiliser une autre machine |
+| `linker 'link.exe' not found` | Build Tools C++ absents | Installer la charge « Développement Desktop en C++ » |
+| `requires rustc 1.85` | Rust trop ancien | `rustup update stable` |
+| `py` n'est pas reconnu | Lanceur Python absent | Réinstaller Python, ou utiliser `python` |
+| `could not find Cargo.toml` | Mauvais répertoire | Revenir à la racine du projet |
+| Accents illisibles dans la console | Encodage du terminal | Sans conséquence. `chcp 65001` les rétablit |
+| `git pull` refuse d'avancer | Les deux copies ont divergé | Ne rien forcer. Lire `git log --oneline --graph --all -20` |
+
+## Checklist
+
+| Fait | Validation | Lot | Débloque |
+| --- | --- | --- | --- |
+| [ ] | Machine préparée, versions notées dans [COMMANDES](COMMANDES.md) | ORG-01 | Toute la suite |
+| [ ] | V-01, premier calcul | NOVA-02 | NOVA-03 |
+
+## Consigner un résultat
+
+À copier dans le journal, une entrée par validation :
+
+```text
+### AAAA-MM-JJ HH:MM UTC | S02 | V-01, NOVA-02
+
+- Machine : PC-B, Windows ?, rustc ?
+- `cargo test -p nova` : RÉUSSI ou ÉCHEC, N tests passés, N échecs.
+- En cas d'échec : nom du test, valeur obtenue, valeur attendue.
+- Prochain geste :
+```

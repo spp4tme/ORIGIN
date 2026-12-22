@@ -1,0 +1,77 @@
+# ORIGIN | Plan de démarrage du noyau
+
+Ce plan sert OS-01 (construire l'image) et OS-02 (la démarrer). Le choix technique est la décision D-010, proposée dans [les décisions](DECISIONS.md) et adoptée à la première image reproductible.
+
+## Voie retenue : une application UEFI en Rust
+
+L'UEFI est le micrologiciel qui démarre les PC actuels. Il sait lire un volume FAT et y lancer un fichier `BOOTX64.EFI`. Rust sait produire ce fichier directement. Le noyau est donc ce fichier, sans chargeur intermédiaire.
+
+1. QEMU lance un micrologiciel UEFI, livré avec lui.
+2. Le micrologiciel lit l'image du projet et lance `EFI\BOOT\BOOTX64.EFI`.
+3. Le noyau appelle `ExitBootServices`. Le micrologiciel cesse alors de piloter la machine.
+4. Le noyau configure lui-même le premier port série, à l'adresse `0x3F8`, et y écrit son marqueur.
+5. Il demande l'extinction de la machine virtuelle par `ResetSystem`, l'un des rares services encore permis.
+
+L'ordre des étapes 3 et 4 compte. Un marqueur écrit avant `ExitBootServices` montrerait une application lancée par le micrologiciel, pas un noyau maître de la machine.
+
+## Voies comparées
+
+| Voie | Ce qu'il faut en plus | Avantage | Pourquoi elle est écartée |
+| --- | --- | --- | --- |
+| Application UEFI | Cible Rust `x86_64-unknown-uefi` | Aucun code étranger dans l'image. Le même fichier peut démarrer ailleurs que dans QEMU | Retenue |
+| Option `-kernel` de QEMU | Cible `x86_64-unknown-none`, assembleur | Ni image ni micrologiciel | Propre à QEMU. Le format multiboot démarre en 32 bits, il faut écrire le passage en 64 bits |
+| Limine | Cible `x86_64-unknown-none`, programme Limine | Fournit carte mémoire et écran | Un programme tiers de plus à télécharger et à suivre |
+| Bibliothèque `bootloader` | Compilateur Rust instable, composant `llvm-tools-preview` | BIOS et UEFI | Contredit D-007 et la version stable de Rust |
+
+## Image
+
+- Un petit volume FAT brut, écrit par un script du dépôt. Aucun outil externe, aucun disque monté.
+- Dates, numéro de série et ordre des fichiers fixes. Les mêmes sources donnent la même image, octet pour octet.
+- Contrôles possibles sans démarrer : en-tête PE32+ pour x86-64, sous-système « application EFI », fichier relu dans l'image identique à celui du compilateur, deux constructions depuis zéro avec la même empreinte SHA-256.
+
+## Démarrage vérifié
+
+Chaque essai utilise une VM neuve, une image reconstruite et un nouveau fichier de trace. Le réseau est coupé. Le lanceur n'arrête que le processus qu'il a créé.
+
+| Verdict | Condition |
+| --- | --- |
+| RÉUSSI | Le marqueur attendu est présent une seule fois, puis la VM s'éteint dans le délai |
+| PANIQUE | La trace contient une ligne de panique du noyau |
+| SANS MARQUEUR | La VM s'éteint sans avoir écrit le marqueur |
+| DÉLAI DÉPASSÉ | La VM tourne encore à la fin du délai, même si le marqueur est là |
+| LANCEMENT IMPOSSIBLE | QEMU, le micrologiciel ou l'image manque, ou QEMU rend une erreur |
+
+Avant de croire un succès, le lanceur doit refuser une trace vide, une trace d'un essai précédent, une image sans `BOOTX64.EFI` et un noyau construit pour paniquer.
+
+## Contraintes du noyau
+
+- Il ne fait pas partie des commandes hôtes. `cargo test` ne doit jamais essayer de le construire pour Windows.
+- Il a besoin de code `unsafe` pour parler au port série et au micrologiciel. Ces lignes restent dans un seul module. Le reste du projet garde `unsafe_code = "forbid"`.
+- La cible UEFI désactive par défaut MMX, SSE et le calcul flottant. NOVA n'utilise que des entiers, ce n'est pas gênant.
+- Aucune allocation au départ. La VM NOVA est conçue pour s'en passer.
+- Pour INT-01, le micrologiciel peut lire un `.nvc` sur le volume avant `ExitBootServices`. Le noyau n'aurait pas besoin de son propre pilote FAT. À trancher à INT-01.
+
+## Outils requis
+
+| Outil | Sert à | Source et taille | PC-A |
+| --- | --- | --- | --- |
+| Cible Rust `x86_64-unknown-uefi` | Construire l'image | Serveur officiel de Rust, 25,1 Mo pour Rust 1.100.0 | Absente |
+| QEMU 11.2.0, micrologiciel compris | Démarrer l'image | `qemu.weilnetz.de`, source indiquée par qemu.org, 190,0 Mo | Absent |
+
+Rien n'est téléchargé sans l'accord d'Anthony. VirtualBox et VMware Workstation, présents sur PC-A, pourraient démarrer la même image. Ce n'est pas vérifié, et `CLAUDE.md` fixe QEMU : y recourir serait un écart à décider.
+
+## Ce qui reste à confirmer au premier démarrage
+
+- L'extinction par `ResetSystem` fonctionne avec le micrologiciel de QEMU. Il a le droit de ne rien faire. Le noyau met alors le processeur en attente et le lanceur conclut à un délai dépassé.
+- Le micrologiciel accepte un volume FAT sans table de partitions.
+- La durée réelle d'un démarrage, pour fixer le délai maximal. Valeur de départ : 60 secondes.
+
+## Sources
+
+Consultées le 2026-12-22. La spécification UEFI n'a pas pu être relue, son site refuse la lecture automatique. Les faits qui en dépendent ont été recoupés avec la documentation des bibliothèques Rust `uefi` et `uefi-raw`.
+
+- [Cible UEFI de Rust](https://doc.rust-lang.org/rustc/platform-support/unknown-uefi.html), aussi livrée avec Rust
+- [Démarrer une application UEFI dans QEMU](https://rust-osdev.github.io/uefi-rs/tutorial/vm.html)
+- [Sortie des services de démarrage](https://docs.rs/uefi/latest/uefi/boot/fn.exit_boot_services.html) et [extinction](https://docs.rs/uefi/latest/uefi/runtime/fn.reset.html)
+- [Options de QEMU](https://www.qemu.org/docs/master/system/invocation.html) et [téléchargements](https://www.qemu.org/download/)
+- [Bibliothèque bootloader](https://github.com/rust-osdev/bootloader) et [Limine](https://github.com/limine-bootloader/limine)
