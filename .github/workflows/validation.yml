@@ -39,7 +39,7 @@ jobs:
 
       - name: Témoins et outils Python
         run: |
-          for outil in temoin_nova0 temoin_nova1 temoin_nvc temoin_nvc2 dessin ecran session taches image demarrer integration; do
+          for outil in temoin_nova0 temoin_nova1 temoin_nvc temoin_nvc2 dessin ecran separation session taches image demarrer integration; do
             py -3 "outils/$outil.py" 2>&1 | tee -a target/resultats/V-00-outils.txt
           done
           py -3 outils/ouvrir.py --outil 2>&1 | tee -a target/resultats/V-00-outils.txt
@@ -133,6 +133,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       kernel: ${{ steps.export.outputs.kernel }}
+      runner: ${{ steps.export.outputs.runner }}
     steps:
       - *checkout
       - *versions
@@ -140,17 +141,23 @@ jobs:
       - name: Installer la cible UEFI
         run: rustup target add x86_64-unknown-uefi
 
-      - name: Contrôles statiques du noyau
-        working-directory: kernel
-        run: cargo clippy --profile kernel -- -D warnings
+      - name: Contrôles statiques du noyau et de l'exécuteur
+        run: |
+          for paquet in kernel runner; do
+            (cd $paquet && cargo clippy --profile kernel -- -D warnings)
+          done
 
       - name: V-06, deux constructions et leurs images
         run: py -3 outils/image.py --construire 2>&1 | tee target/resultats/V-06-image.txt
 
       - &export
-        name: Transmettre le noyau à la comparaison
+        name: Transmettre le noyau et l'exécuteur à la comparaison
         id: export
-        run: echo "kernel=$(gzip -9nc target/kernel/essai-1/x86_64-unknown-uefi/kernel/origin-kernel.efi | base64 -w0)" >> "$GITHUB_OUTPUT"
+        run: |
+          for nom in kernel runner; do
+            fichier=target/$nom/essai-1/x86_64-unknown-uefi/kernel/origin-$nom.efi
+            echo "$nom=$(gzip -9nc $fichier | base64 -w0)" >> "$GITHUB_OUTPUT"
+          done
 
       - *results
 
@@ -160,6 +167,7 @@ jobs:
     timeout-minutes: 20
     outputs:
       kernel: ${{ steps.export.outputs.kernel }}
+      runner: ${{ steps.export.outputs.runner }}
     steps:
       - *checkout
       - *versions
@@ -203,21 +211,27 @@ jobs:
       - *results
 
   comparison:
-    name: Noyaux de Windows et de Linux
+    name: Noyaux et exécuteurs de Windows et de Linux
     needs: [image, kernel]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
-      WINDOWS: ${{ needs.image.outputs.kernel }}
-      LINUX: ${{ needs.kernel.outputs.kernel }}
+      WINDOWS_kernel: ${{ needs.image.outputs.kernel }}
+      WINDOWS_runner: ${{ needs.image.outputs.runner }}
+      LINUX_kernel: ${{ needs.kernel.outputs.kernel }}
+      LINUX_runner: ${{ needs.kernel.outputs.runner }}
     steps:
       - *checkout
       - *versions
 
       - name: Expliquer leurs différences
         run: |
-          base64 -d <<< "$WINDOWS" | gunzip > target/windows.efi
-          base64 -d <<< "$LINUX" | gunzip > target/linux.efi
-          python3 outils/image.py --comparer target/windows.efi target/linux.efi 2>&1 | tee target/resultats/noyaux.txt
+          for nom in kernel runner; do
+            for systeme in WINDOWS LINUX; do
+              contenu=${systeme}_$nom
+              base64 -d <<< "${!contenu}" | gunzip > target/$systeme-$nom.efi
+            done
+            python3 outils/image.py --comparer target/{WINDOWS,LINUX}-$nom.efi 2>&1 | tee -a target/resultats/noyaux.txt
+          done
 
       - *results

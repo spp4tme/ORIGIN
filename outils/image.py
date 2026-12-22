@@ -1,4 +1,4 @@
-"""Image de démarrage d'ORIGIN OS : un volume FAT16 qui contient le noyau.
+"""Image de démarrage d'ORIGIN OS : un volume FAT16 qui contient le noyau et ce qu'il exécute.
 
 Le plan est docs/DEMARRAGE-OS.md. Aucun disque n'est monté ni modifié, l'image est un
 simple fichier. Python 3.8+, bibliothèque standard.
@@ -6,7 +6,7 @@ simple fichier. Python 3.8+, bibliothèque standard.
   py -3 outils/image.py                           éprouve l'écriture et la lecture du volume
   py -3 outils/image.py --construire              construit tout deux fois et compare
   py -3 outils/image.py --construire --controle   de même sans la cible UEFI, non démarrable
-  py -3 outils/image.py --comparer A.efi B.efi    explique ce qui sépare deux noyaux
+  py -3 outils/image.py --comparer A.efi B.efi    explique ce qui sépare deux noyaux, ou deux exécuteurs
 """
 import argparse
 import hashlib
@@ -17,12 +17,15 @@ import struct
 import subprocess
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
+import separation
 import temoin_nvc2 as nvc
 
 RACINE = Path(__file__).resolve().parents[1]
 CIBLE_UEFI, CIBLE_CONTROLE = "x86_64-unknown-uefi", "x86_64-pc-windows-msvc"
 CHARGEUR = "EFI/BOOT/BOOTX64.EFI"  # nom imposé par la spécification UEFI
+EXECUTEUR = "ORIGIN/RUNNER.BIN"  # exécute les programmes sans les droits du noyau, voir docs/SEPARATION.md
 PROGRAMME = "ORIGIN/INIT.NVC"  # programme lancé par le noyau, voir kernel/src/program.rs
 PROGRAMMES = "ORIGIN/PROGRAMS/"  # programmes que l'utilisateur peut lancer depuis le terminal
 ORDRE = "ORIGIN/BOOT.TXT"  # ce que le noyau doit faire, voir kernel/src/main.rs
@@ -44,9 +47,12 @@ EPREUVES = {
 TACHES = {**SANS_FIN, "division": EPREUVES["division"],
           "patience": b"let mut n = 0;\nwhile n < 300000 {\n    n = n + 1;\n}\nprint(n);\n"}
 
+# Tentatives de outils/separation.py jouées à côté de ces programmes, devant l'utilisateur.
+HOSTILES = "garde", "fouille", "boucle", "arrete-horloge", "ecrit-noyau", "lit-zero", "pile-epuisee"
+
 # Absences normales du noyau de contrôle. La cible UEFI fournit les premières et n'a pas
 # besoin des deux dernières. Toute autre absence serait un défaut du noyau.
-ABSENTES_ADMISES = {"memcpy", "memmove", "memset", "memcmp", "__CxxFrameHandler3", "_fltused"}
+ABSENTES_ADMISES = {"memcpy", "memmove", "memset", "memcmp", "__chkstk", "__CxxFrameHandler3", "_fltused"}
 
 # Volume de 8 Mio, un secteur par groupe.
 SECTEUR, SECTEURS = 512, 16384
@@ -255,12 +261,39 @@ def defauts_efi(octets):
     ) if faux]
 
 
+def defauts_executeur(octets):
+    """Écarts entre un fichier et ce que le noyau accepte de donner à exécuter à un programme.
+
+    Écrit d'après docs/SEPARATION.md, sans rien reprendre de system/src/executable.rs.
+    """
+    if octets[:2] != b"MZ" or len(octets) < 0x40:
+        return ["ce n'est pas un exécutable PE"]
+    pe = struct.unpack_from("<I", octets, 0x3C)[0]
+    if octets[pe:pe + 4] != b"PE\0\0" or len(octets) < pe + 24 + 240:
+        return ["en-tête PE absent ou incomplet"]
+    machine, sections, taille = struct.unpack_from("<HH12xH", octets, pe + 4)
+    magie, entree, base, alignement = struct.unpack_from("<H14xI4xQI", octets, pe + 24)
+    repertoires = [struct.unpack_from("<II", octets, pe + 24 + 112 + 8 * i) for i in (1, 5)]
+    fiches = [struct.unpack_from("<8sIIII12xI", octets, pe + 24 + taille + 40 * i) for i in range(sections)]
+    modifiables = [f for f in fiches if f[5] & 0x80000000]
+    executables = [f for f in fiches if f[5] & 0x20000000]
+    return [message for faux, message in (
+        (machine != 0x8664 or magie != 0x20B, "pas prévu pour x86-64"),
+        (base != 0x4000_0000_0000 or alignement != 4096, "construit pour une autre adresse"),
+        (repertoires != [(0, 0)] * 2, "dépend d'une bibliothèque ou d'un déplacement"),
+        (modifiables, "contient des données modifiables, que rien ne justifie"),
+        (len(executables) != 1, "code en plusieurs morceaux"),
+        (not any(f[2] <= entree < f[2] + f[1] for f in executables), "point d'entrée hors du code"),
+        (any(f[4] + f[3] > len(octets) for f in fiches), "fichier tronqué"),
+    ) if faux]
+
+
 def empreinte(octets):
     return hashlib.sha256(octets).hexdigest()
 
 
 def sans_marque(noyau):
-    """Le noyau, moins ce que le système de construction y inscrit.
+    """Le noyau ou l'exécuteur, moins ce que le système de construction y inscrit.
 
     Le séparateur des chemins de sources, cités par les messages de panique. L'empreinte
     du contenu, que /brepro range à la place de la date, dans l'en-tête puis dans une fiche
@@ -285,9 +318,9 @@ def plages(premier, second):
 
 
 def comparer(premier, second):
-    """Affiche ce qui sépare deux noyaux. Renvoie les différences inexpliquées."""
-    for noyau in (premier, second):
-        print("Noyau : %d octets, %s" % (len(noyau), empreinte(noyau)))
+    """Affiche ce qui sépare deux programmes. Renvoie les différences inexpliquées."""
+    for programme in (premier, second):
+        print("Programme : %d octets, %s" % (len(programme), empreinte(programme)))
     toutes, restes = plages(premier, second), plages(sans_marque(premier), sans_marque(second))
     for titre, liste in (("Différences", toutes), ("Inexpliquées", restes)):
         print("%s : %d octets en %d endroits" % (titre, sum(fin - debut for debut, fin in liste), len(liste)))
@@ -360,6 +393,7 @@ def eprouver():
             except (ValueError, UnicodeDecodeError):
                 pass
     exiger(defauts_efi(b"MZ") and defauts_efi(noyau), "un fichier quelconque passe pour un noyau")
+    exiger(defauts_executeur(b"MZ") and defauts_executeur(noyau), "un fichier quelconque passe pour un exécuteur")
 
     # Le même noyau construit par deux systèmes, puis avec un vrai changement.
     def construit(date, separateur, code=b"\x90"):
@@ -386,16 +420,27 @@ def assembler(autres):
     return {nom: nvc.compiler(source) for nom, source in sorted({**exemples, **autres}.items())}
 
 
+def abimer(fichier):
+    """Le même, au dernier octet faux."""
+    return fichier[:-1] + bytes([fichier[-1] ^ 1])
+
+
 def programmes():
     """Programmes de l'image du même nom. Les deux derniers ajoutés sont refusés."""
     fichiers = assembler({**SANS_FIN, **EPREUVES})
-    fichiers.update({"abime": fichiers["tours"][:-1] + bytes([fichiers["tours"][-1] ^ 1]), "vide": b""})
+    fichiers.update({"abime": abimer(fichiers["tours"]), "vide": b""})
     return dict(sorted(fichiers.items()))
 
 
 def taches():
     """Programmes de la démonstration des tâches."""
-    return assembler(TACHES)
+    fichiers = assembler(TACHES)
+    return {"abime": abimer(fichiers["tours"]), **fichiers}
+
+
+def voisines():
+    """Programmes de l'image du même nom : de vrais calculs, et la sonde qui cherche à leur nuire."""
+    return dict(sorted({**assembler(TACHES), **{nom: nom.encode("ascii") for nom in HOSTILES}}.items()))
 
 
 def catalogue():
@@ -404,32 +449,46 @@ def catalogue():
 
 
 def copier_sources(dossier):
-    """Copie de quoi construire le noyau, pour le compiler depuis un autre chemin."""
+    """Copie de quoi tout construire, pour compiler depuis un autre chemin."""
     shutil.rmtree(dossier, ignore_errors=True)
-    for nom in ("nova", "nova-vm", "system", "kernel"):
+    for nom in ("nova", "nova-vm", "system", "kernel", "runner"):
         shutil.copytree(str(RACINE / nom), str(dossier / nom))
     for nom in ("Cargo.toml", "Cargo.lock"):
         shutil.copyfile(str(RACINE / nom), str(dossier / nom))
     return dossier
 
 
+class Systeme(NamedTuple):
+    """Ce que Rust construit pour l'image."""
+    noyau: bytes
+    executeur: bytes
+    sonde: bytes  # remplace l'exécuteur dans les essais de séparation
+
+    def fichiers(self):
+        """Le nécessaire de toute image, à sa place."""
+        return {CHARGEUR: self.noyau, EXECUTEUR: self.executeur}
+
+
 def compiler(cible, essai, sources=RACINE, vider=True):
-    """Compile le noyau, dans un dossier vidé avant usage sauf demande contraire."""
-    dossier = RACINE / "target" / "kernel" / essai
-    if vider:
-        shutil.rmtree(dossier, ignore_errors=True)
-    resultat = subprocess.run(["cargo", "build", "--quiet", "--profile", "kernel", "--target", cible,
-                               "--target-dir", str(dossier)],
-                              cwd=str(sources / "kernel"), stderr=subprocess.PIPE)
-    messages = resultat.stderr.decode("utf-8", "replace")
-    if resultat.returncode or cible == CIBLE_UEFI:  # le contrôle signale toujours des fonctions absentes
-        print(messages, end="")
-    resultat.check_returncode()
-    absentes = set(re.findall(r"undefined symbol: (\w+)", messages)) - ABSENTES_ADMISES
-    if absentes:
-        raise ValueError("fonctions absentes : " + ", ".join(sorted(absentes)))
+    """Compile le noyau et ce qu'il exécute, dans des dossiers vidés avant usage sauf demande contraire."""
     suffixe = ".efi" if cible == CIBLE_UEFI else ".exe"
-    return (dossier / cible / "kernel" / ("origin-kernel" + suffixe)).read_bytes()
+    produits = []
+    for paquet, noms in ("kernel", ("origin-kernel",)), ("runner", ("origin-runner", "origin-probe")):
+        dossier = RACINE / "target" / paquet / essai
+        if vider:
+            shutil.rmtree(dossier, ignore_errors=True)
+        resultat = subprocess.run(["cargo", "build", "--quiet", "--profile", "kernel", "--target", cible,
+                                   "--target-dir", str(dossier)],
+                                  cwd=str(sources / paquet), stderr=subprocess.PIPE)
+        messages = resultat.stderr.decode("utf-8", "replace")
+        if resultat.returncode or cible == CIBLE_UEFI:  # le contrôle signale toujours des fonctions absentes
+            print(messages, end="")
+        resultat.check_returncode()
+        absentes = set(re.findall(r"undefined symbol: (\w+)", messages)) - ABSENTES_ADMISES
+        if absentes:
+            raise ValueError("fonctions absentes de %s : %s" % (paquet, ", ".join(sorted(absentes))))
+        produits += [(dossier / cible / "kernel" / (nom + suffixe)).read_bytes() for nom in noms]
+    return Systeme(*produits)
 
 
 def exiger_cible(cible):
@@ -446,23 +505,36 @@ def construire(controle):
     exiger_cible(cible)
     ailleurs = copier_sources(RACINE / "target" / "kernel" / "sources copiées, pour l'essai 2")
     premier, second = compiler(cible, "essai-1"), compiler(cible, "essai-2", sources=ailleurs)
-    defauts = defauts_efi(premier)
-    if premier != second:
-        defauts.append("deux constructions donnent deux noyaux différents")
-    if any(str(chemin).encode("utf-8") in premier for chemin in (RACINE, Path.home())):
-        defauts.append("le noyau contient un chemin de cette machine")
-    contenus = {"origin": {CHARGEUR: premier}, "vide": {}, "interactif": {CHARGEUR: premier, ORDRE: b"interactif"}}
-    for nom, fichiers in ("programmes", programmes()), ("catalogue", catalogue()), ("taches", taches()):
+    defauts = ["noyau : " + defaut for defaut in defauts_efi(premier.noyau)]
+    defauts += ["exécuteur : " + defaut for defaut in defauts_executeur(premier.executeur)]
+    for nom, un, autre in zip(Systeme._fields, premier, second):
+        if un != autre:
+            defauts.append("%s : deux constructions donnent deux fichiers différents" % nom)
+        if any(str(chemin).encode("utf-8") in un for chemin in (RACINE, Path.home())):
+            defauts.append("%s : contient un chemin de cette machine" % nom)
+    systeme = premier.fichiers()
+    contenus = {"origin": systeme, "vide": {}, "interactif": {**systeme, ORDRE: b"interactif"}}
+    for nom, fichiers in (("programmes", programmes()), ("catalogue", catalogue()), ("taches", taches()),
+                          ("voisines", voisines())):
         contenus[nom] = {**contenus["interactif"], **{
             PROGRAMMES + programme + ".nvc": fichier for programme, fichier in fichiers.items()}}
     # Ni ce texte, ni ce dossier ne sont des programmes.
     contenus["programmes"].update({PROGRAMMES + "lisez-moi.txt": b"rien", PROGRAMMES + "vieux.nvc/tours.nvc": b"rien"})
     for essai, programme in ESSAIS.items():
-        contenus[essai] = {CHARGEUR: premier, ORDRE: b"essai " + essai.encode()}
+        contenus[essai] = {**systeme, ORDRE: b"essai " + essai.encode()}
         if essai == "etroit":  # une session ordinaire, presque sans mémoire libre
             contenus[essai] = {**contenus["taches"], **contenus[essai]}
         if programme:
             contenus[essai][PROGRAMME] = nvc.compiler(programme)
+    # La sonde, puis un fichier par tentative. Le témoin est le long calcul de la démonstration.
+    contenus["voisines"][EXECUTEUR] = premier.sonde
+    contenus["separation"] = {
+        **systeme, EXECUTEUR: premier.sonde, ORDRE: b"essai separation",
+        PROGRAMME: nvc.compiler(TACHES["patience"]),
+        **{PROGRAMMES + nom + ".nvc": nom.encode("ascii") for nom in separation.TENTATIVES}}
+    # Sans exécuteur, ou avec un autre fichier à sa place, rien ne s'exécute mais tout répond.
+    contenus["sans-executeur"] = {CHARGEUR: premier.noyau, PROGRAMME: programmes()["tours"]}
+    contenus["executeur-abime"] = {**contenus["programmes"], EXECUTEUR: premier.noyau}
     sortie = RACINE / "target" / "image"
     sortie.mkdir(parents=True, exist_ok=True)
     for nom, fichiers in contenus.items():
@@ -472,7 +544,8 @@ def construire(controle):
         if lire_volume(chemin.read_bytes()) != fichiers:
             defauts.append("%s : contenu relu différent" % chemin.name)
         print("%-20s %s" % (chemin.name, empreinte(image)))
-    print("Noyau : %d octets, %s" % (len(premier), empreinte(premier)))
+    print("Noyau : %d octets, %s" % (len(premier.noyau), empreinte(premier.noyau)))
+    print("Exécuteur : %d octets, %s" % (len(premier.executeur), empreinte(premier.executeur)))
     for defaut in defauts:
         print("ÉCART", defaut)
     print("Images%s : deux constructions comparées, %d écart(s)." % (
@@ -484,7 +557,7 @@ def main():
     options = argparse.ArgumentParser(description="Image de démarrage d'ORIGIN OS.")
     options.add_argument("--construire", action="store_true", help="construit le noyau et les images")
     options.add_argument("--controle", action="store_true", help="sans la cible UEFI, images non démarrables")
-    options.add_argument("--comparer", nargs=2, type=Path, metavar="NOYAU", help="explique ce qui sépare deux noyaux")
+    options.add_argument("--comparer", nargs=2, type=Path, metavar="PROGRAMME", help="explique ce qui sépare deux noyaux")
     choix = options.parse_args()
     if choix.comparer:
         return 1 if comparer(*(chemin.read_bytes() for chemin in choix.comparer)) else 0

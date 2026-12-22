@@ -1,6 +1,6 @@
 # ORIGIN | Séparer les programmes du noyau
 
-Contrat de SYS-08, écrit avant le code. Le [registre](TACHES.md) dit ce qui est déjà vérifié.
+Contrat de SYS-08, écrit avant le code. Le choix est expliqué en D-030.
 
 ## Trois protections à ne pas confondre
 
@@ -37,7 +37,7 @@ Une tâche demande un service avec l'interruption 48, la seule qu'elle puisse pr
 | 4 | Échouer | `rsi`, `rdx` : le message | La tâche s'arrête, son message s'affiche en erreur |
 | 5 | Refuser | `rsi`, `rdx` : le message | De même, pour un fichier qui n'est pas un programme |
 
-Un texte occupe 256 octets au plus, en UTF-8, sans signe de commande : une tâche ne peut donc ni colorer, ni effacer, ni imiter le terminal. Une demande mal formée ne change rien et la tâche continue, avec un motif dans `rax` :
+Un texte occupe 256 octets au plus, en UTF-8, sans signe de commande : une tâche ne peut donc ni colorer, ni effacer, ni écrire sur la ligne d'une autre. Une demande mal formée ne change rien et la tâche continue, avec un motif dans `rax` :
 
 | Réponse | Motif |
 | --- | --- |
@@ -51,7 +51,7 @@ Il n'y a aucun autre accès : ni appareil, ni fichier, ni réseau, ni mémoire p
 
 ## Temps
 
-Une tâche rend la main d'elle-même toutes les quelques milliers d'étapes. Si elle ne le fait pas, l'horloge la lui reprend au bout de deux tops, soit 20 millisecondes au plus. Elle ne choisit ni son tour, ni sa durée, ni la limite de la validation automatique.
+Une tâche rend la main d'elle-même toutes les 10 000 étapes. Si elle ne le fait pas, l'horloge la lui reprend au bout de deux tops, soit 20 millisecondes au plus. Elle ne choisit ni son tour, ni sa durée, ni la limite de la validation automatique.
 
 ## Fautes
 
@@ -63,6 +63,19 @@ Une tâche rend la main d'elle-même toutes les quelques milliers d'étapes. Si 
 - Un défaut du noyau. Il garde tous les droits et reste seul juge.
 - Le temps, en partie : une tâche hostile peut prendre 20 millisecondes à chaque tour quand un programme NOVA en prend moins de 5.
 - Les fuites par la durée des accès (caches, prédictions). Aucune mesure n'est prise.
+- Les adresses du noyau. Une instruction du processeur les révèle à tous, sans permettre d'y toucher.
 - La mémoire touchée directement par un appareil. Le noyau n'en pilote aucun de ce genre.
 
 Ce n'est pas une promesse de sécurité générale. C'est une séparation vérifiée, propriété par propriété, dans une machine virtuelle jetable.
+
+## Ce qui est vérifié
+
+| Propriété | Essai |
+| --- | --- |
+| Droits de chaque page, demandes, limites, manque de mémoire, attribution des fautes | `cargo test -p origin-system`, face à un processeur de papier |
+| 58 tentatives : mémoire du noyau et d'une autre tâche, instructions réservées, ports, interruptions, boucles, mauvaises demandes, restes du programme précédent | Image `separation`, où la sonde `runner/src/probe.rs` remplace l'exécuteur. Un calcul témoin doit finir juste |
+| Niveau 3, pages ouvertes, rien de modifiable en commun | Image `voisines`, où QEMU, figé en plein calcul, montre ses registres et ses tables |
+| Le terminal répond pendant une faute ou une boucle hostile, la mémoire revient | Image `voisines` |
+| Exécuteur absent ou remplacé par un autre fichier | Images `sans-executeur` et `executeur-abime` |
+
+Ces deux premières images ont aussi été présentées à dix-neuf noyaux volontairement fautifs, un défaut chacun. Toutes les fautes ont été remarquées.

@@ -100,6 +100,12 @@ py -3 outils/taches.py
 Résultat de référence : `Témoin des tâches : 27 noyaux de papier, 0 écart(s).`, code 0, en dix secondes environ. Deux noyaux de papier font tourner des tâches correctement, vingt-cinq ont chacun un défaut. Un écart nomme le défaut que l'outil laisserait passer.
 
 ```powershell
+py -3 outils/separation.py
+```
+
+Résultat de référence : `Témoin de séparation : 10 mémoires de papier, 0 écart(s).`, code 0. Un écart signifie que l'outil laisserait passer une mémoire partagée entre deux programmes.
+
+```powershell
 py -3 outils/integration.py
 ```
 
@@ -125,6 +131,7 @@ Le mode d'emploi est dans [ORIGIN-OS](ORIGIN-OS.md).
 | --- | --- |
 | `py -3 outils/demarrer.py --demarrer` | Un verdict par image, tous comme prévu, 0 écart, en 45 secondes environ |
 | `py -3 outils/demarrer.py --demarrer taches etroit` | Les deux essais des tâches seulement, avec la vitesse mesurée |
+| `py -3 outils/demarrer.py --demarrer separation voisines` | Ce qu'un programme tente contre le noyau et ses voisins, refusé. Essayé sur PC-B |
 | `py -3 outils/demarrer.py --demarrer horloge` | `ORIGIN horloge 100 tops par seconde`, à 10 près |
 | `py -3 outils/integration.py --moteur temoin` | `Intégration : 9 programmes, hôte témoin Python, 0 écart(s).` |
 
@@ -132,7 +139,7 @@ Chaque démarrage laisse un dossier dans `target`, avec sa trace. Les captures d
 
 ### Contrôler le noyau
 
-Depuis le dossier `kernel`.
+Depuis le dossier `kernel`, puis depuis le dossier `runner`.
 
 | Commande | Résultat de référence sur PC-A |
 | --- | --- |

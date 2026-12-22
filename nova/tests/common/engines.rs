@@ -39,25 +39,27 @@ pub fn execute(machine: &mut Machine, program: &Program, budget: u64) -> Observe
     observe(result, screen)
 }
 
-/// Machine virtuelle, arrêtée puis reprise toutes les `slice` étapes. Rend `None` si le
-/// budget s'épuise.
+/// Machine virtuelle, arrêtée puis reprise toutes les `slice` étapes.
 pub fn execute_in_slices(
     machine: &mut Machine,
     program: &Program,
     budget: u64,
     slice: u64,
-) -> Option<Observed> {
+) -> Observed {
     let mut screen = Screen::default();
     machine.restart();
-    loop {
+    let result = loop {
         let steps = slice.min(budget - machine.steps());
         match machine.advance(program, &mut screen, steps) {
-            Ok(Progress::Paused) if machine.steps() == budget => return None,
-            Ok(Progress::Paused) => {}
-            Ok(Progress::Finished) => return Some(observe(Ok(()), screen)),
-            Err(stop) => return Some(observe(Err(stop), screen)),
+            Ok(Progress::Paused) if machine.steps() == budget => {
+                break Err(machine.exhausted(budget));
+            }
+            Ok(Progress::Paused | Progress::Blocked) => {}
+            Ok(Progress::Finished) => break Ok(()),
+            Err(stop) => break Err(stop),
         }
-    }
+    };
+    observe(result, screen)
 }
 
 fn observe(result: Result<(), Stop<Infallible>>, screen: Screen) -> Observed {

@@ -326,7 +326,7 @@ impl Job<'_> {
         self.output.printed = false;
         let progress = self.machine.advance(&self.program, &mut self.output, slice);
         match progress {
-            Ok(Progress::Paused) if self.output.is_full() => Continue(State::Waiting),
+            Ok(Progress::Blocked) => Continue(State::Waiting),
             Ok(Progress::Paused) => Continue(State::Ready),
             Ok(Progress::Finished) => Break(End::Finished),
             Err(stop) => Break(End::Failed(stop.to_string())),

@@ -236,11 +236,7 @@ fn both_engines_agree_on_random_programs() {
         // Des tranches de toutes les tailles ne doivent rien changer.
         let slice = 1 + random.below(40) as u64;
         let resumed = execute_in_slices(&mut machine, &program, BUDGET, slice);
-        let same_slices = machine.steps() == steps
-            && match &resumed {
-                Some(resumed) => *resumed == observed,
-                None => observed.result == "B301",
-            };
+        let same_slices = machine.steps() == steps && resumed == observed;
         if observed.result == "B301" {
             // L'interpréteur désigne la boucle, la machine l'instruction suivante.
             observed.position.clone_from(&reference.position);

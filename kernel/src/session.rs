@@ -3,17 +3,18 @@
 
 use core::fmt::{self, Result, Write};
 use core::iter;
+use core::ops::ControlFlow;
 
-use nova_vm::{Machine, Program, Progress};
 use origin_system::Ink::{Accent, Error, Quiet, Text};
 use origin_system::command::{Command, HELP, Word, parse};
-use origin_system::{CLEAR, Column, Duration, ERASE_REST, Edit, Editor, End, Key, Size};
+use origin_system::{CLEAR, Column, Duration, ERASE_REST, Edit, Editor, End, Key, Size, State};
 
 use crate::jobs::Jobs;
 use crate::machine::{self, Keyboard, Leave, Memory, Serial, clock};
-use crate::program::{Conclusion, SLICE};
+use crate::process::{Installed, Process};
+use crate::program::Conclusion;
 use crate::terminal::Terminal;
-use crate::{Boot, Programs, program, welcome};
+use crate::{Boot, Programs, welcome};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Invite, suivie de la ligne que tape l'utilisateur.
@@ -35,7 +36,7 @@ pub fn run(mut boot: Boot, serial: &mut Serial) -> Result {
         free_before_jobs: boot.memory.free_kib(),
         memory: boot.memory,
         programs: boot.programs,
-        machine: program::machine(),
+        runner: boot.runner,
         jobs: Jobs::new(),
         next_image: 0,
     };
@@ -56,8 +57,7 @@ struct Session {
     /// Ce que les tâches occupent se mesure par rapport à cette quantité, en Kio.
     free_before_jobs: u64,
     programs: Programs,
-    /// Celle du programme que l'utilisateur attend.
-    machine: &'static mut Machine,
+    runner: Installed,
     jobs: Jobs,
     /// Top d'horloge de la prochaine image, quand des programmes avancent.
     next_image: u64,
@@ -192,9 +192,13 @@ impl Session {
                 Some((_, file)) => self.run_in_front(file, keyboard),
                 None => Ok(()),
             },
-            Command::Start(name) => match find(terminal, self.programs, name)? {
-                Some((name, file)) => self.jobs.start(name, file, &mut self.memory, terminal),
-                None => Ok(()),
+            Command::Start(name) => match (find(terminal, self.programs, name)?, &self.runner) {
+                (None, _) => Ok(()),
+                (Some(_), Err(unusable)) => writeln!(terminal, "{Error}{unusable}{Text}"),
+                (Some(program), Ok(runner)) => {
+                    let memory = &mut self.memory;
+                    self.jobs.start(program, runner, memory, terminal)
+                }
             },
             Command::Jobs => self.jobs.list(terminal),
             Command::Stop(id) => self.jobs.stop(id, &mut self.memory, terminal),
@@ -222,17 +226,21 @@ impl Session {
     /// Exécute un programme devant l'utilisateur, jusqu'à sa fin ou jusqu'à Ctrl+C. Les
     /// tâches avancent autant que lui.
     fn run_in_front(&mut self, file: &[u8], keyboard: &mut Keyboard) -> Result {
-        let program = match Program::load(file) {
-            Ok(program) => program,
-            Err(refusal) => return writeln!(self.terminal, "{Error}{refusal}{Text}"),
+        let runner = match &self.runner {
+            Ok(runner) => runner,
+            Err(unusable) => return writeln!(self.terminal, "{Error}{unusable}{Text}"),
         };
-        self.machine.restart();
+        let Some(mut process) = Process::new(runner, file, u64::MAX, &mut self.memory) else {
+            return writeln!(
+                self.terminal,
+                "{Error}Pas assez de mémoire pour ce programme.{Text}"
+            );
+        };
         let end = loop {
-            let progress = self.machine.advance(&program, &mut self.terminal, SLICE);
-            match progress {
-                Ok(Progress::Paused) => {}
-                Ok(Progress::Finished) => break End::Finished,
-                Err(stop) => break End::Failed(stop),
+            let terminal = &mut self.terminal;
+            let turn = process.advance(|line| writeln!(terminal, "{line}").map(|()| State::Ready));
+            if let ControlFlow::Break(end) = turn {
+                break end;
             }
             let image = self.image_is_due();
             self.jobs.round(&mut self.memory, &mut self.terminal)?;
@@ -245,7 +253,8 @@ impl Session {
                 break End::Stopped;
             }
         };
-        let conclusion = Conclusion(end, self.machine.steps());
+        let conclusion = Conclusion(end, process.steps);
+        process.free(&mut self.memory);
         writeln!(self.terminal, "{conclusion}")
     }
 

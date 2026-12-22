@@ -1,7 +1,8 @@
 //! Tables de pages : ce que le processeur a le droit de faire à chaque adresse.
 //!
-//! Chaque adresse permise mène à la même adresse en mémoire. Quatre étages de tables la
-//! décrivent, par pages de 4 Kio ou de 2 Mio.
+//! Quatre étages de tables décrivent la mémoire, par pages de 4 Kio ou de 2 Mio. Le noyau a
+//! les siennes, où chaque adresse mène à la même adresse en mémoire. Celles d'un programme y
+//! ajoutent ses propres pages, les seules qui lui soient ouvertes.
 
 use core::ops::Range;
 use core::ptr;
@@ -32,11 +33,23 @@ impl Rights {
         write: true,
         execute: true,
     };
+
+    /// Bits d'une page présente qui a ces droits.
+    fn bits(self) -> u64 {
+        let write = if self.write { WRITE } else { 0 };
+        let execute = if self.execute { 0 } else { NO_EXECUTE };
+        PRESENT | write | execute
+    }
 }
 
-/// Les pages prêtées pour ranger les tables ne suffisent pas.
+/// Raison de ne pas fixer des droits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct OutOfTables;
+pub enum MapError {
+    /// Les pages prêtées pour ranger les tables ne suffisent pas.
+    OutOfTables,
+    /// Le noyau décrit déjà ces adresses dans ses propres tables, qui ne changent pas ici.
+    KernelAddress,
+}
 
 /// Tables en construction, rangées dans des pages qu'on lui prête. La première est celle
 /// que le processeur doit connaître.
@@ -53,62 +66,64 @@ const FIRST_COVERED: u64 = ENTRIES * ENTRIES * LARGE_PAGE_BYTES;
 /// Bits d'une entrée, fixés par le processeur.
 const PRESENT: u64 = 1;
 const WRITE: u64 = 1 << 1;
+/// Sans ce bit à chaque étage, seul le noyau accède à la page.
+const USER: u64 = 1 << 2;
 const LARGE: u64 = 1 << 7;
 const NO_EXECUTE: u64 = 1 << 63;
 const ADDRESS: u64 = 0x000F_FFFF_FFFF_F000;
 
 impl<'a> AddressSpace<'a> {
     /// Commence sans aucune adresse permise.
-    pub fn new(tables: &'a mut [Page]) -> Result<Self, OutOfTables> {
+    pub fn new(tables: &'a mut [Page]) -> Result<Self, MapError> {
         let mut space = AddressSpace { tables, used: 0 };
         space.add_table()?;
         Ok(space)
     }
 
-    /// Fixe les droits de toutes les pages qui touchent `addresses`. Sans droits, elles
-    /// n'existent plus.
-    pub fn set(
-        &mut self,
-        addresses: Range<u64>,
-        rights: Option<Rights>,
-    ) -> Result<(), OutOfTables> {
+    /// Commence avec les adresses du noyau, dont `kernel` est la première table. Le noyau y
+    /// accède comme avant, le programme jamais.
+    pub fn beside(kernel: &Page, tables: &'a mut [Page]) -> Result<Self, MapError> {
+        let space = AddressSpace::new(tables)?;
+        space.tables[0].0 = kernel.0;
+        Ok(space)
+    }
+
+    /// Vérifie que le noyau, dont `kernel` est la première table, ne décrit rien dans les
+    /// 512 Gio qui entourent `address`. Un programme peut alors s'y installer.
+    pub fn check_unused(kernel: &Page, address: u64) -> Result<(), MapError> {
+        match kernel.0[place(address, FIRST_COVERED)] {
+            0 => Ok(()),
+            _ => Err(MapError::KernelAddress),
+        }
+    }
+
+    /// Fixe les droits du noyau sur toutes les pages qui touchent `addresses`. Sans droits,
+    /// elles n'existent plus.
+    pub fn set(&mut self, addresses: Range<u64>, rights: Option<Rights>) -> Result<(), MapError> {
         let mut address = addresses.start / PAGE_BYTES * PAGE_BYTES;
         let end = addresses.end.next_multiple_of(PAGE_BYTES);
         while address < end {
             let large = address % LARGE_PAGE_BYTES == 0 && end - address >= LARGE_PAGE_BYTES;
-            let size = if large { LARGE_PAGE_BYTES } else { PAGE_BYTES };
-            *self.entry(address, size)? = match rights {
+            let (size, bits) = if large {
+                (LARGE_PAGE_BYTES, LARGE)
+            } else {
+                (PAGE_BYTES, 0)
+            };
+            *self.entry(address, size, 0)? = match rights {
                 None => 0,
-                Some(rights) => {
-                    let size = if large { LARGE } else { 0 };
-                    let write = if rights.write { WRITE } else { 0 };
-                    let execute = if rights.execute { 0 } else { NO_EXECUTE };
-                    address | PRESENT | size | write | execute
-                }
+                Some(rights) => address | bits | rights.bits(),
             };
             address += size;
         }
         Ok(())
     }
 
-    /// Suit les tables comme le processeur : l'adresse en mémoire, et les droits.
-    pub fn translate(&self, address: u64) -> Option<(u64, Rights)> {
-        let (mut table, mut covered) = (0, FIRST_COVERED);
-        loop {
-            let entry = self.tables[table].0[place(address, covered)];
-            if entry & PRESENT == 0 {
-                return None;
-            }
-            if covered == PAGE_BYTES || entry & LARGE != 0 {
-                let rights = Rights {
-                    write: entry & WRITE != 0,
-                    execute: entry & NO_EXECUTE == 0,
-                };
-                return Some(((entry & ADDRESS) + address % covered, rights));
-            }
-            table = self.table_at(entry);
-            covered /= ENTRIES;
+    /// Ouvre des pages au programme, à partir de l'adresse `start`.
+    pub fn show(&mut self, start: u64, pages: &[Page], rights: Rights) -> Result<(), MapError> {
+        for (address, page) in (start..).step_by(PAGE_BYTES as usize).zip(pages) {
+            *self.entry(address, PAGE_BYTES, USER)? = address_of(page) | USER | rights.bits();
         }
+        Ok(())
     }
 
     /// Termine la construction. Rend les tables, puis les pages qui n'ont pas servi.
@@ -117,11 +132,14 @@ impl<'a> AddressSpace<'a> {
     }
 
     /// Entrée qui décrit les `size` octets à partir de `address`. Crée les tables qui y
-    /// mènent.
-    fn entry(&mut self, address: u64, size: u64) -> Result<&mut u64, OutOfTables> {
+    /// mènent, et leur ajoute les droits `access`.
+    fn entry(&mut self, address: u64, size: u64, access: u64) -> Result<&mut u64, MapError> {
         let (mut table, mut covered) = (0, FIRST_COVERED);
         while covered != size {
-            table = self.next_table(table, place(address, covered), covered)?;
+            let place = place(address, covered);
+            let next = self.next_table(table, place, covered)?;
+            self.tables[table].0[place] |= access;
+            table = next;
             covered /= ENTRIES;
         }
         Ok(&mut self.tables[table].0[place(address, covered)])
@@ -129,15 +147,10 @@ impl<'a> AddressSpace<'a> {
 
     /// Table désignée par une entrée. Une grande page devient d'abord 512 petites, avec
     /// les mêmes droits.
-    fn next_table(
-        &mut self,
-        table: usize,
-        place: usize,
-        covered: u64,
-    ) -> Result<usize, OutOfTables> {
+    fn next_table(&mut self, table: usize, place: usize, covered: u64) -> Result<usize, MapError> {
         let entry = self.tables[table].0[place];
         if entry & PRESENT != 0 && entry & LARGE == 0 {
-            return Ok(self.table_at(entry));
+            return self.table_at(entry).ok_or(MapError::KernelAddress);
         }
         let new = self.add_table()?;
         if entry & PRESENT != 0 {
@@ -151,15 +164,19 @@ impl<'a> AddressSpace<'a> {
         Ok(new)
     }
 
-    fn add_table(&mut self) -> Result<usize, OutOfTables> {
+    fn add_table(&mut self) -> Result<usize, MapError> {
         let new = self.used;
-        self.tables.get_mut(new).ok_or(OutOfTables)?.0.fill(0);
+        let table = self.tables.get_mut(new).ok_or(MapError::OutOfTables)?;
+        table.0.fill(0);
         self.used += 1;
         Ok(new)
     }
 
-    fn table_at(&self, entry: u64) -> usize {
-        ((entry & ADDRESS) - address_of(&self.tables[0])) as usize / size_of::<Page>()
+    /// Rang d'une table, si elle est d'ici.
+    fn table_at(&self, entry: u64) -> Option<usize> {
+        let first = address_of(self.tables.first()?);
+        let place = (entry & ADDRESS).checked_sub(first)? / PAGE_BYTES;
+        (place < self.used as u64).then_some(place as usize)
     }
 }
 

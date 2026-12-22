@@ -60,12 +60,12 @@ origin> start somme
 Chaque ligne d'une tâche commence par son numéro et son nom. Elle peut arriver pendant que vous tapez : votre ligne descend, avec son curseur.
 
 - **Huit tâches au plus.** Le même programme peut en occuper plusieurs, chacune avec ses propres variables. Un numéro ne sert qu'une fois, jusqu'au prochain démarrage.
-- **Le temps se partage.** Chaque tâche avance de 1 000 étapes, puis laisse sa place à la suivante. Un programme lancé avec `run` avance de la même façon, donc moins vite quand des tâches tournent.
+- **Le temps se partage.** Chaque tâche avance de quelques millisecondes, puis laisse sa place à la suivante. Un programme lancé avec `run` avance de la même façon, donc moins vite quand des tâches tournent.
 - **Une tâche écrit 25 lignes par seconde au plus.** Au-delà, elle attend l'écran, et `jobs` le dit. Aucune ligne n'est perdue. Pour un long résultat, `run` va beaucoup plus vite.
 - **Une erreur n'arrête que sa tâche.** Le message donne la ligne et la colonne. La mémoire de la tâche est rendue aussitôt.
 - **Une tâche n'a pas de durée limite.** `stop` y met fin, `reboot` et `shutdown` aussi.
 
-Ces programmes ne sont pas encore isolés par le processeur. C'est la machine virtuelle NOVA qui les tient à l'écart les uns des autres et du système.
+Le processeur tient ces programmes à l'écart les uns des autres et du système : chacun n'a accès qu'à ses 40 Kio de mémoire. S'il en sort, il s'arrête avec un message qui commence par « faute », et le reste continue. Ce qui est protégé, et ce qui ne l'est pas, est écrit dans [SEPARATION](SEPARATION.md).
 
 Pour une démonstration, avec deux boucles sans fin, un programme bavard et un autre qui échoue :
 

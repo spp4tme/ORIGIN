@@ -1,29 +1,25 @@
 //! Tâches : programmes lancés avec `start`. Ils avancent à tour de rôle pendant que
-//! l'utilisateur tape, ou pendant un programme lancé avec `run`. Ils s'exécutent encore avec
-//! les droits du noyau, sans isolation.
+//! l'utilisateur tape, ou pendant un programme lancé avec `run`.
 
 use core::fmt::{self, Display, Write};
-use core::ops::ControlFlow;
 
-use nova_vm::{Machine, Output, Program, Progress, Stop};
 use origin_system::Ink::{Accent, Error, Quiet, Text};
 use origin_system::command::Word;
-use origin_system::{Column, Count, End, Ended, State, TaskId, Tasks};
+use origin_system::{Column, Count, Ended, Runner, State, TaskId, Tasks};
 
-use crate::machine::{Lent, Memory};
-use crate::program::{Conclusion, SLICE};
+use crate::machine::Memory;
+use crate::process::{Failure, Process};
+use crate::program::Conclusion;
 use crate::terminal::Terminal;
 
-/// Tâches à la fois. Chacune prend 12 Kio et une part égale du temps.
+/// Tâches à la fois. Chacune prend 40 Kio et une part égale du temps.
 const CAPACITY: usize = 8;
 
 pub struct Jobs(Tasks<Job, CAPACITY>);
 
 struct Job {
     name: Word<'static>,
-    program: Program<'static>,
-    /// Données de cette tâche, et sa place dans le programme.
-    machine: Lent<Machine>,
+    process: Process,
 }
 
 /// Début d'une ligne écrite par une tâche.
@@ -36,49 +32,6 @@ impl Display for Label {
     }
 }
 
-/// Affichages d'une tâche pendant un tour : une ligne au plus. La tâche attend ensuite
-/// l'image suivante, sans rien perdre. Un programme bavard ne noie donc ni l'écran, ni la
-/// copie envoyée sur le port série.
-struct Line<'a> {
-    terminal: &'a mut Terminal,
-    label: Label,
-    written: bool,
-}
-
-impl Output for Line<'_> {
-    type Error = fmt::Error;
-
-    fn print(&mut self, value: impl Display) -> fmt::Result {
-        self.written = true;
-        let label = &self.label;
-        self.terminal.insert(format_args!("{label} {value}"))
-    }
-
-    fn is_full(&self) -> bool {
-        self.written
-    }
-}
-
-impl Job {
-    fn advance(
-        &mut self,
-        id: TaskId,
-        terminal: &mut Terminal,
-    ) -> ControlFlow<End<Stop<fmt::Error>>, State> {
-        let mut line = Line {
-            terminal,
-            label: Label(id, self.name),
-            written: false,
-        };
-        match self.machine.advance(&self.program, &mut line, SLICE) {
-            Ok(Progress::Paused) if line.written => ControlFlow::Continue(State::Waiting),
-            Ok(Progress::Paused) => ControlFlow::Continue(State::Ready),
-            Ok(Progress::Finished) => ControlFlow::Break(End::Finished),
-            Err(stop) => ControlFlow::Break(End::Failed(stop)),
-        }
-    }
-}
-
 impl Jobs {
     pub const fn new() -> Self {
         Jobs(Tasks::new(TaskId::FIRST))
@@ -87,15 +40,11 @@ impl Jobs {
     /// Lance un programme et dit son numéro, ou pourquoi c'est impossible.
     pub fn start(
         &mut self,
-        name: Word<'static>,
-        file: &'static [u8],
+        (name, file): (Word<'static>, &[u8]),
+        runner: &Runner<'static>,
         memory: &mut Memory,
         terminal: &mut Terminal,
     ) -> fmt::Result {
-        let program = match Program::load(file) {
-            Ok(program) => program,
-            Err(refusal) => return writeln!(terminal, "{Error}{refusal}{Text}"),
-        };
         let vacancy = match self.0.vacancy() {
             Ok(vacancy) => vacancy,
             Err(refusal) => {
@@ -103,24 +52,28 @@ impl Jobs {
                 return writeln!(terminal, "{Error}{refusal}{Text} {advice}");
             }
         };
-        let Some(machine) = memory.keep(Machine::new) else {
+        let Some(process) = Process::new(runner, file, u64::MAX, memory) else {
             return writeln!(
                 terminal,
                 "{Error}Pas assez de mémoire pour une tâche de plus.{Text}"
             );
         };
-        let id = vacancy.fill(Job {
-            name,
-            program,
-            machine,
-        });
+        let id = vacancy.fill(Job { name, process });
         terminal.insert(format_args!("{} {Quiet}Lancé.{Text}", Label(id, name)))
     }
 
-    /// Donne un tour à chaque tâche prête.
+    /// Donne un tour à chaque tâche prête. Celle qui affiche une ligne attend ensuite l'image
+    /// suivante, sans rien perdre : un programme bavard ne noie ni l'écran, ni la copie envoyée
+    /// sur le port série.
     pub fn round(&mut self, memory: &mut Memory, terminal: &mut Terminal) -> fmt::Result {
         for _ in 0..self.0.ready() {
-            let ended = self.0.turn(|id, job| job.advance(id, terminal));
+            let ended = self.0.turn(|id, job| {
+                let label = Label(id, job.name);
+                job.process.advance(|line| {
+                    terminal.insert(format_args!("{label} {line}"))?;
+                    Ok(State::Waiting)
+                })
+            });
             if let Some(ended) = ended {
                 conclude(ended, memory, terminal)?;
             }
@@ -152,7 +105,7 @@ impl Jobs {
                 State::Ready => "en cours",
                 State::Waiting => "attend l'écran",
             };
-            let steps = Count(job.machine.steps());
+            let steps = Count(job.process.steps);
             writeln!(
                 terminal,
                 "{id:>3}  {Accent}{name}{Text}{after_names}{state}, étapes : {steps}"
@@ -183,12 +136,12 @@ impl Jobs {
 
 /// Rend la mémoire d'une tâche finie, puis dit comment elle a fini.
 fn conclude(
-    ended: Ended<Job, Stop<fmt::Error>>,
+    ended: Ended<Job, Failure>,
     memory: &mut Memory,
     terminal: &mut Terminal,
 ) -> fmt::Result {
     let Ended { id, work, end } = ended;
-    let conclusion = Conclusion(end, work.machine.steps());
-    memory.take_back(work.machine).expect("pages déjà rendues");
+    let conclusion = Conclusion(end, work.process.steps);
+    work.process.free(memory);
     terminal.insert(format_args!("{} {conclusion}", Label(id, work.name)))
 }

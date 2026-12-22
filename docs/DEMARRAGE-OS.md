@@ -179,19 +179,29 @@ Si le noyau échoue, la cause s'affiche dans un bandeau rouge, et une touche red
 
 Les programmes sont les fichiers `.nvc` du dossier `ORIGIN\PROGRAMS`, lus avant de quitter le micrologiciel (D-027). Ils s'exécutent sans limite d'étapes, avec les mêmes messages d'erreur que `nova exec`.
 
-Avec `start`, un programme devient une tâche. Huit tâches au plus se partagent le temps avec le terminal et le programme lancé par `run`, à tour de rôle (D-029). Chacune a sa propre machine NOVA, dans trois pages prêtées puis rendues.
+Avec `start`, un programme devient une tâche. Huit tâches au plus se partagent le temps avec le terminal et le programme lancé par `run`, à tour de rôle (D-029). Chacune a sa propre mémoire, 40 Kio prêtés puis rendus.
 
 `programmes.img` lance dix programmes et compare chaque résultat à celui du témoin NVC-2. `interactif.img` joue une session entière. QEMU tape, et `outils/session.py` vérifie tout le texte de l'écran à chaque étape, puis compare une capture à son propre dessin.
 
-`taches.img` montre en un seul démarrage qu'un calcul finit juste pendant que deux boucles sans fin tournent, qu'une division par zéro n'arrête que son programme, et qu'une tâche bavarde laisse la ligne en cours intacte. `outils/taches.py` range les lignes par numéro de tâche. Il ne fixe pas l'ordre entre deux tâches, mais celui de chacune doit être exactement celui du témoin, pour le même nombre d'étapes. Sans QEMU, il s'éprouve sur un noyau de papier auquel on donne vingt-quatre défauts, un par un :
+`taches.img` montre en un seul démarrage qu'un calcul finit juste pendant que deux boucles sans fin tournent, qu'une division par zéro n'arrête que son programme, et qu'une tâche bavarde laisse la ligne en cours intacte. `outils/taches.py` range les lignes par numéro de tâche. Il ne fixe pas l'ordre entre deux tâches, mais celui de chacune doit être exactement celui du témoin, pour le même nombre d'étapes. Sans QEMU, il s'éprouve sur un noyau de papier auquel on donne ses défauts un par un :
 
 ```powershell
 py -3 outils/taches.py
 ```
 
+## Programmes sans droits
+
+Le noyau n'exécute lui-même aucun programme. `ORIGIN\RUNNER.BIN`, l'exécuteur, contient la machine virtuelle NOVA. Le noyau en lance un par programme, au niveau de privilège le plus bas, avec sa propre mémoire (D-030, [SEPARATION](SEPARATION.md)).
+
+Dans `separation.img` et `voisines.img`, une sonde prend la place de l'exécuteur et tente ce qui est interdit. `outils/separation.py` dit ce qui doit en sortir. L'essai se rejoue seul :
+
+```powershell
+py -3 outils/demarrer.py --demarrer separation voisines
+```
+
 ## Programme embarqué
 
-Le noyau exécute `ORIGIN\INIT.NVC`, avec les droits du noyau et sans aucune isolation. C'est un fichier comme un autre, donc non fiable : la machine virtuelle le contrôle en entier avant la première instruction. Il a dix millions d'étapes, comme avec `nova exec`. Une boucle sans fin ne bloque donc pas le noyau.
+En validation automatique, le noyau fait exécuter `ORIGIN\INIT.NVC`. C'est un fichier comme un autre, donc non fiable : la machine virtuelle le contrôle en entier avant la première instruction. Il a dix millions d'étapes, comme avec `nova exec`, et une minute. Une boucle sans fin ne bloque donc pas le noyau.
 
 Avec l'exemple à 6 tours, la ligne « programme absent » laisse la place à ces trois lignes :
 
@@ -203,10 +213,11 @@ ORIGIN programme fini 6 etapes
 
 | Ligne du noyau | Sens |
 | --- | --- |
-| `ORIGIN programme <empreinte>` | Fichier accepté, avec sa somme de contrôle. Elle relie la trace au fichier compilé |
+| `ORIGIN programme <empreinte>` | Fichier trouvé, avec la somme de contrôle calculée par le noyau. Elle relie la trace au fichier compilé |
 | `ORIGIN programme fini <n> etapes` | Fin normale |
 | `ORIGIN programme arrete <erreur>` | Arrêt en cours de route, avec le texte de `nova exec` |
 | `ORIGIN programme refuse <erreur>` | Fichier refusé, avec le texte de `nova exec` |
+| `ORIGIN programme impossible <raison>` | L'exécuteur est absent ou refusé, rien n'a été lancé |
 | `ORIGIN programme illisible <code>` | Le fichier existe peut-être, mais le micrologiciel n'a pas pu le lire |
 
 `outils/integration.py` mène neuf programmes du source à la trace : 6 tours, 9 tours, les nombres premiers jusqu'à 30, des booléens, un fichier de version 1, un débordement, une division par zéro, une boucle sans fin et un fichier abîmé.
@@ -222,7 +233,7 @@ Pour chacun, `nova` compile et exécute sur l'hôte, puis une image neuve démar
 ## Contraintes du noyau
 
 - Il ne fait pas partie des commandes hôtes. `cargo test` ne doit jamais essayer de le construire pour Windows. `kernel` est donc absent des paquets par défaut de l'espace de travail. Il se construit depuis son dossier, avec le profil `kernel`.
-- Il a besoin de code `unsafe` pour parler au port série et au micrologiciel. Ces lignes restent dans le dossier `kernel/src/machine`. Le reste du noyau et du projet se l'interdit.
+- Il a besoin de code `unsafe` pour parler au port série et au micrologiciel. Ces lignes restent dans le dossier `kernel/src/machine`. L'exécuteur en a quelques-unes, pour entrer et pour parler au noyau. Le reste du projet se l'interdit.
 - Le compilateur vérifie la place de chaque champ lu dans les tables du micrologiciel. Un décalage faux appellerait une autre fonction.
 - La cible UEFI désactive par défaut MMX, SSE et le calcul flottant. NOVA n'utilise que des entiers, ce n'est pas gênant.
 - Pas de tas. La VM NOVA est conçue pour s'en passer. Les zones de taille connue (carte mémoire, pile de la VM) sont réservées dans l'image du noyau, et les fichiers lus occupent une mémoire demandée au micrologiciel. Les autres se prêtent par pages.

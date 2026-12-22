@@ -2,8 +2,9 @@
 # système à l'autre (docs/DECISIONS.md, D-023).
 [workspace]
 resolver = "3"
-members = ["nova", "nova-vm", "system", "kernel"]
-# Le noyau ne tourne pas sur le PC : il se construit à part, depuis son dossier.
+members = ["nova", "nova-vm", "system", "kernel", "runner"]
+# Le noyau et son exécuteur ne tournent pas sur le PC : ils se construisent à part, chacun
+# depuis son dossier.
 default-members = ["nova", "nova-vm", "system"]
 
 [workspace.package]
@@ -12,7 +13,7 @@ edition = "2024"
 rust-version = "1.85"
 publish = false
 
-# Noyau : aucune panique ne se déroule, et un calcul qui déborde s'arrête.
+# Noyau et exécuteur : aucune panique ne se déroule, et un calcul qui déborde s'arrête.
 [profile.kernel]
 inherits = "release"
 panic = "abort"

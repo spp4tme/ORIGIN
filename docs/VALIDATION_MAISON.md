@@ -330,10 +330,10 @@ py -3 outils/image.py --construire
 
 **Attendu.**
 
-- Logique du noyau, 46 tests : 5 pour les tables de pages, 6 pour la grille de texte, 12 pour le clavier, 5 pour la mémoire libre, 2 pour le bandeau de panne, 8 pour les commandes, 3 pour l'écran de démarrage et 5 pour les tâches. Chaque ligne finit par `0 failed`.
+- Logique du noyau, 55 tests : 7 pour les tables de pages, 6 pour la grille de texte, 12 pour le clavier, 5 pour la mémoire libre, 2 pour le bandeau de panne, 7 pour les programmes sans droits, 8 pour les commandes, 3 pour l'écran de démarrage et 5 pour les tâches. Chaque ligne finit par `0 failed`.
 - `Constructeur d'image : 8 volumes relus, 0 écart(s).`
 - Chaque image et son empreinte, puis `Images : deux constructions comparées, 0 écart(s).` Celle de `vide.img` est la même sur toutes les machines : `5db84269068294b75b9f68273465b74964a6a2a17237fb38ce71e1f5ad385f32`.
-- Une empreinte de noyau, à noter au journal. Avec la même version de Rust, une autre machine du même système retrouve la même. Avec Rust 1.100.1 et le code de SYS-04 : `e11c110b…` sous Windows, `074fffc6…` sous Linux.
+- Une empreinte de noyau et une d'exécuteur, à noter au journal. Avec la même version de Rust, une autre machine du même système retrouve la même. Avec Rust 1.100.1 et le code de SYS-04 : `e11c110b…` sous Windows, `074fffc6…` sous Linux.
 
 Entre Windows et Linux, seuls changent les séparateurs de chemins et l'empreinte interne (D-016). Pour comparer deux noyaux octet par octet : `py -3 outils/image.py --comparer A.efi B.efi`.
 
@@ -342,8 +342,8 @@ Entre Windows et Linux, seuls changent les séparateurs de chemins et l'empreint
 **Si ça échoue.**
 
 - `La cible Rust x86_64-unknown-uefi n'est pas installée` : lancer la commande `rustup` du tableau.
-- `deux constructions donnent deux noyaux différents` : comparer les fichiers `origin-kernel.efi` de `target/kernel/essai-1` et `essai-2` avec `fc.exe /b`. Des écarts limités aux premiers 200 octets désignent la date. Des écarts dispersés désignent un nom interne qui dépend du dossier : la seconde construction part d'une copie des sources. Voir D-016 et `kernel/.cargo/config.toml`.
-- `le noyau contient un chemin de cette machine` : une option de compilation ou un paquet hors de l'espace de travail l'y a inscrit.
+- `noyau : deux constructions donnent deux fichiers différents` : comparer les fichiers `origin-kernel.efi` de `target/kernel/essai-1` et `essai-2` avec `fc.exe /b`. Des écarts limités aux premiers 200 octets désignent la date. Des écarts dispersés désignent un nom interne qui dépend du dossier : la seconde construction part d'une copie des sources. Voir D-016 et `kernel/.cargo/config.toml`.
+- `noyau : contient un chemin de cette machine` : une option de compilation ou un paquet hors de l'espace de travail l'y a inscrit.
 - L'empreinte du noyau diffère d'une autre machine du même système : comparer `rustc --version` sur les deux, puis les deux fichiers avec `--comparer`, qui montre chaque octet inexpliqué.
 - `undefined symbol` pendant la compilation : relever le nom. Une fonction de base attendue de la cible UEFI manque.
 - Un autre `ÉCART` nomme la règle non respectée. Elle est dans `defauts_efi` ou `lire_volume`, dans `outils/image.py`.
@@ -363,7 +363,7 @@ py -3 outils/demarrer.py --demarrer
 **Attendu.**
 
 - `Lanceur :` suivi du nombre de situations, puis `0 écart(s).`
-- `origin : RÉUSSI` avec ses quatre lignes, `panique : PANIQUE` avec le fichier et la ligne de la panique, FAUTE avec le nom de la faute pour chaque accès interdit, `visible` : FAUTE, `horloge`, `ecran`, `accueil`, `clavier`, `interactif`, `programmes`, `catalogue`, `taches`, `etroit`, `memoire` et `temps` : RÉUSSI, `vide : DÉLAI DÉPASSÉ` au bout de 10 secondes.
+- `origin : RÉUSSI` avec ses quatre lignes, `panique : PANIQUE` avec le fichier et la ligne de la panique, FAUTE avec le nom de la faute pour chaque accès interdit, `visible` : FAUTE, `horloge`, `ecran`, `accueil`, `clavier`, `interactif`, `programmes`, `catalogue`, `taches`, `etroit`, `separation`, `voisines`, `sans-executeur`, `executeur-abime`, `memoire` et `temps` : RÉUSSI, `vide : DÉLAI DÉPASSÉ` au bout de 10 secondes.
 - `Démarrage :` suivi du nombre d'images, puis `0 écart(s).`
 - Noter au journal la version de QEMU, la durée d'`origin` et la mémoire annoncée.
 
@@ -382,6 +382,7 @@ py -3 outils/demarrer.py --demarrer
 | ÉCART sur `ecran`, avec des lignes marquées d'un « ! » | Chaque ligne donne la case fautive. La capture est dans le dossier de l'essai, `ecran.ppm`. Voir `system/src/console.rs` |
 | ÉCART sur `accueil`, avec des lignes marquées d'un « ! » | L'étape et le premier point faux sont donnés. Captures `accueil-85.ppm` à `accueil-256.ppm` du dossier. Voir `system/src/splash.rs` |
 | ÉCART sur `taches` ou `etroit` | Le premier « ! » dit ce qui ne va pas, le plus souvent avec les lignes attendues et obtenues d'une tâche. `trace.txt` garde l'ordre exact. Voir `kernel/src/jobs.rs`, puis `outils/taches.py` |
+| ÉCART sur `separation` ou `voisines` | Un programme a pu faire ce qui lui est interdit, ou le noyau a mal répondu. La première ligne différente donne la tentative, dont le code est dans `runner/src/probe.rs`. Voir `kernel/src/machine/processor.rs` et `system/src/space.rs` |
 | ÉCART sur `interactif` ou `programmes` | « Écran attendu » et « écran obtenu » donnent la première ligne différente. Les captures `ecran-NN.ppm` du dossier montrent chaque étape. Voir `outils/session.py` |
 | TRACE INCORRECTE sur `clavier` | Comparer `trace.txt` aux lignes attendues, marquées d'un « ? ». La première différence donne la touche. Voir `system/src/keyboard.rs` et `outils/clavier.py` |
 | TRACE INCORRECTE sur `horloge` | Moins de 90 tops : machine trop chargée, relancer cet essai seul. Aucun top : voir `kernel/src/machine/interrupts.rs` |

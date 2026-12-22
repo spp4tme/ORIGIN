@@ -29,7 +29,7 @@ Terminé. Étapes : 6.
 [1 somme] Terminé. Étapes : 130 010.
 ```
 
-Huit programmes peuvent avancer en arrière-plan pendant que l'on tape. `.\ORIGIN.cmd --demo` ouvre une démonstration, avec des boucles sans fin et une erreur qui n'arrête que son programme.
+Huit programmes peuvent avancer en arrière-plan pendant que l'on tape, chacun séparé des autres et du noyau par le processeur. `.\ORIGIN.cmd --demo` ouvre une démonstration, avec des boucles sans fin et une erreur qui n'arrête que son programme.
 
 Il faut Python, Rust et QEMU. S'il en manque un, le lanceur donne la commande qui l'installe. La suite est dans [le mode d'emploi](docs/ORIGIN-OS.md).
 
@@ -50,7 +50,7 @@ print(tours * 7);
 
 Il affiche `42`, et `63` si une copie du fichier contient 9 tours.
 
-Le même programme se traduit en bytecode, puis s'exécute sans son source dans la machine virtuelle, la même que celle du noyau :
+Le même programme se traduit en bytecode, puis s'exécute sans son source dans la machine virtuelle, la même que dans ORIGIN OS :
 
 ```powershell
 cargo run -q -p nova -- compile examples/tours.nova target/tours.nvc
@@ -126,6 +126,7 @@ Les tests s'exécutent sur les machines de GitHub à chaque envoi de code. Le d�
 | `eve` | Exercices, candidats de contrôle et correcteur |
 | `examples` | Programmes de démonstration |
 | `kernel` | Noyau d'ORIGIN OS, construit à part |
+| `runner` | Ce qui exécute un programme NOVA dans ORIGIN OS, sans les droits du noyau |
 | `outils` | Contrôle du suivi, témoins indépendants, image et lanceur du noyau |
 | `docs` | Contrats, architecture, décisions, suivi |
 

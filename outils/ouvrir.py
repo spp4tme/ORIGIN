@@ -119,11 +119,11 @@ def ecrire_demonstration(dossier):
 
 
 def preparer(programmes, micrologiciel, dossier):
-    """Construit le noyau, puis range dans ce dossier tout ce que QEMU doit lire."""
-    print("Noyau : compilation, plus longue la première fois.", flush=True)
-    noyau = image.compiler(image.CIBLE_UEFI, "ouvrir", vider=False)
+    """Construit le système, puis range dans ce dossier tout ce que QEMU doit lire."""
+    print("Système : compilation, plus longue la première fois.", flush=True)
+    systeme = image.compiler(image.CIBLE_UEFI, "ouvrir", vider=False)
     fichiers = {image.PROGRAMMES + nom + ".nvc": fichier for nom, fichier in programmes.items()}
-    fichiers.update({image.CHARGEUR: noyau, image.ORDRE: b"interactif"})
+    fichiers.update({**systeme.fichiers(), image.ORDRE: b"interactif"})
     (dossier / "image.img").write_bytes(image.ecrire_volume(fichiers))
     demarrer.copier_micrologiciel(micrologiciel, dossier)
 
@@ -254,7 +254,7 @@ def eprouver():
         exiger("explication", refus[1].endswith("faux.nova:2:7: erreur[N401]: " + expliquer("N401")), True)
         exiger("contrat", expliquer("N401") != expliquer("N999"), True)
         demonstration = traduire([*EXEMPLES.glob("*.nova"), *ecrire_demonstration(base / "demo")])
-        exiger("démonstration", demonstration, (image.taches(), []))
+        exiger("démonstration", demonstration, (dict(sorted(image.assembler(image.TACHES).items())), []))
         eprouver_noms(base / "noms", exiger)
     chercher, trouver, cible = shutil.which, demarrer.trouver_qemu, image.exiger_cible
 

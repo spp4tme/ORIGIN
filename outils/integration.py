@@ -12,6 +12,7 @@ import re
 import sys
 import tempfile
 import time
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable, NamedTuple
@@ -70,11 +71,14 @@ CAS = (
 
 def trace_attendue(fichier, code, position, sortie):
     """Lignes que le noyau doit écrire, d'après ce que l'hôte vient d'observer."""
-    erreur = r"%s: erreur\[%s\]: .+" % (re.escape(position), code)
-    if code.startswith("B") and code != "B301":
-        return (*demarrer.DEBUT, "ORIGIN programme refuse " + erreur, *demarrer.FIN)
-    fin = "fini %d etapes" % nvc.executer(fichier)[3] if code == "ok" else "arrete " + erreur
-    return (*demarrer.DEBUT, "ORIGIN programme %08X" % int.from_bytes(fichier[-4:], "little"),
+    fin = "%s: erreur\\[%s\\]: .+" % (re.escape(position), code)
+    if code == "ok":
+        fin = "fini %d etapes" % nvc.executer(fichier)[3]
+    elif code.startswith("B") and code != "B301":
+        fin = "refuse " + fin
+    else:
+        fin = "arrete " + fin
+    return (*demarrer.DEBUT, "ORIGIN programme %08X" % zlib.crc32(fichier[:-4]),
             *sortie.splitlines(), "ORIGIN programme " + fin, *demarrer.FIN)
 
 
@@ -98,7 +102,7 @@ def moteur_nova(binaire, dossier):
     return compiler, executer
 
 
-def suivre(cas, moteur, noyau, machine, dossier, delai):
+def suivre(cas, moteur, systeme, machine, dossier, delai):
     """Mène un programme du source à la trace du noyau. Renvoie (écarts, dossier d'essai, durée)."""
     nom, attendu = cas.nom, (cas.code, cas.position, cas.sortie)
     compiler, executer = moteur
@@ -110,7 +114,7 @@ def suivre(cas, moteur, noyau, machine, dossier, delai):
     if hote != attendu:
         ecarts.append("%s : l'hôte donne %s au lieu de %s" % (nom, hote, attendu))
     volume = dossier / (nom + ".img")
-    volume.write_bytes(image.ecrire_volume({image.CHARGEUR: noyau, image.PROGRAMME: fichier}))
+    volume.write_bytes(image.ecrire_volume({**systeme, image.PROGRAMME: fichier}))
     essai = demarrer.essayer(*machine, volume, delai, dossier, trace_attendue(fichier, *hote))
     if essai.verdict != demarrer.REUSSI:
         ecarts.append("%s : %s dans le noyau" % (nom, essai.verdict))
@@ -143,13 +147,11 @@ def noyau_temoin(defaut):
     if defaut == "affichage tronqué":
         valeurs.pop()
     erreur = "%s: erreur[%s]: selon le témoin" % (position, code)
-    if refus:
-        programme = ["ORIGIN programme refuse " + erreur]
-    else:
-        fini = code == "ok" or defaut == "erreur tue"
-        programme = ["ORIGIN programme %08X" % int.from_bytes(fichier[-4:], "little"),
-                     *valeurs * (2 if defaut == "affichage répété" else 1),
-                     "ORIGIN programme " + ("fini %d etapes" % etapes if fini else "arrete " + erreur)]
+    fini = code == "ok" or defaut == "erreur tue"
+    programme = ["ORIGIN programme %08X" % zlib.crc32(fichier[:-4]),
+                 *valeurs * (2 if defaut == "affichage répété" else 1),
+                 "ORIGIN programme " + ("fini %d etapes" % etapes if fini
+                                        else ("refuse " if refus else "arrete ") + erreur)]
     lignes = ["", "ORIGIN noyau 0.1.0", "ORIGIN memoire 245000 Kio", *programme, "ORIGIN fin", ""]
     Path("trace.txt").write_bytes("\r\n".join(lignes).encode("utf-8"))
 
@@ -181,7 +183,7 @@ def eprouver():
             dossier = base / str(numero)
             dossier.mkdir()
             qemu = [sys.executable, "-c", lanceur, str(Path(__file__).resolve().parent), defaut]
-            ecarts = suivre(cas, moteur, b"noyau", (qemu, micrologiciel), dossier, 60)[0]
+            ecarts = suivre(cas, moteur, {}, (qemu, micrologiciel), dossier, 60)[0]
             if attendu is None:
                 return ecarts
             juste = len(ecarts) == 1 and attendu in ecarts[0]
@@ -199,7 +201,7 @@ def integrer(binaire, choix_qemu, delai):
         if not (temoin or Path(binaire).is_file()):
             raise FileNotFoundError("%s est introuvable, lancer cargo build --release" % binaire)
         image.exiger_cible(image.CIBLE_UEFI)
-        noyau = image.compiler(image.CIBLE_UEFI, "integration")
+        systeme = image.compiler(image.CIBLE_UEFI, "integration").fichiers()
     except image.ECHECS as erreur:
         print("Épreuve impossible : %s. Voir docs/VALIDATION_MAISON.md, V-08." % erreur)
         return 1
@@ -209,7 +211,7 @@ def integrer(binaire, choix_qemu, delai):
     ecarts = []
     with ThreadPoolExecutor(3) as ensemble:
         suivis = list(ensemble.map(
-            lambda cas: suivre(cas, moteur, noyau, ([qemu], micrologiciel), dossier, delai), CAS))
+            lambda cas: suivre(cas, moteur, systeme, ([qemu], micrologiciel), dossier, delai), CAS))
     for cas, (nouveaux, essai, duree) in zip(CAS, suivis):
         verdict = "ÉCART" if nouveaux else "même résultat sur l'hôte et dans le noyau"
         print("\n%s : %s, démarrage de %.1f s" % (cas.nom, verdict, duree))

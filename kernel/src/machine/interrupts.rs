@@ -25,6 +25,11 @@ const SECOND_CHIP: u16 = 0xA0;
 pub fn start() {
     place_lines();
     open_local_controller();
+    allow();
+}
+
+/// Les laisse arriver, une fois les contrôleurs réglés par `start`.
+pub fn allow() {
     // SAFETY: la table des interruptions est en place, et chaque ligne ouverte a de quoi
     // répondre.
     unsafe { asm!("sti", options(nomem, nostack)) };
@@ -32,7 +37,7 @@ pub fn start() {
 
 /// N'en laisse plus arriver aucune.
 pub fn stop() {
-    // SAFETY: le noyau ne compte plus sur elles, il s'arrête.
+    // SAFETY: les interruptions attendent, rien d'autre ne change.
     unsafe { asm!("cli", options(nomem, nostack)) };
 }
 

@@ -217,11 +217,21 @@ def verifier_programmes(pilote):
         session.dire("run " + nom, INCONNU % re.escape(nom))
     session.dire("run", SANS_NOM % "run")
     session.dire("run tours tours", DE_TROP % "tours")
-    for nom in ("abime", "vide"):  # refusés avant la première instruction, sans créer de tâche
-        code, position, _, _ = nvc.executer(fichiers[nom])
-        session.dire("start " + nom, r"%s: erreur\[%s\]: .+" % (re.escape(position), code))
-    session.dire("jobs", AUCUNE_TACHE)
     session.dire("Run Tours", "42", r"Terminé\. Étapes : 6\.")
+    session.eteindre()
+    return session.ecarts
+
+
+def verifier_sans_executeur(pilote):
+    """Un autre fichier à la place de l'exécuteur : aucun programme ne se lance, tout le reste répond."""
+    session, refus = Session(pilote), r"Exécuteur refusé : .+\."
+    session.demarrer(abreger=True)
+    session.lister(image.programmes())
+    for commande in ("run tours", "start tours", "start tours"):
+        session.dire(commande, refus)
+    session.dire("run absent", INCONNU % "absent")
+    session.dire("jobs", AUCUNE_TACHE)
+    session.dire("version", *VERSION)
     session.eteindre()
     return session.ecarts
 

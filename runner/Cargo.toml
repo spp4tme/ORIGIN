@@ -1,0 +1,36 @@
+[package]
+name = "origin-runner"
+description = "Exécuteur d'ORIGIN OS : la machine virtuelle NOVA, sans les droits du noyau"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+test = false
+doctest = false
+bench = false
+
+[[bin]]
+name = "origin-runner"
+path = "src/main.rs"
+test = false
+bench = false
+
+# Prend la place de l'exécuteur dans les images d'essai, pour tenter ce qui est interdit.
+[[bin]]
+name = "origin-probe"
+path = "src/probe.rs"
+test = false
+bench = false
+
+[dependencies]
+nova-vm = { path = "../nova-vm" }
+origin-system = { path = "../system" }
+
+[lints.rust]
+unsafe_code = "deny" # permis pour l'entrée, les demandes au noyau et la sonde
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"

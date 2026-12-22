@@ -25,6 +25,7 @@ import clavier
 import ecran
 import image
 import pilote
+import separation
 import session
 import taches
 
@@ -90,6 +91,10 @@ IMAGES = {
     "catalogue": Attente((REUSSI,), None, scenario=session.verifier_catalogue),
     "taches": Attente((REUSSI,), None, scenario=taches.verifier_taches),
     "etroit": Attente((REUSSI,), None, scenario=taches.verifier_etroit),
+    "separation": Attente((REUSSI,), (*DEBUT, *separation.trace_attendue("300000"), *FIN)),
+    "voisines": Attente((REUSSI,), None, scenario=taches.verifier_voisines),
+    "sans-executeur": Attente((REUSSI,), (*DEBUT, r"ORIGIN programme impossible Exécuteur absent de cette image\.", *FIN)),
+    "executeur-abime": Attente((REUSSI,), None, scenario=session.verifier_sans_executeur),
     "memoire": Attente((REUSSI,), (*DEBUT, r"ORIGIN memoire [1-9]\d* pages pretees puis rendues", *FIN)),
     "temps": Attente((REUSSI,), (*DEBUT, "ORIGIN programme [0-9A-F]{8}",
                                  "ORIGIN programme interrompu apres 2 s", *FIN)),

@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 pub mod paper;
+pub mod processor;
 
 /// Suite fixe de nombres (SplitMix64) : un échec se reproduit à l'identique.
 pub struct Random(pub u64);

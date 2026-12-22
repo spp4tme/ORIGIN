@@ -3,9 +3,9 @@
 #![no_std]
 #![no_main]
 
-mod fault;
 mod jobs;
 mod machine;
+mod process;
 mod program;
 mod session;
 mod terminal;
@@ -18,6 +18,7 @@ use core::sync::atomic::{AtomicBool, Ordering};
 
 use machine::{Keyboard, Leave, Memory, Screen, Serial};
 use origin_system::{Library, notice};
+use process::Installed;
 
 /// Fichier de l'image : lu, absent, ou refusé avec un code du micrologiciel.
 pub type File = Result<Option<&'static [u8]>, usize>;
@@ -34,6 +35,8 @@ pub struct Boot {
     pub screen: Option<Screen>,
     pub keyboard: Option<Keyboard>,
     pub order: File,
+    /// Ce qui exécute les programmes, sans les droits du noyau.
+    pub runner: Installed,
     /// Programme de la validation automatique.
     pub program: File,
     /// Programmes que l'utilisateur peut lancer.
@@ -48,11 +51,11 @@ fn start(boot: Boot) -> ! {
 
 /// Écrit la trace lue par le lanceur. Le retour à la ligne initial la sépare de ce que
 /// le micrologiciel a pu écrire avant.
-fn report(serial: &mut Serial, boot: Boot) -> fmt::Result {
+fn report(serial: &mut Serial, mut boot: Boot) -> fmt::Result {
     writeln!(serial, "\nORIGIN noyau {}", env!("CARGO_PKG_VERSION"))?;
     writeln!(serial, "ORIGIN memoire {} Kio", boot.memory.free_kib())?;
     match boot.order {
-        Ok(None) => program::report(boot.program, serial, program::Limit::Steps)?,
+        Ok(None) => program::report(&mut boot, serial, program::Limit::USUAL)?,
         Ok(Some(order)) => match order.trim_ascii() {
             b"interactif" => session::run(boot, serial)?,
             order => match order.strip_prefix(b"essai ") {

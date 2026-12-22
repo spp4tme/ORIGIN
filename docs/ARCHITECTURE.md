@@ -16,8 +16,9 @@ flowchart LR
     vmh --> sortie2["Sortie B = A"]
   end
   subgraph invite["Machine virtuelle QEMU"]
-    noyau["Noyau ORIGIN"] --> vmk["La même VM NOVA"]
-    vmk --> serie["Port série et écran"]
+    noyau["Noyau ORIGIN"] -->|"donne du temps"| vmk["Exécuteur, sans droits<br/>la même VM NOVA"]
+    vmk -->|"demande un affichage"| noyau
+    noyau --> serie["Port série et écran"]
   end
   nvc -.->|"inclus dans l'image"| noyau
 ```
@@ -25,7 +26,7 @@ flowchart LR
 Trois façons d'exécuter, à ne pas confondre :
 
 - **Interprétation.** L'arbre du programme est parcouru directement. C'est la référence qui définit le bon résultat.
-- **Bytecode.** Le programme est traduit en instructions simples pour une machine imaginaire, la VM. Le même fichier `.nvc` peut tourner sur l'hôte et dans le noyau.
+- **Bytecode.** Le programme est traduit en instructions simples pour une machine imaginaire, la VM. Le même fichier `.nvc` peut tourner sur l'hôte et dans ORIGIN OS.
 - **Code machine.** Le programme serait traduit en instructions du processeur x86-64. Prévu à NOVA-07, rien n'existe.
 
 ## Composants
@@ -41,13 +42,15 @@ Trois façons d'exécuter, à ne pas confondre :
 | Témoins du format | Corpus, programmes au hasard ou fichiers abîmés | Écarts avec le format ou avec `nova` | `outils/temoin_nvc.py`, `outils/temoin_nvc2.py` | Testés (NOVA-04, NOVA-09) |
 | Correcteur EVE | Fragment candidat, exercice, moteur au choix | Verdict motivé | `eve/banc.py`, [contrat](BANC-EVE.md) | Testé avec les témoins et avec `nova` (EVE-01) |
 | Générateur EVE | Consigne publique | Fragment candidat | À définir | Prévu, EVE-02 |
-| Noyau ORIGIN OS | Un ordre et des programmes `.nvc`, lus sur le volume de démarrage, puis le clavier | Port série et écran | `kernel`, voir le [plan](DEMARRAGE-OS.md) et le [mode d'emploi](ORIGIN-OS.md) | Démarré dans QEMU, terminal interactif, exécute plusieurs programmes NOVA (OS-02, INT-01, SYS-04 à SYS-14) |
-| Logique du noyau | Carte de la mémoire, demandes de pages, texte à montrer, codes du clavier, tâches à partager | Pages prêtées, tables de pages, points à peindre, touches, commandes, tâche suivante | `system` | Testée (SYS-06, SYS-07, SYS-09 à SYS-13) |
+| Noyau ORIGIN OS | Un ordre et des programmes `.nvc`, lus sur le volume de démarrage, puis le clavier | Port série et écran | `kernel`, voir le [plan](DEMARRAGE-OS.md) et le [mode d'emploi](ORIGIN-OS.md) | Démarré dans QEMU, terminal interactif, lance plusieurs programmes NOVA (OS-02, INT-01, SYS-04 à SYS-14) |
+| Exécuteur | Fichier `.nvc`, budget d'étapes | Demandes au noyau : afficher, rendre la main, finir | `runner`, [contrat](SEPARATION.md) | Testé dans QEMU, sans les droits du noyau (SYS-08) |
+| Logique du noyau | Carte de la mémoire, demandes de pages, texte à montrer, codes du clavier, tâches à partager, demandes d'un programme | Pages prêtées, tables de pages, points à peindre, touches, commandes, tâche suivante, réponses | `system` | Testée (SYS-06 à SYS-13) |
 | Constructeur d'image | Noyau compilé et fichiers à embarquer | Volume FAT16 reproductible | `outils/image.py` | Testé (OS-01) |
 | Dessin et témoin de l'écran | Tracés de la police, captures de QEMU | Fichier de la police, écarts point par point | `outils/dessin.py`, `outils/ecran.py` | Testés (SYS-09) |
 | Pilote de QEMU et table du clavier | Trace en cours, texte à taper | Touches pressées, captures | `outils/pilote.py`, `outils/clavier.py` | Testés (SYS-11) |
 | Témoin de session | Commandes et réponses attendues | Écarts entre l'écran et le texte prévu | `outils/session.py` | Testé (SYS-12) |
 | Témoin des tâches | Copie du terminal, programmes | Écarts entre les lignes de chaque tâche et celles du témoin NVC-2 | `outils/taches.py` | Testé (SYS-07) |
+| Sonde et témoin de la séparation | Nom d'une tentative, tables de pages montrées par QEMU | Écarts avec le contrat | `runner/src/probe.rs`, `outils/separation.py` | Testés (SYS-08) |
 | Ouverture dans une fenêtre | Programmes `.nova`, Rust, QEMU | ORIGIN OS dans une fenêtre, ou le nom des outils absents | `ORIGIN.cmd`, `outils/ouvrir.py` | Testée (SYS-14) |
 | Lanceur du noyau | Images, QEMU et son micrologiciel | Verdict et trace série | `outils/demarrer.py` | Testé avec QEMU sous Linux et sous Windows (OS-02) |
 | Épreuve d'intégration | Programmes, `nova`, noyau et QEMU | Écarts entre hôte et noyau | `outils/integration.py` | Testée avec le vrai noyau (INT-01) |
@@ -56,25 +59,25 @@ Trois façons d'exécuter, à ne pas confondre :
 
 ## Dépendances interdites
 
-1. La VM n'utilise ni la bibliothèque standard, ni allocation, ni fichier, ni terminal. Sans cette règle, elle ne pourrait pas entrer dans le noyau.
+1. La VM n'utilise ni la bibliothèque standard, ni allocation, ni fichier, ni terminal. Sans cette règle, elle ne pourrait pas tourner dans ORIGIN OS.
 2. La VM ne connaît pas le frontal. Elle ne reçoit que des octets, et les considère comme non fiables.
-3. Le noyau embarque la VM, jamais l'analyseur du langage.
+3. ORIGIN OS embarque la VM, jamais l'analyseur du langage. Le noyau lui-même ne lit aucun bytecode.
 4. Le frontal et l'interpréteur ne lisent ni fichier ni terminal. Seule la commande `nova` touche au système.
 5. Aucun composant ne confie l'exécution d'un programme NOVA au shell ou à une évaluation de code de l'hôte.
 6. Le générateur EVE ne voit que la consigne publique d'un exercice. Il n'accède ni aux cas réservés, ni au code du correcteur.
 7. Le correcteur calcule les réponses attendues sans utiliser NOVA.
-8. Seul le dossier `kernel/src/machine` contient du code `unsafe`.
+8. Le code `unsafe` n'existe qu'à deux endroits : le dossier `kernel/src/machine`, et `runner` pour son entrée, ses demandes au noyau et la sonde d'essai.
 9. `system` ne touche jamais au matériel. Il doit pouvoir s'éprouver sur le PC.
 
 ## Partage du temps dans le noyau
 
 Un seul cœur, une seule pile. Le terminal, le programme lancé avec `run` et les tâches avancent dans la même boucle, `kernel/src/session.rs` :
 
-1. Chaque programme reçoit un tour de 1 000 étapes, compté par la machine virtuelle. Il rend la main de lui-même, le noyau n'a personne à interrompre.
+1. Chaque programme reçoit un tour. Il rend la main de lui-même après 10 000 étapes ou une ligne affichée. Sinon, l'horloge la lui reprend au bout de 20 millisecondes.
 2. Entre deux séries de tours, le noyau lit le clavier. Tous les 40 millisecondes au plus, il met l'écran à jour et laisse chaque tâche écrire une ligne de plus.
 3. Si aucune tâche ne peut avancer, le processeur s'arrête jusqu'à la prochaine interruption.
 
-Le choix de la tâche suivante, les états et les motifs de fin sont dans `system/src/tasks.rs`, sans matériel, comparés à un modèle naïf. `kernel/src/jobs.rs` y ajoute la machine NOVA de chaque tâche, rangée dans trois pages prêtées (D-029). Ces programmes gardent les droits du noyau jusqu'à SYS-08.
+Le choix de la tâche suivante, les états et les motifs de fin sont dans `system/src/tasks.rs`, sans matériel, comparés à un modèle naïf. `kernel/src/process.rs` donne à chaque programme sa mémoire et répond à ses demandes, `kernel/src/jobs.rs` tient la liste des tâches (D-029, D-030).
 
 ## Entrées non fiables
 

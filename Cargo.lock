@@ -22,6 +22,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "origin-runner"
+version = "0.1.0"
+dependencies = [
+ "nova-vm",
+ "origin-system",
+]
+
+[[package]]
 name = "origin-system"
 version = "0.1.0"
 dependencies = [

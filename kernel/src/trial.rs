@@ -1,13 +1,16 @@
 //! Essais demandés par l'image, avec la ligne `essai <nom>` dans `ORIGIN\BOOT.TXT`.
 
-use core::fmt::{Result, Write};
+use core::fmt::{Display, Result, Write};
 use core::hint::black_box;
+use core::ops::ControlFlow::{self, Break};
 
-use origin_system::{Ink, Key, Page, Surface};
+use origin_system::{End, Ink, Key, Page, State, Surface};
 
 use crate::machine::{Memory, Screen, Serial, clock, provoke};
+use crate::process::{Failure, Process};
+use crate::program::{self, Limit};
 use crate::terminal::Terminal;
-use crate::{Boot, program, session, welcome};
+use crate::{Boot, session, welcome};
 
 /// Fait l'essai `name`. Une panne volontaire ne revient pas ici.
 pub fn run(name: &[u8], mut boot: Boot, serial: &mut Serial) -> Result {
@@ -31,10 +34,18 @@ pub fn run(name: &[u8], mut boot: Boot, serial: &mut Serial) -> Result {
             let pages = welcome::number_every_page::<{ Page::EMPTY.0.len() }>(&mut boot.memory);
             return writeln!(serial, "ORIGIN memoire {pages} pages pretees puis rendues");
         }
-        b"temps" => return program::report(boot.program, serial, program::Limit::Seconds(2)),
+        b"temps" => {
+            let limit = Limit {
+                steps: u64::MAX,
+                seconds: 2,
+            };
+            return program::report(&mut boot, serial, limit);
+        }
+        b"separation" => return surround_witness(boot, serial),
         b"etroit" => {
-            // De quoi lancer deux tâches de trois pages, pas une troisième.
-            leave_only(&mut boot.memory, 7);
+            // De quoi exécuter deux programmes d'une page, pas trois.
+            let runner = boot.runner.as_ref().ok().expect("exécuteur absent");
+            leave_only(&mut boot.memory, 3 * runner.pages_for(1) - 1);
             return session::run(boot, serial);
         }
         _ => return writeln!(serial, "ORIGIN essai inconnu"),
@@ -48,6 +59,65 @@ fn leave_only(memory: &mut Memory, pages: usize) {
     let (left, _) = block.split_at_mut(pages);
     while memory.lend(memory.largest()).is_some() {}
     memory.give_back(left).expect("ces pages étaient prêtées");
+}
+
+/// Exécute l'un après l'autre les programmes de l'image, à tour de rôle avec un témoin : celui
+/// de la validation automatique. Quoi qu'ils tentent, il doit aller au bout. Ils reçoivent, à
+/// la place d'un budget, l'adresse de sa mémoire : de quoi viser juste.
+fn surround_witness(mut boot: Boot, serial: &mut Serial) -> Result {
+    const TURNS: usize = 50;
+    const ENOUGH: &str = "mémoire libre au démarrage";
+    let runner = boot.runner.as_ref().ok().expect("exécuteur absent");
+    let file = boot.program.ok().flatten().expect("témoin absent");
+    let programs = boot.programs.expect("programmes illisibles");
+    let memory = &mut boot.memory;
+    let before = memory.free_kib();
+    let mut witness = Process::new(runner, file, u64::MAX, memory).expect(ENOUGH);
+    for (name, file) in programs.programs() {
+        let mut process = Process::new(runner, file, witness.address(), memory).expect(ENOUGH);
+        let mut turns = 0..TURNS;
+        let end = loop {
+            if let Break(end) = give_turn(&mut process, name, serial) {
+                break end;
+            }
+            let _ = give_turn(&mut witness, "temoin", serial);
+            if turns.next().is_none() {
+                break End::Stopped;
+            }
+        };
+        process.free(memory);
+        conclude(name, end, serial)?;
+    }
+    let end = loop {
+        if let Break(end) = give_turn(&mut witness, "temoin", serial) {
+            break end;
+        }
+    };
+    witness.free(memory);
+    conclude("temoin", end, serial)?;
+    assert_eq!(memory.free_kib(), before, "mémoire mal rendue");
+    Ok(())
+}
+
+/// Donne un tour à un programme, dont chaque ligne portera ce nom.
+fn give_turn(
+    process: &mut Process,
+    name: impl Display,
+    serial: &mut Serial,
+) -> ControlFlow<End<Failure>> {
+    let turn = process.advance(|line| {
+        writeln!(serial, "ORIGIN {name} {line}")?;
+        Ok(State::Ready)
+    });
+    turn.map_continue(drop)
+}
+
+fn conclude(name: impl Display, end: End<Failure>, serial: &mut Serial) -> Result {
+    match end {
+        End::Finished => writeln!(serial, "ORIGIN {name} fini"),
+        End::Stopped => writeln!(serial, "ORIGIN {name} n'a pas fini"),
+        End::Failed(failure) => writeln!(serial, "ORIGIN {name} {failure}"),
+    }
 }
 
 fn measure_clock(serial: &mut Serial) -> Result {

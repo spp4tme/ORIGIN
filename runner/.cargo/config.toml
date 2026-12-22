@@ -1,0 +1,28 @@
+[build]
+target = "x86_64-unknown-uefi"
+
+# Un programme pour une adresse fixe, celle de system/src/space.rs. Il n'est donc pas
+# déplaçable : le noyau le range lui-même là où il doit être. Les deux dernières options sont
+# celles du noyau, pour que les mêmes sources donnent les mêmes octets.
+[target.x86_64-unknown-uefi]
+rustflags = [
+    "-Clink-arg=/entry:start",
+    "-Clink-arg=/base:0x400000000000",
+    "-Clink-arg=/fixed",
+    "-Clink-arg=/brepro",
+    "-Clink-arg=/debug:none",
+]
+
+# Contrôle sur un poste qui n'a pas la cible UEFI, comme pour le noyau.
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld"
+rustflags = [
+    "-Clink-arg=/entry:start",
+    "-Clink-arg=/base:0x400000000000",
+    "-Clink-arg=/fixed",
+    "-Clink-arg=/brepro",
+    "-Clink-arg=/debug:none",
+    "-Clink-arg=/subsystem:efi_application",
+    "-Clink-arg=/nodefaultlib",
+    "-Clink-arg=/force:unresolved",
+]

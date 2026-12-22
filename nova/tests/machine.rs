@@ -316,7 +316,8 @@ fn a_full_output_pauses_the_program_without_losing_a_value() {
         let result = loop {
             let before = slow.shown.len();
             match machine.advance(&program, &mut slow, NO_LIMIT) {
-                Ok(Progress::Paused) => {
+                Ok(Progress::Paused) => panic!("{name} : aucune limite d'étapes"),
+                Ok(Progress::Blocked) => {
                     assert_eq!(
                         slow.shown.len(),
                         before + 1,
@@ -354,6 +355,17 @@ fn a_full_output_does_not_change_the_budget() {
         });
         assert_eq!(place.err().as_deref(), expected, "budget {budget}");
     }
+    // La dernière étape permise affiche la dernière valeur. La fin ne coûte rien.
+    let file = compile("print(1);\n");
+    let program = Program::load(&file).expect("fichier accepté");
+    for slow in [false, true] {
+        let run = |budget| {
+            let mut output = Values::new(slow);
+            let result = Machine::new().run(&program, &mut output, budget);
+            (result.is_ok(), output.shown.len())
+        };
+        assert_eq!([1, 2, 3].map(run), [(false, 0), (true, 1), (true, 1)]);
+    }
 }
 
 #[test]
@@ -384,7 +396,7 @@ fn a_machine_moved_to_another_program_is_broken() {
     let mut slow = Values::new(true);
     assert_eq!(
         machine.advance(&long, &mut slow, NO_LIMIT),
-        Ok(Progress::Paused)
+        Ok(Progress::Blocked)
     );
     assert_eq!(
         machine.advance(&short, &mut slow, NO_LIMIT),
@@ -418,16 +430,16 @@ fn a_paused_machine_resumes_where_it_stopped() {
     let steps = machine.steps();
     for slice in 1..=steps + 1 {
         let resumed = execute_in_slices(&mut machine, &program, NO_LIMIT, slice);
-        assert_eq!(resumed.as_ref(), Some(&whole), "tranches de {slice}");
+        assert_eq!(resumed, whole, "tranches de {slice}");
         assert_eq!(machine.steps(), steps, "tranches de {slice}");
     }
     // La dernière étape faite, il ne reste que la fin du programme.
-    let short = execute_in_slices(&mut machine, &program, steps - 1, 5);
-    assert_eq!((short, machine.steps()), (None, steps - 1));
-    assert_eq!(
-        execute_in_slices(&mut machine, &program, steps, 5),
-        Some(whole)
-    );
+    let short = execute(&mut machine, &program, steps - 1);
+    assert_eq!(short.result, "B301");
+    let resumed = execute_in_slices(&mut machine, &program, steps - 1, 5);
+    assert_eq!((resumed, machine.steps()), (short, steps - 1));
+    let resumed = execute_in_slices(&mut machine, &program, steps, 5);
+    assert_eq!(resumed, whole);
 }
 
 /// Une tranche s'arrête à l'étape dite. Une tranche vide ne fait rien, sauf constater la fin.

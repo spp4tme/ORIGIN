@@ -413,3 +413,41 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - SYS-07 passe à `VALIDE`.
 - **SYS-08, contrat écrit avant le code** : `docs/SEPARATION.md`. L'exécuteur est un programme séparé au niveau 3, cinq services, la mémoire et les fautes ont chacune un propriétaire.
 - **Prochain geste.** Droit « utilisateur » et tables d'une tâche dans `system/src/address_space.rs`, comparés à un processeur naïf.
+
+### 2026-12-22 21:50 UTC | S02 | SYS-08, étape 1 écrite et éprouvée sur le PC, étape 2 commencée
+
+Écrit, pas encore enregistré dans Git : `system/src/` (`address_space.rs` avec le droit « utilisateur », `executable.rs`, `space.rs`, `service.rs`, `fault.rs` venu du noyau), leurs tests `system/tests/address_space.rs` et `programs.rs`, un processeur de papier `system/tests/common/processor.rs`, puis le paquet `runner/` (exécuteur, `src/probe.rs` provisoire).
+`Machine::advance` distingue maintenant une sortie pleine (`Blocked`) d'étapes dépensées (`Paused`) ; `Machine::exhausted` donne l'erreur B301.
+Commandes : `cargo test -p origin-system --test address_space --test programs` (7 et 7 réussis), `cargo test -p nova --test machine` (réussi). 33 défauts introduits un à un : 31 remarqués, un texte mal visé, un sans effet possible (une adresse qui fait le tour n'est de toute façon pas lisible).
+Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `kernel/src/process.rs`, branchement de `run`, `start` et de la validation automatique, images. Le noyau actuel exécute encore les programmes avec ses droits.
+
+### 2026-12-22 22:09 UTC | S02 | SYS-08, le noyau exécute les programmes au niveau 3
+
+- **Correction de l'entrée précédente.** `cargo test -p nova --test machine` y était dit réussi : il ne compilait pas, deux branches manquaient après l'ajout de `Blocked`. Corrigé, et le contrôle par tranches compare maintenant aussi l'erreur B301.
+- `cargo test --no-fail-fast` : 120 réussis, 0 échec.
+- **Écrit, pas encore enregistré dans Git.** Segments et porte du niveau 3 dans `kernel/src/machine/processor.rs`, tâches dans `kernel/src/process.rs`. `run`, `start` et la validation automatique passent par l'exécuteur, le noyau ne lit plus aucun bytecode. `outils/image.py` construit et range l'exécuteur.
+- **Premier démarrage** : `py -3 outils/demarrer.py --demarrer`, 24 images, 21 comme prévu, dont toutes les fautes du noyau. Trois écarts, tous dans les attentes : une tâche prend 40 Kio au lieu de 12 (`taches`, `etroit`), et un programme abîmé est refusé par l'exécuteur, donc après le lancement (`programmes`).
+- **Mesure, 5 démarrages par réglage, calcul de 9 900 008 étapes.** 7,5 millions d'étapes par seconde avant SYS-08, 7,3 à 8,7 selon la tranche. Écart dans le bruit : la tranche reste à 10 000 étapes.
+- **Prochain geste.** Ces trois scénarios, puis la sonde qui tente ce qui est interdit.
+
+### 2026-12-22 22:20 UTC | S02 | SYS-08, la sonde tente ce qui est interdit et rien ne passe
+
+- **Écrit.** `runner/src/probe.rs`, une sonde qui prend la place de l'exécuteur dans deux images : `separation` (51 tentatives l'une après l'autre, à tour de rôle avec un calcul témoin) et `voisines` (un terminal, de vrais programmes et la sonde à côté). `outils/separation.py` dit ce qui doit en sortir et relit les tables de pages que montre QEMU.
+- **Preuve**, `py -3 outils/demarrer.py --demarrer programmes taches etroit voisines separation sans-executeur executeur-abime` : 7 images, 0 écart. Lire ou écrire le noyau, une autre tâche, son propre code, exécuter sa pile, toucher un port, l'horloge ou les tables : chaque fois une faute au nom de la tâche, avec son motif. Le témoin finit avec le bon résultat.
+- `voisines` : QEMU, figé en plein calcul, montre deux programmes au niveau 3 avec 14 pages chacun. Seuls le code et les constantes de l'exécuteur sont communs. Invite revenue en 63 ms à côté d'une boucle qui ne rend jamais la main.
+- Sans exécuteur, ou avec un autre fichier à sa place : message clair, le terminal répond.
+- **Trouvé par l'essai** : `push gs` s'assemble sur deux octets avec cet assembleur, ce qui décalait les registres relus par la sonde. Corrigé dans la sonde.
+- **Prochain geste.** Des noyaux volontairement fautifs, que ces deux images doivent refuser. Puis mesures, CI et documentation.
+
+### 2026-12-22 22:38 UTC | S02 | SYS-08, séparation éprouvée, lot prêt à envoyer
+
+- **Consigne d'Anthony, reçue pendant le lot** : réduire les vérifications supplémentaires et garder l'essentiel. Les campagnes ci-dessous étaient déjà faites. La suite s'en tient aux contrôles qui prouvent chaque lot.
+- **Correction de l'entrée précédente.** La sonde fait 58 tentatives, et non 51.
+- **Dix-neuf noyaux volontairement fautifs**, un défaut chacun, présentés à `separation` puis à `voisines`. Dix-huit remarqués. Le dernier gardait les tables d'un programme après son tour : `voisines` compare maintenant l'état du processeur au repos, et le remarque.
+- Quatre modèles de processeur de QEMU (`max`, `qemu64`, `Nehalem`, `EPYC`) : même résultat.
+- **Consommation, même machine et même QEMU, 3 passages, médiane.** Au repos 1,2 % d'un cœur avant et après SYS-08. Deux boucles : 98,8 % puis 99,2 %. Aucune différence visible.
+- **Contrôles du lot**, PC-B : `cargo test --no-fail-fast` 120 réussis, 0 échec ; Clippy hôte, noyau et exécuteur sans avertissement ; `py -3 outils/image.py --construire` et `--construire --controle` 0 écart ; `py -3 outils/demarrer.py --demarrer` 28 images, 0 écart ; `py -3 outils/integration.py --moteur target/release/nova.exe` 9 programmes, 0 écart ; `py -3 outils/ouvrir.py --essai` 0 écart.
+- **Deux oublis trouvés par ces contrôles** : l'épreuve de `ouvrir.py` attendait un programme abîmé dans la démonstration, et la construction de contrôle refusait `__chkstk`, une fonction que seule la cible UEFI fournit. Corrigés dans les outils.
+- Noyau 281 088 octets, `0200a6aa…`. Exécuteur 18 944 octets, `89f16444…`. Une tâche : 40 Kio.
+- **Écrit.** Décision D-030, architecture, mode d'emploi, plan, commandes et validation à jour. La CI contrôle aussi l'exécuteur et compare ceux de Windows et de Linux.
+- **Prochain geste.** Lire l'exécution de GitHub, clore SYS-08, puis SYS-01.

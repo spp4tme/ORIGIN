@@ -13,12 +13,12 @@ use core::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 use origin_system::MemoryMap;
 
 use super::keyboard::Keyboard;
-use super::memory::{self, Memory};
+use super::memory::Memory;
 use super::reserved::Reserved;
 use super::screen::Screen;
 use super::volume::Volume;
 use super::{clock, interrupts, processor};
-use crate::{Boot, ORDER_PATH, program};
+use crate::{Boot, ORDER_PATH, process, program};
 
 pub(super) type Handle = *mut c_void;
 pub(super) type Status = usize;
@@ -152,14 +152,16 @@ extern "efiapi" fn efi_main(image: Handle, system: *const SystemTable) -> ! {
     // sert plus ensuite.
     let volume = unsafe { Volume::open(image, boot) };
     let order = volume.and_then(|volume| volume.read(ORDER_PATH));
+    let runner = volume.and_then(|volume| volume.read(process::PATH));
     let program = volume.and_then(|volume| volume.read(program::PATH));
     let programs = volume.and_then(|volume| volume.read_programs(program::FOLDER));
     let screen = find_screen(boot);
     let map = leave_firmware(image, boot);
     processor::install();
+    let screen_addresses = screen.as_ref().map(Screen::addresses);
     // SAFETY: le micrologiciel vient de donner cette carte et de partir.
-    let mut memory = unsafe { Memory::new(map) };
-    let stack = memory::protect(&mut memory, map, screen.as_ref().map(Screen::addresses));
+    let (mut memory, stack) = unsafe { Memory::open(map, screen_addresses) };
+    let runner = process::install(runner, &mut memory);
     clock::start();
     interrupts::start();
     let boot = Boot {
@@ -167,6 +169,7 @@ extern "efiapi" fn efi_main(image: Handle, system: *const SystemTable) -> ! {
         screen,
         keyboard: Keyboard::start(),
         order,
+        runner,
         program,
         programs,
     };
@@ -295,6 +298,7 @@ pub fn leave(how: Leave) -> ! {
     // Une panne dans le micrologiciel ramènerait ici : la demande n'est faite qu'une fois.
     static ASKED: AtomicBool = AtomicBool::new(false);
     interrupts::stop();
+    processor::allow_large_registers();
     let runtime = RUNTIME.load(Ordering::Relaxed);
     if !runtime.is_null() && !ASKED.swap(true, Ordering::Relaxed) {
         // SAFETY: cette table reste valide après la sortie du micrologiciel. Les tables de

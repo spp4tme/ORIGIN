@@ -364,14 +364,12 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Où est la preuve.**
 
-| Propriété | Contrôle |
-| --- | --- |
-| Chaque tâche a son tour, attente bornée à sept tours | `system/tests/tasks.rs`, modèle naïf et pire cas |
-| Un numéro ne sert qu'une fois, saturation comprise | Même fichier, et `taches.img` |
-| Un programme découpé en tranches de 1 à 100 000 étapes donne le même résultat que d'une traite | `nova/tests/machine.rs`, `system/tests/tasks.rs` |
-| `somme`, `division` et un bavard justes à côté de deux boucles, écran et curseur compris | `taches.img`, avec `outils/taches.py` |
-| Mémoire rendue, refus sans dégât quand elle manque | `etroit.img` |
-| Le témoin ne se laisse pas tromper | `py -3 outils/taches.py`, vingt-quatre défauts |
+- Chaque tâche a son tour, attente bornée à sept tours : `system/tests/tasks.rs`, modèle naïf et pire cas.
+- Un numéro ne sert qu'une fois, saturation comprise : même fichier, et `taches.img`.
+- Un programme découpé en tranches de 1 à 100 000 étapes donne le même résultat que d'une traite : `nova/tests/machine.rs`, `system/tests/tasks.rs`.
+- `somme`, `division` et un bavard justes à côté de deux boucles, écran et curseur compris : `taches.img`, avec `outils/taches.py`.
+- Mémoire rendue, refus sans dégât quand elle manque : `etroit.img`.
+- Le témoin ne se laisse pas tromper : `py -3 outils/taches.py`, vingt-quatre défauts.
 
 **Pas démontré.** Aucune isolation par le processeur : c'est SYS-08. Au vrai clavier : fiche V-09, NON TESTÉ.
 

@@ -4,6 +4,7 @@ use core::fmt;
 use core::ops::Range;
 
 /// Ce que le processeur et le noyau savent au moment de la faute.
+#[derive(Clone, Debug)]
 pub struct Fault {
     pub vector: u64,
     /// Précision ajoutée par le processeur pour certaines fautes, zéro sinon.
@@ -16,7 +17,7 @@ pub struct Fault {
     pub address: u64,
     /// Adresses occupées par le noyau.
     pub kernel: Range<u64>,
-    /// Page interdite sous sa pile.
+    /// Page interdite sous la pile du code fautif.
     pub guard: Range<u64>,
 }
 
@@ -26,7 +27,23 @@ const MEMORY: u64 = 14;
 /// Détails du code d'un accès refusé, un par bit.
 const PRESENT: u64 = 1;
 const WRITE: u64 = 1 << 1;
+const FROM_PROGRAM: u64 = 1 << 2;
+const BROKEN_TABLE: u64 = 1 << 3;
 const EXECUTE: u64 = 1 << 4;
+
+impl Fault {
+    /// Vrai si une faute survenue pendant un programme est la sienne. Les autres viennent du
+    /// noyau ou du matériel : elles restent des pannes de la machine.
+    pub fn is_the_program_s(&self) -> bool {
+        match self.vector {
+            MEMORY => self.code & (FROM_PROGRAM | BROKEN_TABLE) == FROM_PROGRAM,
+            // Alerte et panne du matériel, faute double, tâche invalide.
+            2 | DOUBLE | 10 | 18 => false,
+            0..=7 | 11..=13 | 16 | 17 | 19 => true,
+            _ => false,
+        }
+    }
+}
 
 fn name(vector: u64) -> &'static str {
     match vector {

@@ -1,31 +1,46 @@
-//! Segments, table des interruptions, fautes et registres du processeur.
+//! Segments, table des interruptions, fautes, registres du processeur, et passage de la main
+//! à un programme sans droits.
 //!
 //! Le micrologiciel laisse ses propres tables dans une mémoire qu'il vient de rendre. Le
 //! noyau installe donc les siennes dès qu'il est seul aux commandes.
 
 use core::arch::{asm, global_asm};
 use core::mem::offset_of;
+use core::ops::Range;
 use core::ptr;
+use core::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 
 use super::interrupts::{self, FIRST_VECTOR, LINES};
 use super::reserved::Reserved;
 use super::{image, memory};
 use crate::Boot;
-use crate::fault::Fault;
+use origin_system::service::{self, Call};
+use origin_system::{Fault, PROGRAM_GUARD, Space, Start};
 
-/// Les fautes du processeur, puis les lignes du matériel.
-const VECTORS: usize = (FIRST_VECTOR + LINES) as usize;
+/// Les fautes du processeur, les lignes du matériel, puis les demandes des programmes.
+const VECTORS: usize = SERVICE as usize + 1;
+const SERVICE: u64 = service::VECTOR as u64;
+
+/// Fautes qui prennent une pile de secours. La pile ordinaire peut être en cause pour la
+/// deuxième. Les deux autres viennent du matériel, à tout moment.
+const HARDWARE_ALERT: usize = 2;
 const DOUBLE_FAULT: usize = 8;
+const HARDWARE_FAILURE: usize = 18;
 
-/// Place de chaque segment dans sa table.
+/// Place de chaque segment dans sa table. Les deux derniers bits d'un segment de programme
+/// disent son niveau de privilège, le plus bas.
 const CODE: u16 = 0x08;
 const DATA: u16 = 0x10;
 const TASK: u16 = 0x18;
+const PROGRAM_DATA: u16 = 0x28 | 3;
+const PROGRAM_CODE: u16 = 0x30 | 3;
 
 /// En mode 64 bits, ces segments couvrent toute la mémoire. Ils ne fixent que les droits,
 /// ici ceux du noyau.
 const CODE_SEGMENT: u64 = 0x00AF_9B00_0000_FFFF;
 const DATA_SEGMENT: u64 = 0x00CF_9300_0000_FFFF;
+/// Bits qui ouvrent aux programmes un segment ou une entrée des interruptions.
+const FOR_PROGRAMS: u64 = 3 << 45;
 
 /// Entrée de la table des interruptions.
 #[derive(Clone, Copy)]
@@ -46,49 +61,72 @@ impl Gate {
 }
 
 /// État que le processeur consulte pour changer de pile.
-#[repr(C, packed(4))]
+#[repr(C)]
 struct TaskState {
     unused: u32,
-    privileged_stacks: [u64; 3],
-    unused_too: u64,
-    spare_stacks: [u64; 7],
-    unused_again: [u16; 5],
+    /// Prise quand un programme rend la main. Ses registres s'y rangent.
+    program_registers: StackTop,
+    unused_too: [u32; 6],
+    spare_stack: StackTop,
+    unused_again: [u32; 14],
+    unused_at_last: u16,
     port_rights: u16,
+}
+
+/// Fin d'une pile, en deux moitiés : le processeur ne l'aligne que sur quatre octets.
+#[repr(C)]
+struct StackTop([AtomicU32; 2]);
+
+impl StackTop {
+    const fn none() -> Self {
+        StackTop([AtomicU32::new(0), AtomicU32::new(0)])
+    }
+
+    fn set(&self, address: u64) {
+        let StackTop([low, high]) = self;
+        low.store(address as u32, Ordering::Relaxed);
+        high.store((address >> 32) as u32, Ordering::Relaxed);
+    }
 }
 
 const _: () = {
     assert!(size_of::<Gate>() == 16);
     assert!(size_of::<TaskState>() == 104);
-    assert!(offset_of!(TaskState, spare_stacks) == 36);
+    assert!(offset_of!(TaskState, program_registers) == 4);
+    assert!(offset_of!(TaskState, spare_stack) == 36);
     assert!(offset_of!(TaskState, port_rights) == 102);
     assert!(offset_of!(State, vector) == 15 * 8);
+    // Le processeur aligne toute pile sur seize octets avant d'y écrire.
+    assert!(offset_of!(Context, kernel_stack) % 16 == 0);
+    assert!(offset_of!(Context, kernel_stack) == size_of::<State>());
+    assert!(SERVICE == FIRST_VECTOR + LINES);
 };
 
 #[repr(C, align(16))]
 struct Tables {
     gates: [Gate; VECTORS],
-    segments: [u64; 5],
-    task: TaskState,
+    segments: [u64; 7],
 }
 
 static TABLES: Reserved<Tables> = Reserved::new(Tables {
     gates: [Gate::ABSENT; VECTORS],
-    segments: [0; 5],
-    task: TaskState {
-        unused: 0,
-        privileged_stacks: [0; 3],
-        unused_too: 0,
-        spare_stacks: [0; 7],
-        unused_again: [0; 5],
-        port_rights: size_of::<TaskState>() as u16, // aucun port n'est ouvert aux autres
-    },
+    segments: [0; 7],
 });
+
+static TASK_STATE: TaskState = TaskState {
+    unused: 0,
+    program_registers: StackTop::none(),
+    unused_too: [0; 6],
+    spare_stack: StackTop::none(),
+    unused_again: [0; 14],
+    unused_at_last: 0,
+    port_rights: size_of::<TaskState>() as u16, // aucun port n'est ouvert aux programmes
+};
 
 #[repr(align(16))]
 struct Stack([u8; 16 * 1024]);
 
-/// Pile de la faute double. Quand la pile ordinaire est la cause de la panne, il en faut
-/// une autre pour la raconter.
+/// Quand la pile ordinaire est la cause d'une panne, il en faut une autre pour la raconter.
 static SPARE_STACK: Reserved<Stack> = Reserved::new(Stack([0; 16 * 1024]));
 
 /// Forme attendue par `lgdt` et `lidt`.
@@ -111,20 +149,24 @@ impl TableAddress {
 pub fn install() {
     let stack = SPARE_STACK.take().expect("pile de secours déjà prise");
     let tables = TABLES.take().expect("tables déjà installées");
-    tables.task.spare_stacks[0] = stack.0.as_ptr_range().end as u64;
-    let task = (&raw const tables.task) as u64;
+    let stack = stack.0.as_ptr_range().end as u64;
+    TASK_STATE.spare_stack.set(stack);
+    let task = &raw const TASK_STATE as u64;
     tables.segments = [
         0,
         CODE_SEGMENT,
         DATA_SEGMENT,
         task_segment(task),
         task >> 32,
+        DATA_SEGMENT | FOR_PROGRAMS,
+        CODE_SEGMENT | FOR_PROGRAMS,
     ];
     let entries = (&raw const origin_entries) as u64;
     for (vector, gate) in tables.gates.iter_mut().enumerate() {
-        let spare_stack = u64::from(vector == DOUBLE_FAULT);
-        *gate = Gate::to(entries + (vector * ENTRY_BYTES) as u64, spare_stack);
+        let spared = matches!(vector, HARDWARE_ALERT | DOUBLE_FAULT | HARDWARE_FAILURE);
+        *gate = Gate::to(entries + (vector * ENTRY_BYTES) as u64, u64::from(spared));
     }
+    tables.gates[SERVICE as usize].0 |= FOR_PROGRAMS;
     let tables: &'static Tables = tables;
     let segments = TableAddress::of(&tables.segments);
     let gates = TableAddress::of(&tables.gates);
@@ -165,39 +207,62 @@ fn task_segment(address: u64) -> u64 {
     last_byte | (address & 0xFF_FFFF) << 16 | AVAILABLE_TASK << 40 | (address >> 24 & 0xFF) << 56
 }
 
-/// Fait appliquer les tables de pages qui commencent en `first_table`.
+/// Fait appliquer les tables de pages qui commencent en `first_table`, et ferme aux
+/// programmes tout ce que ces tables ne règlent pas.
 ///
 /// # Safety
 ///
 /// Elles doivent donner accès au noyau, à sa pile et à tout ce qu'il utilise, et rester
 /// en place.
 pub unsafe fn use_tables(first_table: u64) {
+    /// Un programme n'entre dans le noyau que par l'interruption des demandes : `syscall` et
+    /// `sysenter` n'existent pas.
     const OPTIONS: u32 = 0xC000_0080;
+    const FAST_CALLS: u64 = 1;
     const FORBID_EXECUTION: u64 = 1 << 11;
+    const OTHER_FAST_CALLS: u32 = 0x174;
+
     const PROTECT_FROM_KERNEL: u64 = 1 << 16;
+    /// Les grands registres sont interdits à tous : personne n'y laisse donc rien au suivant.
+    const FORBID_LARGE_REGISTERS: u64 = 1 << 3;
+
     const FIVE_STAGES: u64 = 1 << 12;
-    let stages: u64;
+    /// Traductions qu'un changement de tables n'oublierait pas.
+    const LASTING_PAGES: u64 = 1 << 7;
+    /// Deux registres de plus, que le noyau ne remet pas en état.
+    const SEGMENT_BASES: u64 = 1 << 16;
+    let settings: u64;
     // SAFETY: lire ce registre ne change rien.
-    unsafe { asm!("mov {}, cr4", out(reg) stages, options(nomem, nostack, preserves_flags)) };
+    unsafe { asm!("mov {}, cr4", out(reg) settings, options(nomem, nostack, preserves_flags)) };
     assert!(
-        stages & FIVE_STAGES == 0,
+        settings & FIVE_STAGES == 0,
         "le micrologiciel utilise cinq étages de tables"
     );
-    // SAFETY: les deux options ne font que donner un effet aux droits écrits dans les
-    // tables. Pour celles-ci, voir la condition de cette fonction.
+    // SAFETY: le noyau n'emploie rien de ce qui est fermé ici, et le reste donne un effet aux
+    // droits écrits dans les tables. Pour celles-ci, voir la condition de cette fonction.
     unsafe {
-        write_register(OPTIONS, read_register(OPTIONS) | FORBID_EXECUTION);
+        let options = read_register(OPTIONS) & !FAST_CALLS;
+        write_register(OPTIONS, options | FORBID_EXECUTION);
+        write_register(OTHER_FAST_CALLS, 0);
         asm!(
             "mov cr3, {tables}",
+            "mov cr4, {settings}",
             "mov {rules}, cr0",
-            "or {rules}, {protect}",
+            "or {rules}, {more}",
             "mov cr0, {rules}",
             tables = in(reg) first_table,
-            protect = in(reg) PROTECT_FROM_KERNEL,
+            settings = in(reg) settings & !(LASTING_PAGES | SEGMENT_BASES),
+            more = in(reg) PROTECT_FROM_KERNEL | FORBID_LARGE_REGISTERS,
             rules = out(reg) _,
             options(nostack),
         );
     }
+}
+
+/// Permet à nouveau les grands registres. Le micrologiciel peut en avoir besoin.
+pub fn allow_large_registers() {
+    // SAFETY: aucun programme ne reprendra la main, et le noyau ne s'en sert pas.
+    unsafe { asm!("clts", options(nomem, nostack, preserves_flags)) };
 }
 
 /// Continue le démarrage sur la pile qui finit en `top`. L'ancienne ne sert plus.
@@ -245,7 +310,13 @@ pub unsafe fn write_register(number: u32, value: u64) {
 /// Ce que l'assembleur a rangé sur la pile, puis ce que le processeur y a mis.
 #[repr(C)]
 struct State {
-    registers: [u64; 15],
+    others: [u64; 9],
+    rdi: u64,
+    rsi: u64,
+    rdx: u64,
+    rcx: u64,
+    rbx: u64,
+    rax: u64,
     vector: u64,
     code: u64,
     instruction: u64,
@@ -255,8 +326,110 @@ struct State {
     stack_segment: u64,
 }
 
+impl State {
+    /// Récit de la faute qui a interrompu ce code, sur une pile bornée par la page `guard`.
+    fn fault(&self, guard: Range<u64>) -> Fault {
+        let address: u64;
+        // SAFETY: lire ce registre ne change rien.
+        unsafe { asm!("mov {}, cr2", out(reg) address, options(nomem, nostack, preserves_flags)) };
+        Fault {
+            vector: self.vector,
+            code: self.code,
+            instruction: self.instruction,
+            stack: self.stack,
+            address,
+            kernel: image::addresses(),
+            guard,
+        }
+    }
+}
+
+/// Registres d'un programme sans droits, tant que le noyau a la main.
+#[repr(C, align(16))]
+pub struct Context {
+    state: State,
+    /// Sommet de la pile du noyau, tant que le programme a la main.
+    kernel_stack: u64,
+}
+
+/// Pourquoi un programme a rendu la main.
+pub enum Pause {
+    /// Le matériel avait besoin du noyau, qui lui a répondu.
+    Interrupted,
+    Asked(Call),
+    Fault(Fault),
+}
+
+impl Context {
+    /// Registres d'un programme à sa première instruction. Rien du noyau n'y paraît.
+    pub fn new(start: Start, budget: u64) -> Self {
+        const INTERRUPTIBLE: u64 = 1 << 9;
+        const ALWAYS_SET: u64 = 1 << 1;
+        Context {
+            state: State {
+                others: [0; 9],
+                rdi: start.file,
+                rsi: start.file_bytes,
+                rdx: budget,
+                rcx: 0,
+                rbx: 0,
+                rax: 0,
+                vector: 0,
+                code: 0,
+                instruction: start.instruction,
+                code_segment: u64::from(PROGRAM_CODE),
+                flags: INTERRUPTIBLE | ALWAYS_SET,
+                stack: start.stack,
+                stack_segment: u64::from(PROGRAM_DATA),
+            },
+            kernel_stack: 0,
+        }
+    }
+
+    /// Donne la main au programme jusqu'à ce qu'il la rende, ou qu'elle lui soit reprise.
+    pub fn resume(&mut self, space: &Space) -> Pause {
+        let context: *mut Context = self;
+        let registers_end = context as u64 + offset_of!(Context, kernel_stack) as u64;
+        interrupts::stop();
+        TASK_STATE.program_registers.set(registers_end);
+        // SAFETY: les tables d'un `Space` contiennent celles du noyau, et n'ouvrent au
+        // programme que ses propres pages. Ses registres n'ont jamais été à sa portée : le
+        // niveau de privilège écrit par `new` n'a donc pas changé.
+        unsafe { origin_enter(context, ptr::from_ref(space.first_table()) as u64) };
+        let pause = match self.state.vector {
+            SERVICE => Pause::Asked(Call {
+                service: self.state.rax,
+                steps: self.state.rdi,
+                address: self.state.rsi,
+                bytes: self.state.rdx,
+            }),
+            vector @ FIRST_VECTOR.. => {
+                interrupts::answer(vector);
+                Pause::Interrupted
+            }
+            _ => Pause::Fault(self.state.fault(PROGRAM_GUARD)),
+        };
+        interrupts::allow();
+        pause
+    }
+
+    /// Répond à la demande que le programme vient de faire.
+    pub fn reply(&mut self, answer: u64) {
+        self.state.rax = answer;
+    }
+}
+
+/// Programme qui a la main. Nul quand c'est le noyau.
+static RUNNING: AtomicPtr<Context> = AtomicPtr::new(ptr::null_mut());
+
 unsafe extern "C" {
     static origin_entries: u8;
+}
+
+unsafe extern "sysv64" {
+    /// Charge les registres d'un programme et ses tables. Revient quand il rend la main, ses
+    /// registres rangés dans `context`. Les interruptions sont coupées avant comme après.
+    fn origin_enter(context: *mut Context, first_table: u64);
 }
 
 const ENTRY_BYTES: usize = 16;
@@ -264,6 +437,10 @@ const ENTRY_BYTES: usize = 16;
 // Une entrée par numéro. Le processeur n'ajoute un code que pour certaines fautes : les
 // autres entrées ajoutent un zéro, pour que la pile ait toujours la même forme. La cible
 // UEFI n'emploie aucun registre vectoriel, il n'y a donc que ceux-ci à sauver.
+//
+// Quand le code interrompu est un programme, sa pile ne sert pas : le processeur range tout
+// à la fin de son `Context`. Le reconnaître à cette adresse laisse de côté les fautes qui
+// ont pris la pile de secours. Celles-là sont des pannes de la machine, pas du programme.
 global_asm!(
     "
     .balign {entry_bytes}
@@ -296,12 +473,15 @@ origin_dispatch:
     pushq %r13
     pushq %r14
     pushq %r15
+    cmpq {running}(%rip), %rsp
+    je origin_leave
     cld
     movq %rsp, %rdi
     movq %rsp, %rbp
     andq $-16, %rsp
     call {handler}
     movq %rbp, %rsp
+origin_resume:
     popq %r15
     popq %r14
     popq %r13
@@ -319,32 +499,57 @@ origin_dispatch:
     popq %rax
     addq $16, %rsp
     iretq
+
+    .globl origin_enter
+origin_enter:
+    pushq %rbx
+    pushq %rbp
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    pushfq
+    movq %cr3, %rax
+    pushq %rax
+    movq %rsp, {kernel_stack}(%rdi)
+    movq %rdi, {running}(%rip)
+    movq %rsi, %cr3
+    xorl %eax, %eax
+    movl %eax, %ds
+    movl %eax, %es
+    movl %eax, %fs
+    movl %eax, %gs
+    movq %rdi, %rsp
+    jmp origin_resume
+
+origin_leave:
+    movq $0, {running}(%rip)
+    movq {kernel_stack}(%rsp), %rsp
+    popq %rax
+    movq %rax, %cr3
+    popfq
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbp
+    popq %rbx
+    ret
     ",
     entry_bytes = const ENTRY_BYTES,
     vectors = const VECTORS,
     handler = sym on_interrupt,
+    running = sym RUNNING,
+    kernel_stack = const offset_of!(Context, kernel_stack),
     options(att_syntax),
 );
 
+/// Répond à une interruption arrivée pendant que le noyau avait la main.
 extern "sysv64" fn on_interrupt(state: &State) {
     if state.vector >= FIRST_VECTOR {
         return interrupts::answer(state.vector);
     }
-    let address: u64;
-    // SAFETY: lire ce registre ne change rien.
-    unsafe { asm!("mov {}, cr2", out(reg) address, options(nomem, nostack, preserves_flags)) };
-    crate::fail(format_args!(
-        "faute {}",
-        Fault {
-            vector: state.vector,
-            code: state.code,
-            instruction: state.instruction,
-            stack: state.stack,
-            address,
-            kernel: image::addresses(),
-            guard: memory::guard(),
-        }
-    ))
+    crate::fail(format_args!("faute {}", state.fault(memory::guard())))
 }
 
 /// Pannes volontaires. Chacune revient si le processeur n'a rien signalé.

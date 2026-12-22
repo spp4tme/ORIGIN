@@ -4,13 +4,13 @@ Cible : SYS-08
 
 ## Session S02, PC-B, branche `main`
 
-- Demande d'Anthony : enchaîner seul les lots suivants, en commençant par « Plusieurs programmes ».
+- Demande d'Anthony : enchaîner seul les lots suivants, en commençant par « Plusieurs programmes ». Garder les vérifications essentielles, sans campagnes supplémentaires.
 - Ordre retenu : SYS-07, SYS-08, SYS-01, NOVA-10, NOVA-11, puis NOVA utilisable hors du système, EVE-04, consolidation, NOVA-12 et NOVA-13.
 - PC-B exécute les tests Rust, `nova.exe` et le noyau dans QEMU.
 
-**Fait.** SYS-07 est validé, `.\ORIGIN.cmd --demo` le montre. Le contrat de SYS-08 est écrit : [SEPARATION](SEPARATION.md).
+**Fait.** SYS-08 est écrit et prouvé sur PC-B : le processeur sépare chaque programme du noyau et des autres ([SEPARATION](SEPARATION.md), D-030).
 
-**Prochain geste.** Étape 1 de la fiche SYS-08 : droit « utilisateur » et tables d'une tâche dans `system/src/address_space.rs`, puis lecture de l'exécuteur, mémoire d'une tâche et services, toujours dans `system`. Contrôle : `cargo test -p origin-system`.
+**Prochain geste.** Lire l'exécution de GitHub (`py -3 outils/validation.py --attendre --detail`), passer SYS-08 à `VALIDE`, puis SYS-01 : une session qui réunit temps, mémoire, tâches, fautes et séparation.
 
 ## Situation
 

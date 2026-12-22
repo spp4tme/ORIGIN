@@ -64,12 +64,15 @@ impl fmt::Display for Place {
     }
 }
 
-/// Où en est un programme après une tranche.
+/// Où en est un programme après une tranche. S'il n'a pas fini, `Machine::advance` reprend là
+/// où elle s'est arrêtée.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Progress {
     Finished,
-    /// Il reste des instructions. `Machine::advance` reprend là où elle s'est arrêtée.
+    /// Ses étapes sont dépensées, et il lui en faut d'autres.
     Paused,
+    /// La sortie est pleine.
+    Blocked,
 }
 
 /// Mémoire d'une exécution, environ 10 Kio. L'appelant choisit où la placer et
@@ -107,16 +110,21 @@ impl Machine {
         budget: u64,
     ) -> Result<(), Stop<O::Error>> {
         self.restart();
-        while self.advance(program, output, budget - self.steps)? == Progress::Paused {
-            // Une sortie pleine rend aussi la main : seul un budget dépensé arrête tout.
-            if self.steps == budget {
-                return Err(Stop::Failed {
-                    place: Place::File(HEADER_BYTES + self.place),
-                    failure: Failure::BudgetExhausted { budget },
-                });
+        loop {
+            match self.advance(program, output, budget - self.steps)? {
+                Progress::Finished => return Ok(()),
+                Progress::Paused => return Err(self.exhausted(budget)),
+                Progress::Blocked => {}
             }
         }
-        Ok(())
+    }
+
+    /// Erreur d'un programme en pause qui n'aura pas d'étapes de plus.
+    pub fn exhausted<E>(&self, budget: u64) -> Stop<E> {
+        Stop::Failed {
+            place: Place::File(HEADER_BYTES + self.place),
+            failure: Failure::BudgetExhausted { budget },
+        }
     }
 
     /// Prépare la machine à exécuter un programme depuis son début.
@@ -195,7 +203,7 @@ impl Machine {
                     printed.map_err(Stop::Output)?;
                     if output.is_full() {
                         self.place = next;
-                        return Ok(Progress::Paused);
+                        return Ok(Progress::Blocked);
                     }
                 }
                 Instruction::Jump(number) => next = target(number)?,

@@ -12,11 +12,12 @@ import sys
 
 import ecran
 import image
+import separation
 import session as terminal
 from session import AUCUNE_TACHE, CONSEIL, DE_TROP, INCONNU, SANS_NOM, VERSION, grouper, temoigner
 
 CAPACITE, TRANCHE = 8, 1000  # tâches à la fois, étapes d'un tour
-KIO = 12  # mémoire d'une tâche
+KIO = 40  # mémoire d'une tâche, pour un programme de 4 Kio au plus
 CADENCE = 25  # lignes par seconde et par tâche, au plus
 PATIENCE = 1  # secondes au plus entre Entrée et l'invite suivante
 HORIZON = 200_000  # étapes après lesquelles le témoin ne suit plus un programme sans fin
@@ -25,6 +26,7 @@ VOIR = r" Tapez jobs pour voir les tâches\."
 POUR_ARRETER = r"Pour en arrêter une : stop, puis son numéro\."
 COMPLET = r"Déjà %d tâches en cours\. " % CAPACITE + POUR_ARRETER
 SANS_MEMOIRE = r"Pas assez de mémoire pour une tâche de plus\."
+SANS_PLACE = r"Pas assez de mémoire pour ce programme\."
 DEJA_FINIE = r"La tâche %d a déjà fini\." + VOIR
 REFUS = {
     "stop": r"stop attend le numéro d'une tâche\." + VOIR,
@@ -186,6 +188,7 @@ def verifier_taches(pilote, Session=Session):
     session.attendre_fin(session.lancer("somme"))
     session.executer("tours", fichiers["tours"])
     session.attendre_fin(session.lancer("division"))
+    session.attendre_fin(session.lancer("abime"))
     longueur = temoigner(fichiers["patience"])[3]
     session.progresser(lambda: session.executer("patience", fichiers["patience"]), longueur // TRANCHE * TRANCHE)
 
@@ -253,20 +256,71 @@ def verifier_taches(pilote, Session=Session):
 
 
 def verifier_etroit(pilote, Session=Session):
-    """Sept pages libres : deux tâches y tiennent, pas trois. Aucune page ne se perd."""
+    """De la mémoire pour deux programmes, pas pour trois. Aucune page ne se perd."""
     fichiers = image.taches()
     session = Session(pilote, fichiers)
     session.demarrer(abreger=True)
     libre = session.peser()
     premiere, seconde = session.lancer("sans-fin"), session.lancer("sans-fin")
     session.progresser(lambda: session.dire("start somme", SANS_MEMOIRE))
-    session.executer("tours", fichiers["tours"])
+    session.dire("run tours", SANS_PLACE)
     session.arreter(premiere)
+    session.executer("tours", fichiers["tours"])
     for nom in ("somme", "division", "tours", "tours"):
         session.attendre_fin(session.lancer(nom))
     session.peser()
     session.arreter(seconde)
     session.peser(libre)
+    session.eteindre()
+    session.conclure()
+    return session.ecarts
+
+
+class Voisines(Session):
+    """Session où la sonde exécute aussi des tentatives, dont `separation` donne le résultat."""
+
+    def prevoir(self, fichier):
+        lignes = separation.TENTATIVES.get(fichier.decode("latin-1"))
+        if lignes is None:
+            return super().prevoir(fichier)
+        return [*lignes[:-1], r"Terminé\. Étapes : 0\." if lignes[-1] == separation.FINI else lignes[-1]]
+
+
+def verifier_voisines(pilote):
+    """Des programmes hostiles à côté de programmes ordinaires. Chacun reste chez lui, le terminal répond."""
+    fichiers = image.voisines()
+    session = Voisines(pilote, fichiers)
+    session.demarrer(abreger=True)
+    libre, repos = session.peser(), separation.figer(pilote)
+    if repos[0] != "0" or repos[2]:
+        session.ecarts.append("le noyau seul ouvre des pages aux programmes")
+    session.lancer("sans-fin")
+    seconde = session.lancer("sans-fin")
+    session.ecarts += separation.surprendre(pilote)
+    session.arreter(seconde)
+
+    # Un secret et un calcul doivent traverser les fautes des autres.
+    garde, calcul = session.lancer("garde"), session.lancer("patience")
+    for nom in ("lit-zero", "ecrit-noyau", "fouille", "pile-epuisee"):
+        session.attendre_fin(session.lancer(nom))
+    session.executer("arrete-horloge", fichiers["arrete-horloge"])
+    session.attendre_fin(calcul)
+
+    # Celui qui ne rend jamais la main la perd quand même.
+    boucle = session.lancer("boucle")
+    controles = session.relever()[garde]
+    session.progresser(lambda: pilote.patienter(0.2))
+    pilote.mesures.append("invite revenue en %d ms, à côté d'une boucle hostile" % (1000 * session.chronometrer()))
+    if session.relever()[garde] <= controles:
+        session.ecarts.append("le secret n'est plus contrôlé")
+    session.arreter(boucle)
+    session.peser()
+    for numero in sorted(session.actives):
+        session.arreter(numero)
+    session.dire("jobs", AUCUNE_TACHE)
+    session.peser(libre)
+    if separation.figer(pilote) != repos:
+        session.ecarts.append("le noyau n'a pas repris sa propre mémoire")
     session.eteindre()
     session.conclure()
     return session.ecarts
@@ -496,6 +550,9 @@ class Papier(terminal.Papier):
         self.texte += self.signer(int(mot), "\x1b[90mInterrompu. Étapes : %s.\x1b[0m" % grouper(tache.etapes))
 
     def commande_run(self, nom):
+        if len(self.taches) >= self.places:
+            self.texte += clair(SANS_PLACE) + "\n"
+            return
         self.devant = Tache(nom, self.fichiers[nom])
         if nom == "sans-fin":
             return

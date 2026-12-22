@@ -262,3 +262,17 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Écarté.** Un tableau de huit machines dans le noyau : plus simple et sans code `unsafe`, mais 80 Kio pris en permanence, et à défaire pour SYS-08, qui donnera à chaque tâche ses propres pages. Jeter les lignes d'une tâche trop bavarde : ses résultats seraient incomplets. Choisir selon l'ordre des numéros : des tâches lancées sans cesse pourraient passer devant une ancienne.
 - **Limites.** Une tâche garde les droits du noyau. Huit au plus. Une tâche très bavarde devient lente.
 - **À revoir** avec SYS-08, puis avec un second cœur.
+
+## D-030 | Adopté le 2026-12-22 | Un exécuteur séparé, au niveau de privilège le plus bas
+
+- **Problème.** Un défaut de la machine virtuelle NOVA donnait accès à tout le noyau. SYS-08 demande que le processeur l'empêche.
+- **Choix.** La machine virtuelle sort du noyau. Elle vit dans `runner/`, un petit programme rangé dans l'image sous `ORIGIN\RUNNER.BIN`, que le noyau lance au niveau 3 avec des tables de pages propres à chaque tâche. Le contrat est [SEPARATION](SEPARATION.md).
+- **Demandes.** Une seule entrée, l'interruption 48, et cinq services. Le noyau copie un texte avant de le contrôler et ne suit jamais une adresse reçue. `syscall` et `sysenter` sont fermés : plus rapides, mais avec des réglages de plus à prouver.
+- **Temps.** L'exécuteur rend la main toutes les 10 000 étapes. Sinon l'horloge la reprend au bout de 20 millisecondes. L'attente bornée à sept tours de D-029 ne change pas, et aucun programme ne choisit la durée de son tour.
+- **Mémoire.** 40 Kio par tâche au lieu de 12 : quatre tables, cinq pages de pile et la copie du fichier. Le code de l'exécuteur, sept pages, est commun et personne ne peut l'écrire.
+- **Fichier de l'exécuteur.** Le même format que le noyau, à une adresse fixe : pas de déplacement à calculer, pas de second format à lire. Il n'a aucune donnée modifiable, `outils/image.py` le vérifie.
+- **Conséquences.** Le noyau ne lit plus aucun bytecode. Un fichier abîmé est refusé par l'exécuteur, donc après « Lancé. ». Sans exécuteur, le système démarre et le dit au premier `run`. Le code `unsafe` a un second foyer, `runner/`, limité à l'entrée, aux demandes et à la sonde d'essai.
+- **Mesuré**, QEMU 11.2.0 sans accélération, même machine : aucune perte de vitesse visible, 1 % d'un cœur au repos avant comme après.
+- **Écarté.** Un indicateur logiciel « utilisateur » dans la machine virtuelle : il ne protège de rien si elle a un défaut. Donner au noyau ses propres adresses, loin des programmes : plus sûr contre les fuites par la durée des accès, mais inutile dans une machine virtuelle jetable.
+- **Remplace**, dans D-029, le tour de 1 000 étapes et les trois pages par tâche.
+- **À revoir** quand des programmes liront des fichiers (SYS-02), ou avec un second cœur.
