@@ -10,6 +10,7 @@ l'avancement annoncé. Python 3.8+, bibliothèque standard.
 """
 import argparse
 import copy
+import functools
 import re
 import struct
 import sys
@@ -47,12 +48,13 @@ class Grille:
     def copie(self):
         """La même grille, pour continuer d'écrire sans la changer."""
         autre = copy.copy(self)
-        autre.cases = [list(rangee) for rangee in self.cases]
+        autre.cases, autre.passees = [list(rangee) for rangee in self.cases], list(self.passees)
         return autre
 
     def effacer(self):
         self.cases = [[VIDE] * self.colonnes for _ in range(self.rangees)]
         self.colonne = self.rangee = 0
+        self.passees = []  # lignes quittées, celles sorties de l'écran comprises : rien ne les change plus
 
     def ecrire(self, texte):
         for couleur, colonne, fin, effacer, signe in re.findall(
@@ -74,24 +76,33 @@ class Grille:
                 self.colonne += 1
 
     def descendre(self):
+        self.passees.append(self.lire(self.rangee))
         self.colonne = 0
         self.rangee += 1
         if self.rangee == self.rangees:
             self.rangee -= 1
             self.cases = self.cases[1:] + [[VIDE] * self.colonnes]
 
+    def lire(self, rangee):
+        return "".join(signe for signe, _ in self.cases[rangee]).replace("\0", " ").rstrip()
+
     def texte(self):
         """Lignes montrées, sans les espaces de fin ni les lignes vides du bas."""
-        lignes = ["".join(signe for signe, _ in rangee).replace("\0", " ").rstrip() for rangee in self.cases]
+        lignes = list(map(self.lire, range(self.rangees)))
         while lignes and not lignes[-1]:
             lignes.pop()
         return lignes
+
+    def tout(self):
+        """Lignes écrites depuis que l'écran a été vidé, y compris celles qui en sont sorties."""
+        return [*self.passees, self.lire(self.rangee)]
 
     def coin(self):
         """Premier point de la grille, centrée dans l'écran."""
         return (self.taille[0] - self.colonnes * LARGEUR) // 2, (self.taille[1] - self.rangees * HAUTEUR) // 2
 
 
+@functools.lru_cache(maxsize=None)  # la dessiner prend une seconde
 def lire_police():
     fichier, pas = dessin.police(), 2 + LARGEUR * HAUTEUR
     return {chr(struct.unpack_from("<H", fichier, i)[0]): fichier[i + 2:i + pas] for i in range(0, len(fichier), pas)}
@@ -292,6 +303,7 @@ def eprouver():
     lignes = grille.texte()
     exiger(lignes == ["perdue", "origin> été ☃", "x" * 38, "0123456789" * 3 + "01234567", "89", "erreur"],
            "retours à la ligne ou défilement : %s" % lignes)
+    exiger(grille.tout() == ["perdue"] * 2 + lignes + [""], "lignes sorties de l'écran : %s" % grille.tout())
     exiger(grille.cases[1][0] == ("o", ACCENT) and grille.cases[1][8] == ("é", TEXTE), "encres")
     juste = dessiner(grille, police)
     exiger(comparer(ecrire_ppm(juste), grille, police) == [], "une capture juste est refusée")

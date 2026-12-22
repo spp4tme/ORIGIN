@@ -39,9 +39,10 @@ jobs:
 
       - name: Témoins et outils Python
         run: |
-          for outil in temoin_nova0 temoin_nova1 temoin_nvc temoin_nvc2 dessin ecran image demarrer integration; do
+          for outil in temoin_nova0 temoin_nova1 temoin_nvc temoin_nvc2 dessin ecran session image demarrer integration; do
             py -3 "outils/$outil.py" 2>&1 | tee -a target/resultats/V-00-outils.txt
           done
+          py -3 outils/ouvrir.py --outil 2>&1 | tee -a target/resultats/V-00-outils.txt
 
       - name: Contrôles statiques
         run: |

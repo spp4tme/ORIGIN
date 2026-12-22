@@ -7,15 +7,20 @@ bibliothèque standard.
   py -3 outils/ouvrir.py              construit l'image, puis l'ouvre dans QEMU
   py -3 outils/ouvrir.py FICHIER...   de même, avec ces programmes .nova en plus
   py -3 outils/ouvrir.py --essai      éprouve l'outil, puis l'image dans une machine sans fenêtre
+  py -3 outils/ouvrir.py --outil      éprouve l'outil seul, sans Rust ni QEMU
 """
 import argparse
 import contextlib
+import io
+import itertools
+import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 import demarrer
 import image
@@ -27,6 +32,7 @@ DOSSIER = image.RACINE / "target" / "origin"  # garde la trace de la dernière f
 EXEMPLES = image.RACINE / "examples"
 FENETRE = ("-name", "ORIGIN OS", "-display", "gtk,show-menubar=off")
 CONTRATS = ("NOVA-0.md", "NOVA-1.md")  # leurs tables expliquent chaque code d'erreur
+REGLE_DES_NOMS = "Majuscules, signes spéciaux et suite du 32e signe ne comptent pas."
 
 CIBLE = "Cible UEFI de Rust", "rustup target add " + image.CIBLE_UEFI
 RUST = "Rust", "winget install Rustlang.Rustup, puis dans une nouvelle fenêtre " + CIBLE[1]
@@ -65,20 +71,34 @@ def nommer(chemin):
 
 
 def traduire(chemins):
-    """Programmes acceptés, dans l'ordre de leurs noms, puis une phrase par refus."""
-    programmes, refus = {}, []
-    for chemin in chemins:
+    """Programmes acceptés, dans l'ordre de leurs noms, puis une phrase par refus.
+
+    L'ordre des chemins ne compte pas. Des fichiers différents qui demandent le même nom sont
+    tous refusés : en garder un ferait passer son résultat pour celui d'un autre.
+    """
+    sources = {}
+    for chemin in sorted(chemins, key=str):  # le même fichier, désigné de deux façons, ne compte qu'une fois
+        sources.setdefault((nommer(chemin), os.path.realpath(str(chemin))), chemin)
+    programmes, demandes, refus = {}, {}, []
+    for (nom, _), chemin in sorted(sources.items()):
         try:
             source = chemin.read_bytes()
         except OSError as erreur:
             refus.append("%s : illisible, %s" % (chemin, erreur.strerror))
             continue
+        demandes.setdefault(nom.upper(), []).append((nom, str(chemin)))  # le volume ignore les majuscules
         code, position, _ = nova1.evaluer(source, 0)
         if code in ("ok", "B301"):  # contrôlé en entier, sans l'exécuter
-            programmes[nommer(chemin)] = nvc.compiler(source)
+            programmes[nom] = nvc.compiler(source)
         else:
             refus.append("%s:%s: erreur[%s]: %s" % (chemin, position, code, expliquer(code)))
-    return dict(sorted(programmes.items())), refus
+    for demande in demandes.values():
+        if len(demande) > 1:
+            for nom, _ in demande:
+                programmes.pop(nom, None)
+            refus.append("nom « %s » demandé par plusieurs fichiers, à renommer : %s. %s" % (
+                demande[0][0], ", ".join(chemin for _, chemin in demande), REGLE_DES_NOMS))
+    return programmes, refus
 
 
 def preparer(programmes, micrologiciel, dossier):
@@ -122,6 +142,78 @@ def ouvrir(chemins):
     return 1 if code else 0  # cmd prendrait certains codes de Windows pour un succès
 
 
+def eprouver_noms(base, exiger):
+    """Deux fichiers pour un nom : aucun n'entre dans l'image, et l'ordre n'y change rien."""
+    conflits = {
+        "mon-jeu": {"Mon jeu.nova": b"print(11);\n", "mon-jeu.nova": b"print(22);\n"},
+        "a" * 32: {"a" * 32 + "x.nova": b"print(1);\n", "a" * 32 + "y.nova": b"print(2);\n"},
+        "programme": {"().nova": b"print(3);\n", "[].nova": b"print(4);\n"},
+        "tours": {"examples/tours.nova": b"print(42);\n", "depot/Tours.nova": b"print(43);\n"},
+        "jumeau": {"un/jumeau.nova": b"print(5);\n", "deux/jumeau.nova": b"print(5);\n"},
+        "strasse": {"strasse.nova": b"print(6);\n", "straße.nova": b"print(7);\n"},
+        "trois": {"trois.nova": b"print(8);\n", "Trois!.nova": b"print(9);\n", "TROIS).nova": b"print(n);\n"},
+    }
+    seul = b"print(10);\n"
+
+    def resultat(chemins):
+        """Ce qu'affiche chaque programme gardé, puis les refus."""
+        programmes, refus = traduire(chemins)
+        return {nom: nvc.executer(fichier)[2] for nom, fichier in programmes.items()}, refus
+
+    for nom, sources in conflits.items():
+        dossier = base / nom
+        for relatif, source in {**sources, "seul.nova": seul}.items():
+            (dossier / relatif).parent.mkdir(parents=True, exist_ok=True)
+            (dossier / relatif).write_bytes(source)
+        avant = {fichier: fichier.read_bytes() for fichier in dossier.rglob("*.nova")}
+        chemins = [dossier / relatif for relatif in (*sources, "seul.nova")]
+        programmes, refus = resultat(chemins)
+        for ordre in itertools.permutations(chemins):
+            exiger("%s, autre ordre" % nom, resultat(ordre), (programmes, refus))
+        exiger("%s, programmes gardés" % nom, programmes, {"seul": "10\n"})
+        doublon = [phrase for phrase in refus if phrase.startswith("nom « %s » " % nom)]
+        exiger("%s, refus du nom" % nom, len(doublon), 1)
+        exiger("%s, fichiers cités" % nom, [str(c) for c in chemins[:-1] if str(c) not in "".join(doublon)], [])
+        exiger("%s, originaux" % nom, {fichier: fichier.read_bytes() for fichier in dossier.rglob("*.nova")}, avant)
+    exiger("faute dans un doublon", sum("erreur[N401]" in phrase for phrase in refus), 1)
+
+    # Le même fichier donné de plusieurs façons ne compte qu'une fois.
+    unique = base / "tours" / "examples" / "tours.nova"
+    ecritures = [unique, unique, base / "tours" / "depot" / ".." / "examples" / "tours.nova"]
+    if os.name == "nt":
+        ecritures.append(Path(str(unique).upper()))
+    with contextlib.suppress(ValueError):  # impossible d'un disque de Windows à un autre
+        ecritures.append(Path(os.path.relpath(str(unique))))
+    with contextlib.suppress(OSError):  # Windows réserve les liens à certains comptes
+        (base / "lien").mkdir()
+        (base / "lien" / "tours.nova").symlink_to(unique)
+        ecritures.append(base / "lien" / "tours.nova")
+    for ordre in (ecritures, ecritures[::-1]):
+        exiger("même fichier", resultat(ordre), ({"tours": "42\n"}, []))
+
+    # Les deux chemins du lanceur : la fenêtre prévient avant d'écrire l'image, l'essai échoue.
+    exemples, ecrits = base / "tours" / "examples", []
+
+    def noter(programmes, *_):
+        ecrits.append((list(programmes), sortie.getvalue()))
+
+    faux = mock.Mock(returncode=0, verdict=demarrer.REUSSI, duree=0.0, ecarts=[], dossier=base)
+    with mock.patch.multiple(__name__, manques=lambda: [], preparer=noter, eprouver=lambda: [], DOSSIER=base / "origin",
+                             EXEMPLES=exemples), \
+            mock.patch.multiple(demarrer, trouver_qemu=lambda: (Path("qemu"), []), essayer=lambda *_: faux), \
+            mock.patch.object(subprocess, "run", lambda *_, **__: faux), mock.patch("builtins.input", lambda _: ""), \
+            contextlib.redirect_stdout(io.StringIO()) as sortie:
+        deposes = [base / "tours" / "depot" / "Tours.nova", base / "tours" / "seul.nova"]
+        exiger("fenêtre, code", ouvrir([*exemples.glob("*.nova"), *deposes]), 0)
+        exiger("essai sans conflit, code", essayer(), 0)
+        (exemples / "TOURS!.nova").write_bytes(seul)
+        exiger("essai avec conflit, code", essayer(), 1)
+    exiger("fenêtre, image", ecrits[0][0], ["seul"])
+    exiger("fenêtre, avertissement avant l'image", "Refusé : nom « tours » " in ecrits[0][1], True)
+    exiger("essai, image", [noms for noms, _ in ecrits[1:]], [["tours"], []])
+    exiger("essai, écart affiché", "ÉCART nom « tours » " in sortie.getvalue(), True)
+
+
 def eprouver():
     """Contrôle ce qui ne demande ni Rust, ni QEMU. Renvoie les écarts."""
     ecarts = []
@@ -141,9 +233,10 @@ def eprouver():
         exiger("programmes", list(programmes), ["mon-programme-2", "n" * 32, "programme", "sans-fin", "été"])
         exiger("traduction", programmes["été"], nvc.compiler(bon))
         exiger("refus", [phrase[len(str(base)) + 1:].split(":")[0].strip() for phrase in refus],
-               ["faux.nova", "octets.nova", "absent.nova"])
-        exiger("explication", refus[0].endswith("faux.nova:2:7: erreur[N401]: " + expliquer("N401")), True)
+               ["absent.nova", "faux.nova", "octets.nova"])
+        exiger("explication", refus[1].endswith("faux.nova:2:7: erreur[N401]: " + expliquer("N401")), True)
         exiger("contrat", expliquer("N401") != expliquer("N999"), True)
+        eprouver_noms(base / "noms", exiger)
     chercher, trouver, cible = shutil.which, demarrer.trouver_qemu, image.exiger_cible
 
     def echouer(erreur):
@@ -191,8 +284,15 @@ def essayer():
 def main():
     options = argparse.ArgumentParser(description="Ouvre ORIGIN OS dans une fenêtre.")
     options.add_argument("programmes", nargs="*", type=Path, metavar="FICHIER", help="programme .nova à ajouter")
-    options.add_argument("--essai", action="store_true", help="éprouve l'outil, sans fenêtre")
+    options.add_argument("--essai", action="store_true", help="éprouve l'outil, puis l'image, sans fenêtre")
+    options.add_argument("--outil", action="store_true", help="éprouve l'outil seul, sans Rust ni QEMU")
     choix = options.parse_args()
+    if choix.outil:
+        ecarts = eprouver()
+        for ecart in ecarts:
+            print("ÉCART", ecart)
+        print("Lanceur de fenêtre : %d écart(s)." % len(ecarts))
+        return 1 if ecarts else 0
     try:
         return essayer() if choix.essai else ouvrir([*sorted(EXEMPLES.glob("*.nova")), *choix.programmes])
     except image.ECHECS as erreur:

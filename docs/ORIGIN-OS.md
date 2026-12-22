@@ -61,7 +61,9 @@ while n <= 10 {
 2. Le ranger dans le dossier `examples`, ou le faire glisser sur `ORIGIN.cmd`.
 3. Dans ORIGIN OS, taper `run table`. Il affiche les nombres de `7` à `70`.
 
-Le nom à taper est celui du fichier, en minuscules et sans `.nova`. Les espaces deviennent des tirets. ORIGIN OS lit ses programmes au démarrage : après un changement, il faut donc le rouvrir. Il en accepte 64.
+Le nom à taper est celui du fichier, en minuscules et sans `.nova`. Les espaces et les signes spéciaux deviennent des tirets, et le nom s'arrête au 32e signe. ORIGIN OS lit ses programmes au démarrage : après un changement, il faut donc le rouvrir. Il en accepte 64.
+
+Deux fichiers différents ne peuvent pas porter le même nom. `Mon jeu.nova` et `mon-jeu.nova` donnent tous deux `mon-jeu` : le lanceur les cite et ne prend aucun des deux, pour ne jamais exécuter l'un à la place de l'autre. Renommer l'un d'eux suffit.
 
 Si le programme contient une faute, la fenêtre de commandes montre sa place avant d'ouvrir ORIGIN OS :
 

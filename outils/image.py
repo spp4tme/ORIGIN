@@ -384,6 +384,11 @@ def programmes():
     return dict(sorted(fichiers.items()))
 
 
+def catalogue():
+    """Programmes de l'image du même nom : deux de plus que le noyau n'en garde."""
+    return {"p%02d" % n: nvc.compiler(b"print(%d);\n" % n) for n in range(66)}
+
+
 def copier_sources(dossier):
     """Copie de quoi construire le noyau, pour le compiler depuis un autre chemin."""
     shutil.rmtree(dossier, ignore_errors=True)
@@ -433,8 +438,9 @@ def construire(controle):
     if any(str(chemin).encode("utf-8") in premier for chemin in (RACINE, Path.home())):
         defauts.append("le noyau contient un chemin de cette machine")
     contenus = {"origin": {CHARGEUR: premier}, "vide": {}, "interactif": {CHARGEUR: premier, ORDRE: b"interactif"}}
-    contenus["programmes"] = {**contenus["interactif"], **{
-        PROGRAMMES + nom + ".nvc": fichier for nom, fichier in programmes().items()}}
+    for nom, fichiers in ("programmes", programmes()), ("catalogue", catalogue()):
+        contenus[nom] = {**contenus["interactif"], **{
+            PROGRAMMES + programme + ".nvc": fichier for programme, fichier in fichiers.items()}}
     # Ni ce texte, ni ce dossier ne sont des programmes.
     contenus["programmes"].update({PROGRAMMES + "lisez-moi.txt": b"rien", PROGRAMMES + "vieux.nvc/tours.nvc": b"rien"})
     for essai, programme in ESSAIS.items():

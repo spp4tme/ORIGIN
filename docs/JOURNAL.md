@@ -359,3 +359,25 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - La demande d'Anthony est satisfaite, de SYS-04 à SYS-14, chaque étape lue sur GitHub. La validation automatique existante n'a pas changé de comportement.
 - **Reste à Anthony.** La fiche V-09 sur un vrai clavier, ici puis sur PC-B.
 - **Prochain geste.** Choisir la suite : SYS-07, plusieurs programmes à la fois, NOVA-10, les fonctions, ou EVE-04, des exercices à boucles.
+
+### 2026-12-22 20:25 UTC | S02 | SYS-07, prise en main sur PC-B
+
+- Demande d'Anthony : continuer seul, en commençant par plusieurs programmes à la fois. SYS-07 passe `EN_COURS`.
+- **Première session sur PC-B.** Windows 11, Core Ultra 7 255HX, 32 Go, Rust 1.100.0, QEMU 11.2.0, Python 3.14. Aucune règle n'y bloque les exécutables fraîchement compilés.
+- **Référence, commit `56ed88d`, avant toute modification.** `cargo fmt --check`, Clippy (hôte et noyau) : RÉUSSI. `cargo test --no-fail-fast` : 101 tests réussis, 0 échec, première exécution native sur un PC du projet.
+- Témoins NOVA-0, NOVA-1, NVC-1, NVC-2, dessin, écran, image, lanceur, enchaînement : 0 écart. Comparaisons à `target/release/nova.exe` : 0 écart. Banc EVE, graines 1 et 22122026 : 0 écart.
+- QEMU : vingt et une images en 36 secondes, neuf programmes INT-01, image du lanceur, 0 écart. Noyau de 256 512 octets, empreinte `d35a9747…`.
+- Parcours court : `tours` donne 42, `compte-a-rebours` finit avec 39 étapes et s'arrête par B301 après ses trois lignes avec 38, `print(tour * 7);` est refusé en 1:7 par N401.
+- **Deux défauts reproduits, hors du dépôt.** `traduire` reçoit `Mon jeu.nova` et `mon-jeu.nova` : un seul programme sort, celui donné en dernier. De même pour deux noms aux 32 premiers signes égaux, et pour `().nova` et `[].nova`. `Session.lister({})` lève `ValueError`.
+- NON TESTÉ : ORIGIN OS avec un vrai clavier, fiche V-09.
+- **Prochain geste.** Cas de régression, corrections, puis la politique de partage de SYS-07.
+
+### 2026-12-22 20:31 UTC | S02 | SYS-07, préparation : noms en double et image sans programme
+
+- **Noms.** `traduire`, dans `outils/ouvrir.py`, refuse maintenant tous les fichiers différents qui demandent le même nom, les cite et dit d'en renommer un. L'ordre des fichiers n'y change rien. Le même fichier donné par plusieurs chemins ne compte qu'une fois. Les originaux ne sont pas touchés.
+- **Preuve.** Cas écrits avant la correction, 33 écarts sur l'ancien code, 0 ensuite : sept conflits dans tous les ordres, dont trois fichiers pour un nom, deux contenus identiques et un fichier déposé face à un exemple. La fenêtre prévient avant d'écrire l'image, `--essai` rend le code 1.
+- **Liste des programmes.** `Session.lister` accepte une image sans programme et compte ceux que le noyau laisse de côté au-delà de 64. Le témoin vérifie désormais aussi les lignes sorties de l'écran : la première ligne d'une longue liste pouvait être fausse sans être remarquée.
+- **Preuve.** `py -3 outils/session.py`, nouveau : dix-huit listes sur un terminal de papier, justes puis fausses, 0 écart en 4 secondes. Dans QEMU, image `interactif` sans programme et nouvelle image `catalogue` de 66 programmes : RÉUSSI.
+- `py -3 outils/ouvrir.py --essai` : 0 écart. Témoins de l'écran, de l'image et du lanceur : 0 écart. Aucun fichier Rust modifié, même noyau `d35a9747…`.
+- Raccordé à la CI : `session` et `ouvrir --outil` sous Windows, l'image `catalogue` et `ouvrir --essai` sous Linux. NON LU sur GitHub.
+- **Prochain geste.** La politique de partage entre programmes, dans `system`.

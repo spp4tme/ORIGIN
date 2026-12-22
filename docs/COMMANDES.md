@@ -9,9 +9,9 @@ Sauf mention contraire, le terminal est PowerShell 5.1 et le répertoire est la 
 | PC-A | Poste de travail | 2026-12-22 | Windows 11, Ryzen 7 7435HS, 16 Go, RTX 4050 Laptop 6 Go | Git 2.54, Rust 1.100 (MSVC), Clippy, rustfmt, Python 3.12, QEMU 11.2.0 et cible Rust UEFI installés par Anthony, VirtualBox, VMware Workstation | Distribution WSL, modèle local |
 | GitHub Windows | Validation automatique | 2026-12-22 | Windows Server 2025, machine neuve à chaque fois | Rust 1.100.1, Python 3.12.10, cible UEFI installée au passage | QEMU |
 | GitHub Linux | Validation automatique, noyau | 2026-12-22 | Ubuntu 24.04, machine neuve à chaque fois | Rust 1.100.1, Python 3.12.3, QEMU 8.2.2 et la cible UEFI installés au passage | - |
-| PC-B | PC personnel d'Anthony | Jamais inspecté | RTX 5070 Ti annoncée dans le prompt | À relever sur place | À relever sur place |
+| PC-B | PC personnel d'Anthony | 2026-12-22 | Windows 11, Core Ultra 7 255HX, 32 Go, RTX 5070 Ti Laptop | Git 2.53, Rust 1.100.0 (MSVC), Clippy, rustfmt, cible Rust UEFI, Python 3.14 (`py -3`), QEMU 11.2.0 | Accès GitHub en ligne de commande (`gh` non connecté) |
 
-Un résultat obtenu sur une machine ne vaut pas pour l'autre. Relever PC-B avec les commandes d'inspection ci-dessous avant d'y travailler.
+Un résultat obtenu sur une machine ne vaut pas pour l'autre. PC-B exécute ce qu'il compile : les tests Rust et `nova.exe` y tournent, le noyau aussi, dans QEMU.
 
 **Limite de PC-A.** Une règle Microsoft Defender, posée par l'administrateur du poste, bloque les exécutables fraîchement compilés. On peut y compiler NOVA, pas y lancer ses tests : GitHub s'en charge. Le noyau y démarre, dans QEMU. Ne pas désactiver la règle, ne pas déplacer les binaires pour y échapper. Détail au journal du 2026-12-22.
 
@@ -88,6 +88,12 @@ py -3 outils/ecran.py
 Résultat de référence : `Témoin de l'écran : 14 captures, 0 écart(s).`, code 0. Il compare des captures justes ou abîmées au dessin attendu. `py -3 outils/dessin.py` vérifie de même que les dessins rangés sont à jour.
 
 ```powershell
+py -3 outils/session.py
+```
+
+Résultat de référence : `Témoin de session : 18 listes, 0 écart(s).`, code 0. Un terminal de papier donne des listes de programmes justes, puis fausses. Un écart signifie que l'outil qui conduit ORIGIN OS dans QEMU laisserait passer une erreur.
+
+```powershell
 py -3 outils/integration.py
 ```
 
@@ -102,6 +108,7 @@ Double-cliquer sur `ORIGIN.cmd`, ou depuis un terminal :
 | `.\ORIGIN.cmd` | ORIGIN OS dans une fenêtre. Code 0 après `shutdown` |
 | `.\ORIGIN.cmd mon-programme.nova` | De même, avec ce programme en plus |
 | `py -3 outils/ouvrir.py --essai` | `Ouverture : image de 3 programmes démarrée`, 0 écart, sans fenêtre |
+| `py -3 outils/ouvrir.py --outil` | `Lanceur de fenêtre : 0 écart(s).`, sans Rust ni QEMU |
 
 Le mode d'emploi est dans [ORIGIN-OS](ORIGIN-OS.md).
 

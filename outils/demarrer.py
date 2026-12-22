@@ -86,6 +86,7 @@ IMAGES = {
     "clavier": Attente((REUSSI,), (*DEBUT, *clavier.trace_attendue(), *FIN), scenario=clavier.verifier_essai),
     "interactif": Attente((REUSSI,), None, scenario=session.verifier_commandes),
     "programmes": Attente((REUSSI,), None, scenario=session.verifier_programmes),
+    "catalogue": Attente((REUSSI,), None, scenario=session.verifier_catalogue),
     "memoire": Attente((REUSSI,), (*DEBUT, r"ORIGIN memoire [1-9]\d* pages pretees puis rendues", *FIN)),
     "temps": Attente((REUSSI,), (*DEBUT, "ORIGIN programme [0-9A-F]{8}",
                                  "ORIGIN programme interrompu apres 2 s", *FIN)),

@@ -36,7 +36,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | SYS-12 | VALIDE | SYS-10, SYS-11 | Terminal qui reste ouvert, avec ses sept commandes | oui | oui | oui | oui |
 | SYS-13 | VALIDE | SYS-12 | Programmes NOVA lancés depuis le terminal, interrompus au clavier | oui | oui | oui | oui |
 | SYS-14 | VALIDE | SYS-13 | ORIGIN OS démarré sous Windows d'un double-clic | oui | - | oui | oui |
-| SYS-07 | PRET | SYS-05, SYS-06 | Plusieurs programmes NOVA à la fois, une erreur n'arrête que le sien | non | non | non | non |
+| SYS-07 | EN_COURS | SYS-05, SYS-06 | Plusieurs programmes NOVA à la fois, une erreur n'arrête que le sien | non | non | non | non |
 | SYS-08 | ATTENTE | SYS-07 | Programmes sans les droits du noyau, appels système contrôlés | non | non | non | non |
 | SYS-01 | ATTENTE | SYS-08 | Temps, mémoire, tâches et isolation : réunit SYS-04 à SYS-08 | non | non | non | non |
 | SYS-02 | ATTENTE | SYS-01, SYS-13 | Fichiers modifiables, shell complet et programmes utilisateurs | non | non | non | non |
@@ -362,4 +362,6 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Piste.** `Machine::advance` rend déjà la main entre deux tranches. Une machine occupe environ 10 Kio : la placer dans des pages prêtées par `Memory`.
 
-**État.** PRET depuis le 2026-12-22.
+**Ordre des travaux.** D'abord deux défauts des outils, relevés avant ce lot : `outils/ouvrir.py` remplace en silence un programme de même nom, `outils/session.py` échoue sur une image sans programme. Ensuite la politique de partage dans `system`, le terminal dans `kernel/src/session.rs`, puis la démonstration `taches` dans un seul démarrage.
+
+**État.** EN_COURS depuis le 2026-12-22, session S02, sur PC-B.
