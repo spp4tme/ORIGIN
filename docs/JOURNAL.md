@@ -317,3 +317,17 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - `cargo test --no-run`, Clippy : RÉUSSI. Dix tests de plus NON EXÉCUTÉS ici, soit 100 attendus sur GitHub.
 - Trente répétitions des essais `visible`, `clavier` et `interactif`, puis les vingt images : RÉUSSI, 0 écart.
 - **Prochain geste.** Lire l'exécution de cet envoi, puis les programmes NOVA depuis le terminal (SYS-13).
+
+### 2026-12-22 14:57 UTC | S01 | SYS-12, clôture, puis SYS-13, programmes NOVA depuis le terminal
+
+- [Exécution n°16](https://github.com/spp4tme/ORIGIN/actions/runs/51086416308), commit `61968fb` : RÉUSSI, code 0. 100 tests sous Windows et sous Linux, vingt images dont `interactif` et `visible`, neuf programmes, 0 octet inexpliqué.
+- **SYS-13, écrit.** Le noyau lit `ORIGIN\PROGRAMS\*.nvc` avant d'écarter le micrologiciel. `programs` les liste, `run <nom>` en exécute un, Ctrl+C l'interrompt. Aucune limite d'étapes dans le terminal. La validation automatique garde la sienne.
+- La lecture du volume a son module, `kernel/src/machine/volume.rs`. Chaque fichier occupe une mémoire à sa taille, au lieu d'une réserve fixe de 1,2 Mio.
+- `outils/image.py` écrit et relit les noms longs, avec accents et minuscules. Le micrologiciel de QEMU les relit aussi.
+- **Preuve, image `programmes`.** Neuf programmes, dont deux refusés, une division par zéro et deux boucles sans fin. Même texte que le témoin NVC-2, écran comparé point par point. Pour la boucle qui affiche, le témoin refait le même nombre d'étapes et doit afficher les mêmes milliers de lignes.
+- **Mesure dans QEMU, sans accélération, sur PC-A.** 3,8 millions d'étapes en 0,7 seconde environ. Avec une ligne affichée toutes les neuf étapes, 13 000 lignes dans le même temps.
+- **Essais uniques.** Un fichier à la place du dossier, un dossier vide, soixante-dix programmes, un fichier de 3 Mo : le terminal reste utilisable. Au-delà de 64 programmes, `programs` dit combien manquent.
+- Un défaut du scénario `interactif`, corrigé : deux commandes de plus dans l'historique.
+- `cargo test --no-run`, Clippy : RÉUSSI. Un test de plus NON EXÉCUTÉ ici, soit 101 attendus sur GitHub.
+- Vingt et une images et neuf programmes INT-01 dans QEMU, témoins, constructeur et lanceur : RÉUSSI, 0 écart.
+- **Prochain geste.** Lire l'exécution de cet envoi, puis le lanceur Windows (SYS-14).

@@ -10,20 +10,20 @@ use core::ptr;
 use core::slice;
 use core::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 
-use nova_vm::format::MAX_FILE_BYTES;
 use origin_system::MemoryMap;
 
 use super::keyboard::Keyboard;
 use super::memory::{self, Memory};
 use super::reserved::Reserved;
 use super::screen::Screen;
+use super::volume::Volume;
 use super::{clock, interrupts, processor};
-use crate::{Boot, File as BootFile, ORDER_PATH, program};
+use crate::{Boot, ORDER_PATH, program};
 
-type Handle = *mut c_void;
-type Status = usize;
+pub(super) type Handle = *mut c_void;
+pub(super) type Status = usize;
 const SUCCESS: Status = 0;
-const NOT_FOUND: Status = 0x8000_0000_0000_000E;
+pub(super) const NOT_FOUND: Status = 0x8000_0000_0000_000E;
 
 const TABLE_HEADER_BYTES: usize = 24;
 
@@ -38,11 +38,12 @@ struct SystemTable {
 }
 
 #[repr(C)]
-struct BootServices {
+pub struct BootServices {
     header: [u8; TABLE_HEADER_BYTES],
     priorities_and_pages: [usize; 4],
     get_memory_map: GetMemoryMap,
-    pools_and_events: [usize; 11],
+    allocate_pool: AllocatePool,
+    free_pool_and_events: [usize; 10],
     handle_protocol: HandleProtocol,
     searches_and_images: [usize; 9],
     exit_boot_services: ExitBootServices,
@@ -55,30 +56,6 @@ struct RuntimeServices {
     header: [u8; TABLE_HEADER_BYTES],
     clock_and_variables: [usize; 10],
     reset_system: ResetSystem,
-}
-
-/// Renseignements sur le noyau lui-même, chargé comme une application.
-#[repr(C)]
-struct LoadedImage {
-    revision: u32,
-    parent: Handle,
-    system: *const SystemTable,
-    device: Handle,
-}
-
-/// Volume que le micrologiciel sait lire.
-#[repr(C)]
-struct Volume {
-    revision: u64,
-    open_volume: OpenVolume,
-}
-
-#[repr(C)]
-struct File {
-    revision: u64,
-    open: OpenFile,
-    close_and_delete: [usize; 2],
-    read: ReadFile,
 }
 
 /// Carte graphique, déjà réglée par le micrologiciel.
@@ -109,20 +86,8 @@ struct GraphicsShape {
 
 /// Identifiant d'une famille de services, tel qu'il est rangé en mémoire.
 #[repr(C)]
-struct Guid(u32, u16, u16, [u8; 8]);
+pub(super) struct Guid(pub u32, pub u16, pub u16, pub [u8; 8]);
 
-const LOADED_IMAGE: Guid = Guid(
-    0x5B1B_31A1,
-    0x9562,
-    0x11D2,
-    [0x8E, 0x3F, 0x00, 0xA0, 0xC9, 0x69, 0x72, 0x3B],
-);
-const VOLUME: Guid = Guid(
-    0x964E_5B22,
-    0x6459,
-    0x11D2,
-    [0x8E, 0x39, 0x00, 0xA0, 0xC9, 0x69, 0x72, 0x3B],
-);
 const GRAPHICS: Guid = Guid(
     0x9042_A9DE,
     0x23DC,
@@ -135,16 +100,8 @@ type HandleProtocol = unsafe extern "efiapi" fn(
     service: *const Guid,
     interface: *mut *mut c_void,
 ) -> Status;
-type OpenVolume = unsafe extern "efiapi" fn(volume: *mut Volume, root: *mut *mut File) -> Status;
-type OpenFile = unsafe extern "efiapi" fn(
-    folder: *mut File,
-    file: *mut *mut File,
-    path: *const u16,
-    mode: u64,
-    attributes: u64,
-) -> Status;
-type ReadFile =
-    unsafe extern "efiapi" fn(file: *mut File, bytes: *mut usize, buffer: *mut u8) -> Status;
+type AllocatePool =
+    unsafe extern "efiapi" fn(kind: u32, bytes: usize, buffer: *mut *mut u8) -> Status;
 type GetMemoryMap = unsafe extern "efiapi" fn(
     bytes: *mut usize,
     map: *mut u8,
@@ -161,14 +118,13 @@ type LocateProtocol = unsafe extern "efiapi" fn(
 type ResetSystem =
     unsafe extern "efiapi" fn(kind: u32, status: Status, bytes: usize, data: *const u8);
 
-const READ_ONLY: u64 = 1;
-
 // Un champ mal placé appellerait une autre fonction du micrologiciel. Le compilateur
 // vérifie donc chaque décalage.
 const _: () = {
     assert!(offset_of!(SystemTable, runtime) == 88);
     assert!(offset_of!(SystemTable, boot) == 96);
     assert!(offset_of!(BootServices, get_memory_map) == 0x38);
+    assert!(offset_of!(BootServices, allocate_pool) == 0x40);
     assert!(offset_of!(BootServices, handle_protocol) == 0x98);
     assert!(offset_of!(BootServices, exit_boot_services) == 0xE8);
     assert!(offset_of!(BootServices, locate_protocol) == 0x140);
@@ -176,10 +132,6 @@ const _: () = {
     assert!(offset_of!(GraphicsMode, points) == 24);
     assert!(offset_of!(GraphicsShape, stride) == 32);
     assert!(offset_of!(RuntimeServices, reset_system) == 0x68);
-    assert!(offset_of!(LoadedImage, device) == 24);
-    assert!(offset_of!(Volume, open_volume) == 8);
-    assert!(offset_of!(File, open) == 8);
-    assert!(offset_of!(File, read) == 32);
     assert!(size_of::<Guid>() == 16);
 };
 
@@ -188,10 +140,6 @@ static RUNTIME: AtomicPtr<RuntimeServices> = AtomicPtr::new(ptr::null_mut());
 
 /// Carte de la mémoire, en mots de 8 octets pour respecter l'alignement attendu.
 static MAP: Reserved<[u64; 8 * 1024]> = Reserved::new([0; 8 * 1024]);
-/// Un octet de plus que la limite : un fichier trop long se voit.
-static PROGRAM: Reserved<[u8; MAX_FILE_BYTES + 1]> = Reserved::new([0; MAX_FILE_BYTES + 1]);
-/// Bien plus que le plus long des ordres.
-static ORDER: Reserved<[u8; 64]> = Reserved::new([0; 64]);
 
 /// Point d'entrée appelé par le micrologiciel.
 // SAFETY: aucun autre symbole du programme ne porte ce nom.
@@ -200,9 +148,12 @@ extern "efiapi" fn efi_main(image: Handle, system: *const SystemTable) -> ! {
     // SAFETY: le micrologiciel passe une table valide pendant toute cette fonction.
     let (boot, runtime) = unsafe { ((*system).boot, (*system).runtime) };
     RUNTIME.store(runtime, Ordering::Relaxed);
-    // Le micrologiciel sait lire le volume. Le noyau en profite avant de l'écarter.
-    let order = read_file(image, boot, ORDER_PATH, &ORDER);
-    let program = read_file(image, boot, program::PATH, &PROGRAM);
+    // SAFETY: le micrologiciel reste aux commandes jusqu'à `leave_firmware`. Le volume ne
+    // sert plus ensuite.
+    let volume = unsafe { Volume::open(image, boot) };
+    let order = volume.and_then(|volume| volume.read(ORDER_PATH));
+    let program = volume.and_then(|volume| volume.read(program::PATH));
+    let programs = volume.and_then(|volume| volume.read_programs(program::FOLDER));
     let screen = find_screen(boot);
     let map = leave_firmware(image, boot);
     processor::install();
@@ -217,42 +168,10 @@ extern "efiapi" fn efi_main(image: Handle, system: *const SystemTable) -> ! {
         keyboard: Keyboard::start(),
         order,
         program,
+        programs,
     };
     // SAFETY: cette pile vient d'être réservée pour le noyau.
     unsafe { processor::start_on(stack, boot) }
-}
-
-/// Lit un fichier du volume de démarrage, au plus autant d'octets que `buffer` en
-/// contient. Rien n'est refermé : le micrologiciel va disparaître.
-fn read_file<const N: usize>(
-    image: Handle,
-    boot: *const BootServices,
-    path: &str,
-    buffer: &'static Reserved<[u8; N]>,
-) -> BootFile {
-    let mut wide = [0; 64];
-    assert!(path.len() < wide.len(), "chemin trop long");
-    for (unit, character) in wide.iter_mut().zip(path.encode_utf16()) {
-        *unit = character;
-    }
-    let buffer = buffer.take().expect("chaque fichier est lu une fois");
-    let mut bytes = buffer.len();
-    // SAFETY: le micrologiciel est encore aux commandes. Chaque structure vient de lui,
-    // après un code de succès. `wide` finit par un zéro et `bytes` borne l'écriture dans
-    // `buffer`.
-    unsafe {
-        let own_image: *mut LoadedImage = interface(boot, image, &LOADED_IMAGE)?.cast();
-        let volume: *mut Volume = interface(boot, (*own_image).device, &VOLUME)?.cast();
-        let mut root = ptr::null_mut();
-        succeed(((*volume).open_volume)(volume, &mut root))?;
-        let mut file = ptr::null_mut();
-        match ((*root).open)(root, &mut file, wide.as_ptr(), READ_ONLY, 0) {
-            NOT_FOUND => return Ok(None),
-            status => succeed(status)?,
-        }
-        succeed(((*file).read)(file, &mut bytes, buffer.as_mut_ptr()))?;
-    }
-    Ok(Some(&buffer[..bytes]))
 }
 
 /// Écran que le micrologiciel a réglé. Absent si la machine n'en a pas, ou si ses points
@@ -293,7 +212,7 @@ fn find_screen(boot: *const BootServices) -> Option<Screen> {
 /// # Safety
 ///
 /// `boot` doit être la table du micrologiciel, encore aux commandes.
-unsafe fn interface(
+pub(super) unsafe fn interface(
     boot: *const BootServices,
     handle: Handle,
     service: &Guid,
@@ -304,7 +223,20 @@ unsafe fn interface(
     Ok(found)
 }
 
-fn succeed(status: Status) -> Result<(), Status> {
+/// Réserve des octets que le noyau gardera toujours.
+///
+/// # Safety
+///
+/// `boot` doit être la table du micrologiciel, encore aux commandes.
+pub(super) unsafe fn allocate(boot: *const BootServices, bytes: usize) -> Result<*mut u8, Status> {
+    const LOADED_DATA: u32 = 2; // données d'une application, que la carte dit occupées
+    let mut buffer = ptr::null_mut();
+    // SAFETY: garanti par l'appelant. `buffer` est une variable vivante.
+    succeed(unsafe { ((*boot).allocate_pool)(LOADED_DATA, bytes.max(1), &mut buffer) })?;
+    Ok(buffer)
+}
+
+pub(super) fn succeed(status: Status) -> Result<(), Status> {
     if status == SUCCESS {
         Ok(())
     } else {

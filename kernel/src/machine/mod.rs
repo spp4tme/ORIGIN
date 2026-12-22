@@ -15,6 +15,7 @@ mod processor;
 mod reserved;
 mod screen;
 mod serial;
+mod volume;
 
 pub use firmware::{Leave, leave};
 pub use keyboard::{Keyboard, wait_for_any_key};

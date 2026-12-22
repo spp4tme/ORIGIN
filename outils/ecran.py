@@ -9,6 +9,7 @@ l'avancement annoncé. Python 3.8+, bibliothèque standard.
   py -3 outils/ecran.py --montrer E.ppm E.png    convertit une capture et écrit son texte
 """
 import argparse
+import copy
 import re
 import struct
 import sys
@@ -42,6 +43,12 @@ class Grille:
         self.taille = largeur, hauteur
         self.effacer()
         self.encre, self.curseur = TEXTE, False
+
+    def copie(self):
+        """La même grille, pour continuer d'écrire sans la changer."""
+        autre = copy.copy(self)
+        autre.cases = [list(rangee) for rangee in self.cases]
+        return autre
 
     def effacer(self):
         self.cases = [[VIDE] * self.colonnes for _ in range(self.rangees)]

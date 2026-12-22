@@ -10,6 +10,7 @@ simple fichier. Python 3.8+, bibliothèque standard.
 """
 import argparse
 import hashlib
+import os
 import re
 import shutil
 import struct
@@ -23,10 +24,21 @@ RACINE = Path(__file__).resolve().parents[1]
 CIBLE_UEFI, CIBLE_CONTROLE = "x86_64-unknown-uefi", "x86_64-pc-windows-msvc"
 CHARGEUR = "EFI/BOOT/BOOTX64.EFI"  # nom imposé par la spécification UEFI
 PROGRAMME = "ORIGIN/INIT.NVC"  # programme lancé par le noyau, voir kernel/src/program.rs
+PROGRAMMES = "ORIGIN/PROGRAMS/"  # programmes que l'utilisateur peut lancer depuis le terminal
 ORDRE = "ORIGIN/BOOT.TXT"  # ce que le noyau doit faire, voir kernel/src/main.rs
 # Essais de kernel/src/trial.rs, avec le programme NOVA de ceux qui en ont un.
 ESSAIS = {**dict.fromkeys(("panique", "instruction", "division", "page", "zero", "code", "constante", "donnee",
                            "pile", "recursion", "visible", "horloge", "ecran", "accueil", "clavier", "memoire")), "temps": b"while true {}\n"}
+
+# Programmes de l'image « programmes », en plus des exemples du dépôt. Les premiers ne finissent jamais.
+SANS_FIN = {
+    "sans-fin": b"while true {}\n",
+    "bavard": b"let mut n = 0;\nwhile true {\n    print(n);\n    n = n + 1;\n}\n",
+}
+EPREUVES = {
+    "division": b"let mut n = 2;\nwhile true {\n    print(6 / n);\n    n = n - 1;\n}\n",
+    "été": b"print(21 > 20);\n",
+}
 
 # Absences normales du noyau de contrôle. La cible UEFI fournit les premières et n'a pas
 # besoin des deux dernières. Toute autre absence serait un défaut du noyau.
@@ -46,11 +58,33 @@ EMPREINTE_ESSAI = "ba32ea5b20ae456506d58494e2c3448e416ffdd55da670513e9b4b58811cd
 ECHECS = (FileNotFoundError, ValueError, subprocess.CalledProcessError)
 
 
-def nom_court(nom):
-    if not re.fullmatch(r"[A-Z0-9_-]{1,8}(\.[A-Z0-9_-]{1,3})?", nom):
+def nommer(nom, rang):
+    """Nom court d'un fichier, puis les fiches de son vrai nom si le court ne suffit pas.
+
+    Le nom court fabriqué contient le rang du fichier dans son dossier : il est donc unique.
+    """
+    if re.fullmatch(r"[A-Z0-9_-]{1,8}(\.[A-Z0-9_-]{1,3})?", nom):
+        base, _, extension = nom.partition(".")
+        return (base.ljust(8) + extension.ljust(3)).encode(), b""
+    unites = nom.encode("utf-16-le")
+    if not re.fullmatch(r'[^\0-\x1f"*/:<>?\\|]*[^\0-\x1f"*/:<>?\\|. ]', nom) or len(unites) > 2 * 255:
         raise ValueError("nom impossible sur ce volume : %r" % nom)
-    base, _, extension = nom.partition(".")
-    return (base.ljust(8) + extension.ljust(3)).encode()
+    base, extension = (re.sub("[^A-Z0-9_-]", "", partie) for partie in os.path.splitext(nom.upper()))
+    numero = "~%d" % rang
+    court = ((base[:8 - len(numero)] + numero).ljust(8) + extension[:3].ljust(3)).encode()
+    somme = 0
+    for octet in court:
+        somme = (somme << 7 | somme >> 1) + octet & 0xFF
+    if len(unites) % 26:
+        unites += b"\0\0"
+        unites += b"\xff" * (-len(unites) % 26)
+    fiches = []
+    for debut in range(0, len(unites), 26):
+        numero, morceau = debut // 26 + 1, unites[debut:debut + 26]
+        numero |= 0x40 * (debut + 26 == len(unites))  # la dernière, écrite en premier
+        fiches.insert(0, bytes([numero]) + morceau[:10] + bytes([0x0F, 0, somme]) + morceau[10:22]
+                      + bytes(2) + morceau[22:])
+    return court, b"".join(fiches)
 
 
 def fiche(nom, attribut, groupe=0, taille=0):
@@ -63,10 +97,16 @@ def ecrire_volume(fichiers):
     dossiers = sorted({chemin[:i] for chemin in fichiers for i, c in enumerate(chemin) if c == "/"})
     contenus = {dossier: b"" for dossier in dossiers}
     contenus.update(sorted(fichiers.items()))
+    if len({chemin.upper() for chemin in contenus}) < len(contenus):
+        raise ValueError("deux noms ne diffèrent que par leurs majuscules")
     enfants = {dossier: [c for c in contenus if c.rpartition("/")[0] == dossier] for dossier in ["", *dossiers]}
+    noms = {chemin: nommer(chemin.rpartition("/")[2], rang)
+            for dossier in enfants for rang, chemin in enumerate(enfants[dossier], 1)}
     table, premiers = [0xFFF8, FIN], {"": 0}
     for chemin, contenu in contenus.items():
-        taille = 32 * (2 + len(enfants[chemin])) if chemin in enfants else len(contenu)
+        taille = len(contenu)
+        if chemin in enfants:
+            taille = sum((32 + len(noms[enfant][1]) for enfant in enfants[chemin]), 2 * 32)
         groupes, debut = -(-taille // SECTEUR), len(table)
         premiers[chemin] = debut if groupes else 0
         if groupes:
@@ -77,7 +117,8 @@ def ecrire_volume(fichiers):
     def lister(dossier):
         for chemin in enfants[dossier]:
             attribut, taille = (0x10, 0) if chemin in enfants else (0x20, len(contenus[chemin]))
-            yield fiche(nom_court(chemin.rpartition("/")[2]), attribut, premiers[chemin], taille)
+            court, longues = noms[chemin]
+            yield longues + fiche(court, attribut, premiers[chemin], taille)
 
     racine = b"".join([fiche(b"ORIGIN     ", 0x08), *lister("")])
     if len(racine) > ENTREES_RACINE * 32:
@@ -145,11 +186,17 @@ def lire_volume(image):
             exiger([(f[:11], struct.unpack_from("<H", f, 26)[0]) for f in fiches[:2]] == attendu,
                    "liens « . » et « .. » de %s" % chemin)
             fiches = fiches[2:]
+        longues = []
         for f in fiches:
             attribut, (premier, taille) = f[11], struct.unpack_from("<HI", f, 26)
+            if attribut == 0x0F:
+                longues.insert(0, f)
+                continue
             if attribut == 0x08:
                 continue
             nom = f[:8].decode("ascii").rstrip() + ("." + f[8:11].decode("ascii")).rstrip(". ")
+            if longues:
+                nom, longues = lire_nom_long(longues, f[:11]), []
             complet = chemin + nom
             exiger(attribut in (0x10, 0x20) and complet not in fichiers, "fiche de %s" % complet)
             contenu = suivre(premier) if premier else b""
@@ -160,6 +207,20 @@ def lire_volume(image):
                 exiger(len(contenu) == -(-taille // groupe_octets) * groupe_octets
                        and not any(contenu[taille:]), "taille de %s" % complet)
                 fichiers[complet] = contenu[:taille]
+
+        exiger(not longues, "nom long sans fichier dans %s" % chemin)
+
+    def lire_nom_long(longues, court):
+        """`longues` commence par la fiche du début du nom."""
+        exiger([f[0] for f in longues] == [*range(1, len(longues)), 0x40 | len(longues)], "ordre d'un nom long")
+        somme = 0
+        for octet in court:
+            somme = (somme // 2 + 128 * (somme % 2) + octet) % 256
+        exiger(all(f[12:14] == bytes([0, somme]) and f[26:28] == bytes(2) for f in longues), "somme d'un nom long")
+        texte = b"".join(f[1:11] + f[14:26] + f[28:32] for f in longues).decode("utf-16-le")
+        nom, zero, bourrage = texte.partition("\0")
+        exiger(nom and len(bourrage) < 13 and not bourrage.strip("\uffff"), "fin d'un nom long")
+        return nom
 
     parcourir(image[debut_racine:debut_donnees], "", 0, 0)
     exiger({g for g, suite in enumerate(table) if g > 1 and suite} == utilises, "groupes perdus")
@@ -247,13 +308,17 @@ def eprouver():
         "dossier de plusieurs groupes": {"A/B/F%02d" % n: b"%d" % n for n in range(40)},
         "noyau et programme": {CHARGEUR: noyau, PROGRAMME: b"NVC\x1a"},
         "noyau et ordre": {CHARGEUR: noyau, ORDRE: b"essai page"},
+        "noms longs": {PROGRAMMES + nom: nom.encode("utf-8") for nom in (
+            "compte-a-rebours.nvc", "tours.nvc", "été 🐢.nvc", ".nvc", "a b.c.d", "A.b", "FAUX~1.NVC",
+            *("n" * n for n in (1, 12, 13, 14, 25, 26, 27, 255)))},
         "volume plein": {"GROS.BIN": b"x" * (SECTEURS - DEBUT_DONNEES) * SECTEUR},
     }
     for nom, fichiers in essais.items():
         image = ecrire_volume(fichiers)
         exiger(lire_volume(image) == fichiers, "%s : contenu relu différent" % nom)
         exiger(image == ecrire_volume(dict(reversed(list(fichiers.items())))), "%s : dépend de l'ordre" % nom)
-    for nom, fichiers in {"minuscules": {"efi/boot.efi": b""}, "nom long": {"TROPLONGUE.EFI": b""},
+    for nom, fichiers in {"signe interdit": {"A:B": b""}, "point final": {"fin.": b""}, "sans nom": {"A//B": b""},
+                          "nom trop long": {"n" * 256: b""}, "même nom": {"a.nvc": b"1", "A.NVC": b"2"},
                           "trop gros": {"GROS.BIN": b"x" * ((SECTEURS - DEBUT_DONNEES) * SECTEUR + 1)},
                           "racine pleine": {"F%03d" % n: b"" for n in range(512)}}.items():
         try:
@@ -263,6 +328,14 @@ def eprouver():
             pass
 
     # Le lecteur doit remarquer toute retouche d'une zone de gestion utile du volume.
+    reference, image = {"nom long.nvc": b"NVC"}, ecrire_volume({"nom long.nvc": b"NVC"})
+    racine = (RESERVES + TABLES * SECTEURS_PAR_TABLE) * SECTEUR
+    for place in range(racine + 32, racine + 64):
+        abimee = image[:place] + bytes([image[place] ^ 0x11]) + image[place + 1:]
+        try:
+            exiger(lire_volume(abimee) != reference, "nom long : octet %d retouché sans être remarqué" % place)
+        except (ValueError, UnicodeDecodeError):
+            pass
     reference = essais["noyau et programme"]
     image = ecrire_volume(reference)
     exiger(empreinte(image) == EMPREINTE_ESSAI, "l'image de référence a changé : %s" % empreinte(image))
@@ -301,6 +374,14 @@ def eprouver():
     exiger(inexpliquees(construit(b"1234", b"\\", b"\\"), construit(b"main", b"/", b"/")),
            "un octet de code passe pour un séparateur")
     return ecarts, len(essais)
+
+
+def programmes():
+    """Programmes de l'image du même nom, dans l'ordre de son dossier. Les deux derniers ajoutés sont refusés."""
+    exemples = {chemin.stem: chemin.read_bytes() for chemin in (RACINE / "examples").glob("*.nova")}
+    fichiers = {nom: nvc.compiler(source) for nom, source in {**exemples, **SANS_FIN, **EPREUVES}.items()}
+    fichiers.update({"abime": fichiers["tours"][:-1] + bytes([fichiers["tours"][-1] ^ 1]), "vide": b""})
+    return dict(sorted(fichiers.items()))
 
 
 def copier_sources(dossier):
@@ -351,6 +432,10 @@ def construire(controle):
     if any(str(chemin).encode("utf-8") in premier for chemin in (RACINE, Path.home())):
         defauts.append("le noyau contient un chemin de cette machine")
     contenus = {"origin": {CHARGEUR: premier}, "vide": {}, "interactif": {CHARGEUR: premier, ORDRE: b"interactif"}}
+    contenus["programmes"] = {**contenus["interactif"], **{
+        PROGRAMMES + nom + ".nvc": fichier for nom, fichier in programmes().items()}}
+    # Ni ce texte, ni ce dossier ne sont des programmes.
+    contenus["programmes"].update({PROGRAMMES + "lisez-moi.txt": b"rien", PROGRAMMES + "vieux.nvc/tours.nvc": b"rien"})
     for essai, programme in ESSAIS.items():
         contenus[essai] = {CHARGEUR: premier, ORDRE: b"essai " + essai.encode()}
         if programme:

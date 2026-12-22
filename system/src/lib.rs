@@ -12,6 +12,7 @@ mod editor;
 mod font;
 mod free_pages;
 mod keyboard;
+mod library;
 mod memory_map;
 pub mod notice;
 mod quantity;
@@ -25,8 +26,9 @@ pub use editor::{Edit, Editor};
 pub use font::{GLYPH_HEIGHT, GLYPH_WIDTH, Glyph, glyph};
 pub use free_pages::{FreePages, Refused};
 pub use keyboard::{Key, Keyboard};
+pub use library::Library;
 pub use memory_map::{Kind, MemoryMap, Region};
-pub use quantity::{Duration, Size};
+pub use quantity::{Count, Duration, Size};
 pub use queue::Queue;
 pub use surface::{BACKGROUND, Color, Surface};
 

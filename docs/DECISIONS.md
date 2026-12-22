@@ -231,3 +231,12 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Pannes.** En mode interactif, la cause reste à l'écran jusqu'à une touche. Ce message n'utilise ni la grille ni les interruptions, que la panne a pu laisser dans n'importe quel état.
 - **Écarté.** Des ordres séparés pour l'écran et pour la copie : deux chemins à garder d'accord. Un éditeur sur plusieurs rangées : inutile pour des commandes courtes.
 - **Limites.** Pas de retour en arrière dans les textes sortis de l'écran.
+
+## D-027 | Adopté le 2026-12-22 | Les programmes se lisent au démarrage
+
+- **Problème.** Le terminal doit lancer plusieurs programmes, mais le noyau n'a ni pilote de disque ni lecteur FAT.
+- **Choix.** Le micrologiciel sait lire l'image. Le noyau lui fait lire tout le dossier `ORIGIN\PROGRAMS` avant de l'écarter, 64 programmes au plus. Le nom d'un programme est celui de son fichier sans `.nvc`.
+- **Exécution.** La même machine virtuelle que `nova exec`, par tranches de 1 000 étapes. Entre deux tranches, le noyau regarde le clavier et met l'écran à jour, 25 fois par seconde au plus. Pas de limite d'étapes : c'est à l'utilisateur d'interrompre.
+- **Écarté.** Un pilote de disque dès maintenant : c'est un lot en soi, utile quand les programmes voudront écrire. Une limite d'étapes comme `nova exec` : elle arrêterait un long calcul voulu.
+- **Conséquences.** Ajouter un programme demande de reconstruire l'image et de redémarrer. Le lanceur s'en charge (SYS-14). Les touches tapées pendant un programme sont perdues, sauf Ctrl+C.
+- **À revoir** avec le premier pilote de disque (SYS-02).

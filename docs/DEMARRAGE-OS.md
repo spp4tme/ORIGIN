@@ -8,7 +8,7 @@ L'UEFI est le micrologiciel qui démarre les PC actuels. Il sait lire un volume 
 
 1. QEMU lance un micrologiciel UEFI, livré avec lui.
 2. Le micrologiciel lit l'image du projet et lance `EFI\BOOT\BOOTX64.EFI`.
-3. Le noyau lui demande de lire `ORIGIN\INIT.NVC`, s'il existe, puis appelle `ExitBootServices`. Le micrologiciel cesse alors de piloter la machine.
+3. Le noyau lui demande de lire ses ordres et ses programmes NOVA, s'ils existent, puis appelle `ExitBootServices`. Le micrologiciel cesse alors de piloter la machine.
 4. Le noyau configure lui-même le premier port série, à l'adresse `0x3F8`, et y écrit son marqueur.
 5. Il exécute le programme NOVA avec la machine virtuelle de `nova-vm`.
 6. Il demande l'extinction de la machine par `ResetSystem`, l'un des rares services encore permis.
@@ -46,6 +46,7 @@ La commande compile le noyau deux fois depuis un dossier vide, compare les deux 
 | `accueil.img` | Le noyau et l'ordre de montrer l'écran de démarrage | Comparer le logo à son dessin, à chaque étape |
 | `clavier.img` | Le noyau et l'ordre de nommer chaque touche | Comparer à la table d'un clavier français |
 | `interactif.img` | Le noyau et l'ordre d'ouvrir le terminal | Taper chaque commande et vérifier l'écran |
+| `programmes.img` | Le noyau, l'ordre d'ouvrir le terminal et neuf programmes | Lancer chacun d'eux, interrompre ceux qui ne finissent pas |
 | `visible.img` | Le noyau et l'ordre d'échouer, terminal ouvert | Vérifier que la cause reste à l'écran |
 | `horloge.img` | Le noyau et l'ordre de mesurer son horloge | Comparer deux sources de temps du PC |
 | `temps.img` | Le noyau et une boucle sans fin | Vérifier qu'il l'arrête après 2 secondes |
@@ -87,7 +88,7 @@ QEMU enregistre le port série dans `trace.txt`. Le lanceur lit ce fichier et n'
 | RÉUSSI | Les lignes attendues, dans l'ordre et une seule fois, puis une extinction dans le délai |
 | TRACE INCORRECTE | La VM s'éteint sans cette trace exacte : ligne absente, répétée ou imprévue |
 
-Verdicts attendus : RÉUSSI pour `origin.img`, `ecran.img`, `accueil.img`, `clavier.img`, `interactif.img`, `memoire.img`, `horloge.img` et `temps.img`, PANIQUE pour `panique.img`, FAUTE pour les images de fautes, DÉLAI DÉPASSÉ pour `vide.img`, où le micrologiciel attend en vain de quoi démarrer. Après une panique ou une faute, la dernière ligne de la trace doit aussi être celle prévue.
+Verdicts attendus : RÉUSSI pour `origin.img`, `ecran.img`, `accueil.img`, `clavier.img`, `interactif.img`, `programmes.img`, `memoire.img`, `horloge.img` et `temps.img`, PANIQUE pour `panique.img`, FAUTE pour les images de fautes, DÉLAI DÉPASSÉ pour `vide.img`, où le micrologiciel attend en vain de quoi démarrer. Après une panique ou une faute, la dernière ligne de la trace doit aussi être celle prévue.
 
 `py -3 outils/demarrer.py` éprouve le lanceur sans QEMU, avec un faux processus qui joue une trentaine de situations : trace vide, trace d'un essai précédent, marqueur répété ou cité dans une autre ligne, panique, blocage, erreur, fichier manquant.
 
@@ -135,7 +136,7 @@ ORIGIN interruption imprevue sans effet
 ORIGIN horloge 100 tops par seconde
 ```
 
-`temps.img` contient `while true {}`. Le noyau exécute ce programme par tranches de 10 000 étapes, regarde l'heure entre deux, et l'arrête après 2 secondes. Le mode automatique garde sa limite en nombre d'étapes, qui donne toujours exactement le même résultat.
+`temps.img` contient `while true {}`. Le noyau exécute ce programme par tranches de 1 000 étapes, regarde l'heure entre deux, et l'arrête après 2 secondes. Le mode automatique garde sa limite en nombre d'étapes, qui donne toujours exactement le même résultat.
 
 ## Écran
 
@@ -175,6 +176,8 @@ Avec l'ordre `interactif` dans `ORIGIN\BOOT.TXT`, le noyau montre l'écran de d�
 | --- | --- |
 | `help` | La liste des commandes |
 | `clear` | Vide l'écran |
+| `programs` | Les programmes NOVA de l'image |
+| `run <nom>` | Exécute un programme. Ctrl+C l'interrompt |
 | `version` | Versions du système et de NOVA |
 | `memory` | Mémoire libre et mémoire occupée |
 | `uptime` | Temps écoulé depuis le démarrage |
@@ -185,7 +188,9 @@ Les flèches gauche et droite, Début et Fin déplacent le curseur. Haut et bas 
 
 Si le noyau échoue, la cause s'affiche dans un bandeau rouge, et une touche redémarre la machine. En validation automatique, une panne éteint toujours la machine aussitôt.
 
-`interactif.img` joue une session entière. QEMU tape, et `outils/session.py` vérifie tout le texte de l'écran à chaque étape, puis compare une capture à son propre dessin.
+Les programmes sont les fichiers `.nvc` du dossier `ORIGIN\PROGRAMS`, lus avant de quitter le micrologiciel (D-027). Ils s'exécutent sans limite d'étapes, avec les mêmes messages d'erreur que `nova exec`.
+
+`programmes.img` lance neuf programmes et compare chaque résultat à celui du témoin NVC-2. `interactif.img` joue une session entière. QEMU tape, et `outils/session.py` vérifie tout le texte de l'écran à chaque étape, puis compare une capture à son propre dessin.
 
 ## Programme embarqué
 
@@ -223,9 +228,9 @@ Pour chacun, `nova` compile et exécute sur l'hôte, puis une image neuve démar
 - Il a besoin de code `unsafe` pour parler au port série et au micrologiciel. Ces lignes restent dans le dossier `kernel/src/machine`. Le reste du noyau et du projet se l'interdit.
 - Le compilateur vérifie la place de chaque champ lu dans les tables du micrologiciel. Un décalage faux appellerait une autre fonction.
 - La cible UEFI désactive par défaut MMX, SSE et le calcul flottant. NOVA n'utilise que des entiers, ce n'est pas gênant.
-- Pas de tas. La VM NOVA est conçue pour s'en passer. Les zones de taille connue (programme, carte mémoire, pile de la VM) sont réservées dans l'image du noyau. Les autres se prêtent par pages.
+- Pas de tas. La VM NOVA est conçue pour s'en passer. Les zones de taille connue (carte mémoire, pile de la VM) sont réservées dans l'image du noyau, et les fichiers lus occupent une mémoire demandée au micrologiciel. Les autres se prêtent par pages.
 - Ce que le noyau décide sans toucher au matériel va dans `system`, testé sur le PC.
-- Le micrologiciel lit le programme avant de partir (D-015). Le noyau n'a donc ni pilote de disque ni lecteur FAT.
+- Le micrologiciel lit les programmes avant de partir (D-015, D-027). Le noyau n'a donc ni pilote de disque ni lecteur FAT.
 
 ## Outils requis
 

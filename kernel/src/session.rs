@@ -3,13 +3,14 @@
 
 use core::fmt::{Result, Write};
 
+use nova_vm::Machine;
 use origin_system::Ink::{Accent, Error, Quiet, Text};
-use origin_system::command::{COMMANDS, Command, parse};
+use origin_system::command::{Command, HELP, parse};
 use origin_system::{CLEAR, Column, Duration, ERASE_REST, Edit, Editor, Size};
 
 use crate::machine::{self, Keyboard, Leave, Memory, Serial, clock};
 use crate::terminal::Terminal;
-use crate::{Boot, welcome};
+use crate::{Boot, Programs, program, welcome};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Invite, suivie de la ligne que tape l'utilisateur.
@@ -29,12 +30,14 @@ pub fn run(mut boot: Boot, serial: &mut Serial) -> Result {
         editor: Editor::new(columns.saturating_sub(PROMPT.len() + 1)),
         terminal,
         memory: boot.memory,
+        programs: boot.programs,
+        machine: program::machine(),
     };
     session.greet()?;
     match boot.keyboard {
         Some(mut keyboard) => loop {
             session.read_line(&mut keyboard)?;
-            session.answer()?;
+            session.answer(&mut keyboard)?;
         },
         None => session.give_up(),
     }
@@ -44,6 +47,8 @@ struct Session {
     editor: Editor,
     terminal: Terminal,
     memory: Memory,
+    programs: Programs,
+    machine: &'static mut Machine,
 }
 
 impl Session {
@@ -111,22 +116,20 @@ impl Session {
     }
 
     /// Répond à la dernière ligne validée.
-    fn answer(&mut self) -> Result {
+    fn answer(&mut self, keyboard: &mut Keyboard) -> Result {
         let terminal = &mut self.terminal;
         let command = match parse(self.editor.entered()) {
             Ok(Some(command)) => command,
             Ok(None) => return Ok(()),
             Err(refusal) => {
-                return writeln!(
-                    terminal,
-                    "{Error}{refusal}{Text} Tapez help pour voir les commandes."
-                );
+                let advice = refusal.advice();
+                return writeln!(terminal, "{Error}{refusal}{Text} {advice}");
             }
         };
         match command {
             Command::Help => {
-                for (_, name, role) in COMMANDS {
-                    writeln!(terminal, "  {Accent}{name:<10}{Text}{role}")?;
+                for (usage, role) in HELP {
+                    writeln!(terminal, "  {Accent}{usage:<10}{Text}{role}")?;
                 }
                 writeln!(
                     terminal,
@@ -134,6 +137,15 @@ impl Session {
                 )
             }
             Command::Clear => terminal.write_str(CLEAR),
+            Command::Programs => list(terminal, self.programs),
+            Command::Run(name) => match self.programs.map(|library| library.find(name)) {
+                Ok(Some(file)) => program::run(file, self.machine, terminal, keyboard),
+                Ok(None) => writeln!(
+                    terminal,
+                    "{Error}Programme inconnu : « {name} ».{Text} Tapez programs pour voir les programmes."
+                ),
+                Err(status) => report_unreadable(terminal, status),
+            },
             Command::Version => {
                 let bytecode = nova_vm::format::VERSION;
                 writeln!(terminal, "ORIGIN OS {VERSION}, noyau x86-64")?;
@@ -158,4 +170,41 @@ impl Session {
         self.terminal.refresh(false);
         machine::leave(how)
     }
+}
+
+/// Montre le nom et la taille de chaque programme.
+fn list(terminal: &mut Terminal, programs: Programs) -> Result {
+    let library = match programs {
+        Ok(library) => library,
+        Err(status) => return report_unreadable(terminal, status),
+    };
+    let names = library.programs().map(|(name, _)| name.0.len());
+    let Some(width) = names.max() else {
+        return writeln!(terminal, "Aucun programme dans cette image.");
+    };
+    for (name, file) in library.programs() {
+        let (after_names, bytes) = (Column(2 + width), file.len());
+        writeln!(
+            terminal,
+            "  {Accent}{name}{Text}{after_names}{bytes:>9} octets"
+        )?;
+    }
+    let more = library.left_out();
+    if more > 0 {
+        writeln!(
+            terminal,
+            "{Error}Programmes de plus, sans place : {more}.{Text}"
+        )?;
+    }
+    writeln!(
+        terminal,
+        "{Quiet}Pour en exécuter un : run, puis son nom.{Text}"
+    )
+}
+
+fn report_unreadable(terminal: &mut Terminal, status: usize) -> Result {
+    writeln!(
+        terminal,
+        "{Error}Programmes illisibles, code {status:#x}.{Text}"
+    )
 }

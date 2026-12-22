@@ -33,9 +33,9 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | SYS-09 | VALIDE | SYS-06 | Texte sur l'écran graphique du micrologiciel, relu au pixel près | oui | oui | oui | oui |
 | SYS-10 | VALIDE | SYS-05, SYS-09 | Écran de démarrage avec le logo ORIGIN | oui | oui | oui | oui |
 | SYS-11 | VALIDE | SYS-05 | Clavier français, touches reconnues par interruption | oui | oui | oui | oui |
-| SYS-12 | A_VALIDER | SYS-10, SYS-11 | Terminal qui reste ouvert, avec ses sept commandes | oui | oui | oui | partiel |
-| SYS-13 | EN_COURS | SYS-12 | Programmes NOVA lancés depuis le terminal, interrompus au clavier | non | non | non | non |
-| SYS-14 | ATTENTE | SYS-13 | ORIGIN OS démarré sous Windows d'un double-clic | non | non | non | non |
+| SYS-12 | VALIDE | SYS-10, SYS-11 | Terminal qui reste ouvert, avec ses sept commandes | oui | oui | oui | oui |
+| SYS-13 | A_VALIDER | SYS-12 | Programmes NOVA lancés depuis le terminal, interrompus au clavier | oui | oui | oui | partiel |
+| SYS-14 | EN_COURS | SYS-13 | ORIGIN OS démarré sous Windows d'un double-clic | non | non | non | non |
 | SYS-07 | ATTENTE | SYS-05, SYS-06 | Plusieurs programmes NOVA à la fois, une erreur n'arrête que le sien | non | non | non | non |
 | SYS-08 | ATTENTE | SYS-07 | Programmes sans les droits du noyau, appels système contrôlés | non | non | non | non |
 | SYS-01 | ATTENTE | SYS-08 | Temps, mémoire, tâches et isolation : réunit SYS-04 à SYS-08 | non | non | non | non |
@@ -323,7 +323,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** QEMU tape chaque commande. L'écran capturé et la trace montrent la réponse prévue, `reboot` redémarre la machine et `shutdown` l'éteint.
 
-**État.** A_VALIDER depuis le 2026-12-22. Session complète réussie dans QEMU sur PC-A, dix-huit captures identiques, redémarrage et extinction compris. Dix tests de plus attendent GitHub.
+**État.** VALIDE le 2026-12-22, [exécution n°16](https://github.com/spp4tme/ORIGIN/actions/runs/51086416308) et PC-A. Session complète, dix-huit captures identiques, redémarrage et extinction compris. Une panne reste lisible à l'écran. Preuves au [journal](JOURNAL.md), entrée SYS-12.
 
 ## SYS-13 | Programmes NOVA depuis le terminal
 
@@ -336,7 +336,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Piste.** Avancer par `Machine::advance` et lire le clavier entre deux tranches : aucune limite d'étapes n'est alors nécessaire.
 
-**État.** EN_COURS depuis le 2026-12-22.
+**État.** A_VALIDER depuis le 2026-12-22. Neuf programmes lancés dans QEMU sur PC-A, dont deux sans fin interrompus, même résultat que le témoin NVC-2. Un test de plus attend GitHub.
 
 ## SYS-14 | Démarrer sous Windows
 
@@ -349,4 +349,4 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Piste.** Un fichier `ORIGIN.cmd` à la racine, qui appelle un outil Python. QEMU avec `-device VGA`, sans `-no-reboot`.
 
-**État.** ATTENTE de SYS-13.
+**État.** EN_COURS depuis le 2026-12-22.

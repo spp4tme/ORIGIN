@@ -34,3 +34,22 @@ impl fmt::Display for Duration {
         write!(formatter, "{rest} s")
     }
 }
+
+/// Grand nombre, dont les chiffres sont groupés par trois.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Count(pub u64);
+
+impl fmt::Display for Count {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut unit = 1;
+        while self.0 / unit >= 1_000 {
+            unit *= 1_000;
+        }
+        write!(formatter, "{}", self.0 / unit)?;
+        while unit > 1 {
+            unit /= 1_000;
+            write!(formatter, " {:03}", self.0 / unit % 1_000)?;
+        }
+        Ok(())
+    }
+}

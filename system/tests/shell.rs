@@ -3,8 +3,8 @@
 mod common;
 
 use common::Random;
-use origin_system::command::{COMMANDS, Command, parse};
-use origin_system::{Duration, Edit, Editor, Key, Size};
+use origin_system::command::{Command, HELP, Word, parse};
+use origin_system::{Count, Duration, Edit, Editor, Key, Library, Size};
 
 fn press(editor: &mut Editor, keys: &[Key]) -> Vec<Edit> {
     keys.iter().map(|&key| editor.press(key)).collect()
@@ -162,29 +162,35 @@ fn a_long_line_stops_at_its_limit() {
 
 #[test]
 fn commands_are_understood() {
-    let read = |line: &str| {
+    /// Commande comprise, ou message de refus.
+    fn read(line: &str) -> Result<String, String> {
         let line: Vec<char> = line.chars().collect();
-        parse(&line).map_err(|refusal| refusal.to_string())
-    };
-    for (command, name, _) in COMMANDS {
-        assert_eq!(read(name), Ok(Some(command)));
+        match parse(&line) {
+            Ok(Some(Command::Run(name))) => Ok(format!("run {name}")),
+            Ok(Some(command)) => Ok(format!("{command:?}").to_lowercase()),
+            Ok(None) => Ok(String::new()),
+            Err(refusal) => Err(refusal.to_string()),
+        }
+    }
+    for (usage, _) in HELP {
+        assert_eq!(read(usage).as_deref(), Ok(usage));
+        let shouted = read(&format!("  {}  ", usage.to_uppercase()));
         assert_eq!(
-            read(&format!("  {}  ", name.to_uppercase())),
-            Ok(Some(command))
+            shouted.map(|line| line.to_lowercase()).as_deref(),
+            Ok(usage)
         );
     }
-    assert_eq!(COMMANDS[3].0, Command::Memory);
-    assert_eq!(read(""), Ok(None));
-    assert_eq!(read("    "), Ok(None));
+    for blank in ["", "    "] {
+        assert_eq!(read(blank).as_deref(), Ok(""));
+    }
     for (line, message) in [
         ("bonjour", "Commande inconnue : « bonjour »."),
         ("Été 2", "Commande inconnue : « Été »."),
         ("hel", "Commande inconnue : « hel »."),
         ("helpp", "Commande inconnue : « helpp »."),
-        (
-            "Reboot vite svp",
-            "« vite » est de trop : reboot se tape seul.",
-        ),
+        ("Reboot vite svp", "« vite » est de trop."),
+        ("run tours deux", "« deux » est de trop."),
+        ("run ", "run attend le nom d'un programme."),
     ] {
         assert_eq!(read(line), Err(message.to_string()));
     }
@@ -212,4 +218,57 @@ fn quantities_are_written_for_people() {
     ] {
         assert_eq!(Duration(seconds).to_string(), text);
     }
+    for (count, text) in [
+        (0, "0"),
+        (999, "999"),
+        (1_000, "1 000"),
+        (12_045_006, "12 045 006"),
+        (u64::MAX, "18 446 744 073 709 551 615"),
+    ] {
+        assert_eq!(Count(count).to_string(), text);
+    }
+}
+
+#[test]
+fn programs_are_found_by_name() {
+    fn find(library: &Library, name: &str) -> Option<&'static [u8]> {
+        library.find(Word(&name.chars().collect::<Vec<_>>()))
+    }
+    let long = "un-nom-vraiment-beaucoup-trop-long-pour-la-liste";
+    let mut library = Library::new();
+    for (file_name, content) in [
+        ("tours.nvc", b"1".as_slice()),
+        ("PREMIERS.NVC", b"2"),
+        ("lisez-moi.txt", b"3"),
+        (".nvc", b"4"),
+        ("nvc", b"5"),
+        ("été.Nvc", b"6"),
+        (&format!("{long}.nvc"), b"7"),
+    ] {
+        let read = || Ok::<_, ()>(content);
+        assert_eq!(library.add(file_name.chars(), read), Ok(()));
+    }
+    let names = library.programs().map(|(name, _)| name.to_string());
+    let names: Vec<String> = names.collect();
+    assert_eq!(library.left_out(), 0);
+    assert_eq!(names, ["tours", "PREMIERS", "été", &long[..32]]);
+    assert_eq!(find(&library, "tours"), Some(b"1".as_slice()));
+    assert_eq!(find(&library, "Premiers"), Some(b"2".as_slice()));
+    assert_eq!(find(&library, "été"), Some(b"6".as_slice()));
+    assert_eq!(find(&library, &long[..32]), Some(b"7".as_slice()));
+    for absent in ["", "tour", "tours.nvc", "lisez-moi", long] {
+        assert_eq!(find(&library, absent), None, "{absent}");
+    }
+    for number in 0..100 {
+        let read = || {
+            if number < 60 {
+                Ok(b"".as_slice())
+            } else {
+                Err(number)
+            }
+        };
+        let added = library.add(format!("p{number}.nvc").chars(), read);
+        assert_eq!(added, Ok(()), "la place manque avant le premier refus");
+    }
+    assert_eq!((library.programs().count(), library.left_out()), (64, 40));
 }
