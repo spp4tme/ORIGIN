@@ -59,9 +59,9 @@ NOVA-0 connaît les entiers de 64 bits, les variables qui ne changent pas, `+`, 
 | Format `.nvc`, corpus et témoin Python | oui | sans objet | oui | oui | Acquis |
 | Compilateur vers `.nvc` | oui | oui | oui | non | En attente de validation à domicile |
 | Machine virtuelle | oui | oui | oui | non | En attente de validation à domicile |
-| Noyau ORIGIN OS, premier démarrage | oui | sans la cible UEFI | oui | non | En attente de validation à domicile |
+| Noyau ORIGIN OS et programme NOVA dans le noyau | oui | sans la cible UEFI | oui | non | En attente de validation à domicile |
 | Constructeur d'image | oui | sans objet | oui | sans la cible UEFI | En attente du même contrôle avec la cible UEFI |
-| Lanceur du noyau | oui | sans objet | oui | avec de faux QEMU | En attente de QEMU |
+| Lanceur du noyau et épreuve hôte contre noyau | oui | sans objet | oui | avec de faux QEMU | En attente de QEMU |
 | Correcteur EVE | oui | sans objet | oui | avec les témoins | En attente du même contrôle avec `nova` |
 
 Le détail par lot est dans [le registre](docs/TACHES.md). Les tests à lancer sont dans [la validation à domicile](docs/VALIDATION_MAISON.md).

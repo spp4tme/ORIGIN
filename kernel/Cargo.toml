@@ -15,6 +15,9 @@ name = "origin-kernel"
 test = false
 bench = false
 
+[dependencies]
+nova-vm = { path = "../crates/nova-vm" }
+
 [features]
 # Panique volontaire, pour vérifier que le lanceur la reconnaît.
 panic-test = []

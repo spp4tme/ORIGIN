@@ -12,7 +12,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | NOVA-05 | A_VALIDER | NOVA-04 | Machine virtuelle bornée et comparaison à la référence | oui | oui | oui | non |
 | OS-01 | A_VALIDER | ORG-01 | Image x86-64 reproductible et plan de démarrage | oui | partiel | oui | partiel |
 | OS-02 | A_VALIDER | OS-01 | Nouveau démarrage QEMU et trace série vérifiée | oui | partiel | oui | partiel |
-| INT-01 | EN_COURS | OS-02, NOVA-05 | Même calcul sur l’hôte et le noyau pour deux programmes | non | non | non | non |
+| INT-01 | A_VALIDER | OS-02, NOVA-05 | Même calcul sur l’hôte et le noyau pour deux programmes | oui | partiel | oui | partiel |
 | EVE-01 | A_VALIDER | NOVA-03 | Correcteur indépendant évalué sur des candidats contrôlés | oui | - | oui | partiel |
 | EVE-02 | ATTENTE | EVE-01, NOVA-05 | Première génération locale isolée et résultats de référence | non | non | non | non |
 | EVE-03 | ATTENTE | EVE-02 | Expérience d’adaptation avec comparaison indépendante | non | non | non | non |
@@ -141,7 +141,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Les trois verdicts prévus, obtenus avec QEMU sur des images reconstruites. La trace du noyau est lue dans un fichier que le lanceur n'écrit jamais.
 
-**État.** A_VALIDER le 2026-12-22. Lanceur `outils/demarrer.py` écrit et testé sur PC-A avec de faux QEMU : 17 situations, les cinq verdicts observés. Le noyau est celui d'OS-01. Aucun démarrage réel : QEMU et la cible UEFI manquent sur PC-A. À lancer : V-07 de la [validation à domicile](VALIDATION_MAISON.md).
+**État.** A_VALIDER le 2026-12-22. Lanceur `outils/demarrer.py` écrit et testé sur PC-A avec de faux QEMU : 18 situations, les cinq verdicts observés. Le noyau est celui d'OS-01. Aucun démarrage réel : QEMU et la cible UEFI manquent sur PC-A. À lancer : V-07 de la [validation à domicile](VALIDATION_MAISON.md).
 
 ## INT-01 | Le même programme sur le PC et dans le noyau
 
@@ -153,4 +153,4 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** 42 puis 63 affichés par le noyau, sur deux images reconstruites, avec l'empreinte du `.nvc` compilé. Même erreur que sur l'hôte pour les deux autres. Le programme tourne avec les droits du noyau : ce lot ne prouve aucune isolation.
 
-**État.** En cours d'écriture.
+**État.** A_VALIDER le 2026-12-22. Lecture et exécution d'un `.nvc` dans `kernel/`, épreuve complète `outils/integration.py`. Compilé et contrôlé avec le noyau de contrôle (D-014). L'enchaînement est testé sur PC-A avec un noyau témoin en Python : 4 programmes, et 9 défauts plantés tous reconnus. Le vrai noyau n'a rien exécuté. À lancer : V-08 de la [validation à domicile](VALIDATION_MAISON.md).

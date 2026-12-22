@@ -1,18 +1,22 @@
 # ORIGIN | Point de reprise
 
-Cible : INT-01
+Cible : NOVA-02
 
 ## Situation
 
 - Constat du 2026-12-22, session S01, PC-A (poste de travail), racine du projet, branche `main`.
-- Testé par des outils Python : contrat NOVA-0, format NVC-1, correcteur d'EVE, constructeur d'image et lanceur (`outils/`, `eve/banc.py`).
-- Compilé, NON TESTÉ : langage NOVA-0, compilateur vers `.nvc`, machine virtuelle (NOVA-02 à NOVA-05) et noyau minimal (OS-01, OS-02). PC-A n'a pas le droit de lancer ce qu'il compile, voir D-011.
-- En cours : lecture et exécution d'un `.nvc` par le noyau, puis épreuve complète `outils/integration.py`.
+- Écrits, compilés, jamais lancés : langage NOVA-0, compilateur, machine virtuelle, noyau qui exécute un `.nvc` (NOVA-02 à NOVA-05, OS-01, OS-02, INT-01). PC-A n'a pas le droit de lancer ce qu'il compile, voir D-011.
+- Testés sur PC-A, car écrits en Python : contrats et corpus, correcteur d'EVE, constructeur d'image, lanceur, épreuve d'intégration.
 
 ## Prochain geste
 
-- **Sur une machine autorisée (PC-B)** : suivre `docs/VALIDATION_MAISON.md`, en commençant par le parcours rapide.
-- **Sur PC-A** : terminer INT-01. La cible Rust `x86_64-unknown-uefi` et QEMU manquent, leur téléchargement demande l'accord d'Anthony.
+- **Sur une machine autorisée (PC-B)** : suivre `docs/VALIDATION_MAISON.md`, en commençant par le parcours rapide. NOVA-02 est le premier lot à valider, les autres reposent dessus.
+- **Sur PC-A** : rien d'urgent. Empiler d'autres lots sur du code jamais lancé augmenterait le risque accepté par D-011. Travail possible sans moteur : le contrat de NOVA-06 (conditions, boucles, fonctions), à discuter avec Anthony.
+
+## Accords attendus d'Anthony
+
+- Cible Rust `x86_64-unknown-uefi` (25,1 Mo) et QEMU (190,0 Mo), sur la machine qui validera le noyau.
+- Modèle local pour EVE-02 : choix, source et taille à lui proposer, une fois EVE-01 validé.
 
 ## Changer de machine
 

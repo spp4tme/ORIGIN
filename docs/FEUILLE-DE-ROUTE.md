@@ -16,7 +16,7 @@ Les étapes décrivent les résultats recherchés. Les statuts sont dans [le reg
 
 **INT-01.** Intégrer le bytecode à l’image. Pour chacun des deux programmes, reconstruire l’image, démarrer une VM neuve et vérifier la ligne de sortie du noyau. Contrôler qu’une image ou une sortie obsolète ne peut pas faire passer le test. La première intégration s’exécute dans le noyau, sans prétendre fournir une isolation utilisateur.
 
-**Avancement** au 2026-12-22. Format `.nvc` et son témoin testés. Compilateur et machine virtuelle développés, compilés, vérifiés statiquement et en attente de validation à domicile (NOVA-04 et NOVA-05). Noyau minimal et constructeur d'image développés. La construction reproductible est testée sans la cible UEFI et en attente de validation avec elle (OS-01). Lanceur testé avec de faux QEMU, premier démarrage réel en attente (OS-02).
+**Avancement** au 2026-12-22. Format `.nvc` et son témoin testés. Compilateur et machine virtuelle développés, compilés, vérifiés statiquement et en attente de validation à domicile (NOVA-04 et NOVA-05). Noyau minimal et constructeur d'image développés. La construction reproductible est testée sans la cible UEFI et en attente de validation avec elle (OS-01). Lanceur testé avec de faux QEMU, premier démarrage réel en attente (OS-02). Le noyau sait lire et exécuter un `.nvc`. L'épreuve complète est testée avec un noyau témoin et attend le vrai (INT-01).
 
 ## 3. Une IA dont on peut évaluer les propositions
 

@@ -1,6 +1,6 @@
 # ORIGIN | Plan de démarrage du noyau
 
-Ce plan sert OS-01 (construire l'image) et OS-02 (la démarrer). Le choix technique est la décision D-010, proposée dans [les décisions](DECISIONS.md) et adoptée à la première image reproductible. Le noyau est écrit dans `kernel/`. Il n'a encore jamais démarré.
+Ce plan sert OS-01 (construire l'image), OS-02 (la démarrer) et INT-01 (y exécuter un programme NOVA). Le choix technique est la décision D-010, proposée dans [les décisions](DECISIONS.md) et adoptée à la première image reproductible. Le noyau est écrit dans `kernel/`. Il n'a encore jamais démarré.
 
 ## Voie retenue : une application UEFI en Rust
 
@@ -8,9 +8,10 @@ L'UEFI est le micrologiciel qui démarre les PC actuels. Il sait lire un volume 
 
 1. QEMU lance un micrologiciel UEFI, livré avec lui.
 2. Le micrologiciel lit l'image du projet et lance `EFI\BOOT\BOOTX64.EFI`.
-3. Le noyau appelle `ExitBootServices`. Le micrologiciel cesse alors de piloter la machine.
+3. Le noyau lui demande de lire `ORIGIN\INIT.NVC`, s'il existe, puis appelle `ExitBootServices`. Le micrologiciel cesse alors de piloter la machine.
 4. Le noyau configure lui-même le premier port série, à l'adresse `0x3F8`, et y écrit son marqueur.
-5. Il demande l'extinction de la machine virtuelle par `ResetSystem`, l'un des rares services encore permis.
+5. Il exécute le programme NOVA avec la machine virtuelle de `crates/nova-vm`.
+6. Il demande l'extinction de la machine par `ResetSystem`, l'un des rares services encore permis.
 
 L'ordre des étapes 3 et 4 compte. Un marqueur écrit avant `ExitBootServices` montrerait une application lancée par le micrologiciel, pas un noyau maître de la machine.
 
@@ -35,13 +36,13 @@ La commande compile le noyau deux fois depuis un dossier vide, compare les deux 
 
 | Image | Contenu | Sert à |
 | --- | --- | --- |
-| `origin.img` | Le noyau | Démarrer |
+| `origin.img` | Le noyau, sans programme | Démarrer |
 | `panique.img` | Le noyau construit pour paniquer | Vérifier que le lanceur voit une panique |
 | `vide.img` | Rien | Vérifier que le lanceur ne croit pas un succès sans noyau |
 
 Sans rien démarrer, elle vérifie l'en-tête du noyau (PE32+ pour x86-64, application EFI, aucune bibliothèque extérieure, déplaçable en mémoire, point d'entrée dans le code) et relit chaque image avec un lecteur FAT écrit à part. Le fichier relu doit être identique à celui du compilateur.
 
-Deux options du compilateur rendent les octets reproductibles. `/brepro` remplace la date par une empreinte. `/debug:none` écarte le fichier de débogage, dont le chemin finissait dans le noyau.
+Trois options du compilateur rendent les octets reproductibles, y compris d'un dossier à l'autre. `/brepro` remplace la date par une empreinte. `/debug:none` écarte le fichier de débogage, dont le chemin finissait dans le noyau. `--remap-path-prefix`, ajoutée par le script, remplace le chemin du projet par le mot `origin`.
 
 **Sans la cible UEFI**, `--construire --controle` compile le même noyau pour la cible Windows, avec l'éditeur de liens et les options de la cible UEFI (D-014). L'en-tête et le code sont vrais, mais quelques fonctions de base manquent. Ces images, nommées `controle-*.img`, éprouvent la construction. Elles ne démarreraient pas.
 
@@ -53,15 +54,16 @@ Deux options du compilateur rendent les octets reproductibles. `/brepro` remplac
 py -3 outils/demarrer.py --demarrer
 ```
 
-Le noyau doit écrire ces trois lignes sur le port série, puis éteindre la machine. La quantité de mémoire dépend du micrologiciel, elle doit seulement être positive.
+Le noyau doit écrire ces quatre lignes sur le port série, puis éteindre la machine. La quantité de mémoire dépend du micrologiciel, elle doit seulement être positive.
 
 ```text
 ORIGIN noyau 0.1.0
 ORIGIN memoire 245000 Kio
+ORIGIN programme absent
 ORIGIN fin
 ```
 
-QEMU enregistre le port série dans `trace.txt`. Le lanceur lit ce fichier et n'y écrit jamais. Le micrologiciel utilise le même port : seules comptent les lignes qui commencent par `ORIGIN`.
+QEMU enregistre le port série dans `trace.txt`. Le lanceur lit ce fichier et n'y écrit jamais. Le micrologiciel utilise le même port avant le noyau, puis se tait : tout ce qui suit la première ligne `ORIGIN` vient du noyau et doit être attendu.
 
 | Verdict | Condition, examinée dans cet ordre |
 | --- | --- |
@@ -73,16 +75,44 @@ QEMU enregistre le port série dans `trace.txt`. Le lanceur lit ce fichier et n'
 
 Les trois images doivent donner trois verdicts : RÉUSSI pour `origin.img`, PANIQUE pour `panique.img`, DÉLAI DÉPASSÉ pour `vide.img`, où le micrologiciel attend en vain de quoi démarrer.
 
-`py -3 outils/demarrer.py` éprouve le lanceur sans QEMU, avec un faux processus qui joue 17 situations : trace vide, trace d'un essai précédent, marqueur répété ou cité dans une autre ligne, panique, blocage, erreur, fichier manquant.
+`py -3 outils/demarrer.py` éprouve le lanceur sans QEMU, avec un faux processus qui joue 18 situations : trace vide, trace d'un essai précédent, marqueur répété ou cité dans une autre ligne, panique, blocage, erreur, fichier manquant.
+
+## Programme embarqué
+
+Le noyau exécute `ORIGIN\INIT.NVC`, avec les droits du noyau et sans aucune isolation. C'est un fichier comme un autre, donc non fiable : la machine virtuelle le contrôle en entier avant la première instruction. Il a un million d'étapes, comme avec `nova exec`.
+
+Avec l'exemple à 6 tours, la ligne « programme absent » laisse la place à ces trois lignes :
+
+```text
+ORIGIN programme FC52CB65
+42
+ORIGIN programme fini 6 etapes
+```
+
+| Ligne du noyau | Sens |
+| --- | --- |
+| `ORIGIN programme <empreinte>` | Fichier accepté, avec sa somme de contrôle. Elle relie la trace au fichier compilé |
+| `ORIGIN programme fini <n> etapes` | Fin normale |
+| `ORIGIN programme arrete <erreur>` | Arrêt en cours de route, avec le texte de `nova exec` |
+| `ORIGIN programme refuse <erreur>` | Fichier refusé, avec le texte de `nova exec` |
+| `ORIGIN programme illisible <code>` | Le fichier existe peut-être, mais le micrologiciel n'a pas pu le lire |
+
+`outils/integration.py` mène quatre programmes du source à la trace : 6 tours, 9 tours, un débordement et un fichier abîmé.
+
+```powershell
+py -3 outils/integration.py --moteur target/release/nova.exe
+```
+
+Pour chacun, `nova` compile et exécute sur l'hôte, puis une image neuve démarre. Trois résultats doivent être identiques : celui calculé à la main, celui de l'hôte et celui du noyau. Le fichier compilé doit aussi être celui du témoin Python.
 
 ## Contraintes du noyau
 
 - Il ne fait pas partie des commandes hôtes. `cargo test` ne doit jamais essayer de le construire pour Windows. `kernel/` est donc un paquet à part, avec son propre fichier `Cargo.toml`.
 - Il a besoin de code `unsafe` pour parler au port série et au micrologiciel. Ces lignes restent dans `kernel/src/machine.rs`. Le reste du noyau et du projet se l'interdit.
-- Le compilateur vérifie la place des cinq champs lus dans les tables du micrologiciel. Un décalage faux appellerait une autre fonction.
+- Le compilateur vérifie la place de chaque champ lu dans les tables du micrologiciel. Un décalage faux appellerait une autre fonction.
 - La cible UEFI désactive par défaut MMX, SSE et le calcul flottant. NOVA n'utilise que des entiers, ce n'est pas gênant.
-- Aucune allocation au départ. La VM NOVA est conçue pour s'en passer.
-- Pour INT-01, le micrologiciel peut lire un `.nvc` sur le volume avant `ExitBootServices`. Le noyau n'aurait pas besoin de son propre pilote FAT. À trancher à INT-01.
+- Aucune allocation au départ. La VM NOVA est conçue pour s'en passer. Les grandes zones (programme, carte mémoire, pile de la VM) sont réservées dans l'image du noyau et prêtées une seule fois.
+- Le micrologiciel lit le programme avant de partir (D-015). Le noyau n'a donc ni pilote de disque ni lecteur FAT.
 
 ## Outils requis
 

@@ -38,7 +38,21 @@ py -3 eve/banc.py --moteur target/release/nova.exe
 
 **Attendu.** 48 tests réussis en tout (11, 4, 10, 3, 5 et 15), aucun `FAILED`, puis `0 écart(s)` à la fin de chacune des trois autres commandes. Il reste alors les démonstrations à la main de V-02, V-03 et V-04. En cas d'échec, reprendre les fiches une par une, elles vont du plus simple au plus complexe.
 
-Le noyau a ses propres fiches, à partir de V-06. Elles demandent des outils en plus et ne dépendent pas des précédentes.
+Le noyau demande deux installations de plus, voir plus bas. Ensuite, trois commandes couvrent V-06, V-07 et V-08 :
+
+```powershell
+py -3 outils/image.py --construire
+```
+
+```powershell
+py -3 outils/demarrer.py --demarrer
+```
+
+```powershell
+py -3 outils/integration.py --moteur target/release/nova.exe
+```
+
+**Attendu.** Encore `0 écart(s)` à la fin de chacune. La dernière montre le même programme NOVA donner 42 puis 63 sur le PC et dans le noyau. V-06 et V-07 ne dépendent pas des fiches précédentes.
 
 ## Préparer la machine
 
@@ -282,6 +296,7 @@ Cette réussite permet aussi d'adopter D-010 dans [les décisions](DECISIONS.md)
 
 - `La cible Rust x86_64-unknown-uefi n'est pas installée` : lancer la commande `rustup` du tableau.
 - `deux constructions donnent deux noyaux différents` : comparer les fichiers `origin-kernel.efi` de `target/kernel/essai-1` et `essai-2` avec `fc.exe /b`. Des écarts dans les premiers 200 octets désignent la date, ailleurs un chemin ou un identifiant de débogage. Les options sont dans `kernel/.cargo/config.toml`.
+- L'empreinte du noyau diffère d'une autre machine alors que les deux constructions locales sont identiques : comparer `rustc --version` sur les deux.
 - `undefined symbol` pendant la compilation : relever le nom. Une fonction de base attendue de la cible UEFI manque.
 - Un autre `ÉCART` nomme la règle non respectée. Elle est dans `defauts_efi` ou `lire_volume`, dans `outils/image.py`.
 
@@ -299,8 +314,8 @@ py -3 outils/demarrer.py --demarrer
 
 **Attendu.**
 
-- `Lanceur : 17 situations, 0 écart(s).`
-- `origin : RÉUSSI` avec ses trois lignes, `panique : PANIQUE` avec le fichier et la ligne de la panique, `vide : DÉLAI DÉPASSÉ` au bout d'une minute.
+- `Lanceur : 18 situations, 0 écart(s).`
+- `origin : RÉUSSI` avec ses quatre lignes, `panique : PANIQUE` avec le fichier et la ligne de la panique, `vide : DÉLAI DÉPASSÉ` au bout d'une minute.
 - `Démarrage : 3 image(s), 0 écart(s).`
 - Noter au journal la version de QEMU, la durée d'`origin` et la mémoire annoncée.
 
@@ -316,6 +331,51 @@ py -3 outils/demarrer.py --demarrer
 | TRACE INCORRECTE, aucune ligne `ORIGIN` | La VM s'est arrêtée avant le port série. Suspecter `leave_firmware` dans `kernel/src/machine.rs` |
 | TRACE INCORRECTE, lignes manquantes | Le défaut est juste après la dernière ligne reçue, dans `kernel/src/main.rs` |
 | PANIQUE sur `origin` | La ligne de panique donne le fichier et la ligne du noyau |
+
+### V-08 | Le même programme sur le PC et dans le noyau (INT-01)
+
+**Prérequis.** V-04 et V-07 réussies, `target/release/nova.exe` à jour.
+
+```powershell
+cargo build --release
+```
+
+```powershell
+py -3 outils/integration.py
+```
+
+```powershell
+py -3 outils/integration.py --moteur target/release/nova.exe
+```
+
+**Attendu.**
+
+- `Enchaînement INT-01 : 13 essais, 0 écart(s).`
+- Quatre fois `même résultat sur l'hôte et dans le noyau`, avec ces lignes entre la mémoire et la fin :
+
+| Programme | Lignes du noyau |
+| --- | --- |
+| `tours-6` | `ORIGIN programme FC52CB65`, `42`, `ORIGIN programme fini 6 etapes` |
+| `tours-9` | `ORIGIN programme 5D6BCCDF`, `63`, `ORIGIN programme fini 6 etapes` |
+| `deborde` | `ORIGIN programme E7CB217C`, `7`, `ORIGIN programme arrete 2:27: erreur[N501]` et la suite du message |
+| `abime` | `ORIGIN programme refuse +55: erreur[B107]` et la suite du message |
+
+- `Intégration : 4 programmes, 0 écart(s).`
+
+Une fois V-07 et V-08 réussies, adopter aussi D-003 dans [les décisions](DECISIONS.md).
+
+**En dépendent.** Console, fichiers et shell (SYS-02), exécution d'un programme écrit par EVE (INT-02).
+
+**Si ça échoue.** Le dossier de l'épreuve est affiché. Il contient les sources, les `.nvc`, les images et un sous-dossier par démarrage.
+
+| Écart | Piste |
+| --- | --- |
+| `le fichier compilé n'est pas celui du témoin` | Reprendre V-03 |
+| `l'hôte donne ...` | Reprendre V-04 |
+| Le noyau dit `programme absent` | Le micrologiciel n'a pas trouvé `ORIGIN\INIT.NVC` sur l'image |
+| Le noyau dit `programme illisible` | Le code vient du micrologiciel. Voir `read_file` dans `kernel/src/machine.rs` |
+| Fichier correct mais refusé par le noyau | Lecture incomplète. Comparer l'octet signalé à la taille du fichier |
+| Valeur ou nombre d'étapes différent de l'hôte | La machine virtuelle se comporte autrement dans le noyau : options de compilation de `kernel/Cargo.toml` |
 
 ## Diagnostic
 
@@ -374,9 +434,13 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
   - [ ] Deux constructions identiques avec la cible UEFI
   - [ ] Empreinte du noyau notée au journal
 - [ ] **V-07, premier démarrage** (OS-02). Débloque INT-01 et SYS-01.
-  - [ ] Lanceur : 17 situations, 0 écart
+  - [ ] Lanceur : 18 situations, 0 écart
   - [ ] `origin` : RÉUSSI, `panique` : PANIQUE, `vide` : DÉLAI DÉPASSÉ
   - [ ] Version de QEMU et durée notées au journal
+- [ ] **V-08, NOVA dans le noyau** (INT-01). Débloque SYS-02 et INT-02.
+  - [ ] Enchaînement avec le noyau témoin : 13 essais, 0 écart
+  - [ ] 42 puis 63, identiques sur le PC et dans le noyau
+  - [ ] Débordement et fichier abîmé : même erreur que sur le PC
 
 ## Consigner un résultat
 

@@ -74,7 +74,13 @@ Résultat de référence : `Images de contrôle, à ne pas démarrer : deux cons
 py -3 outils/demarrer.py
 ```
 
-Résultat de référence : `Lanceur : 17 situations, 0 écart(s).`, code 0, en six secondes environ. Un faux QEMU joue chaque situation. Un écart montre le verdict obtenu et celui attendu.
+Résultat de référence : `Lanceur : 18 situations, 0 écart(s).`, code 0, en six secondes environ. Un faux QEMU joue chaque situation. Un écart montre le verdict obtenu et celui attendu.
+
+```powershell
+py -3 outils/integration.py
+```
+
+Résultat de référence : `Enchaînement INT-01 : 13 essais, 0 écart(s).`, code 0. Un noyau témoin en Python lit le programme dans l'image et l'exécute, d'abord correctement, puis avec un défaut connu. Un écart signifie qu'un défaut passerait inaperçu.
 
 ### Contrôler le noyau
 
@@ -115,4 +121,5 @@ Un refus signifie que les deux copies ont divergé. Ne rien forcer : lire `git l
 | --- | --- | --- |
 | Toutes celles de [VALIDATION_MAISON](VALIDATION_MAISON.md) | Tester les lots `A_VALIDER` | Exécution bloquée sur PC-A. À lancer sur une machine autorisée |
 | `rustup target add x86_64-unknown-uefi`, puis `py -3 outils/image.py --construire` | Construire l'image démarrable (OS-01) | Téléchargement de 25,1 Mo depuis le serveur officiel de Rust, accord nécessaire |
+| `py -3 outils/integration.py --moteur target/release/nova.exe` | Même programme sur l'hôte et dans le noyau (INT-01) | Demande `nova`, la cible UEFI et QEMU |
 | `winget install SoftwareFreedomConservancy.QEMU`, puis `py -3 outils/demarrer.py --demarrer` | Démarrer ORIGIN OS dans une VM (OS-02) | Installation de 190,0 Mo, version 11.2.0, accord nécessaire |

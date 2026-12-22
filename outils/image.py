@@ -9,6 +9,7 @@ simple fichier. Python 3.8+, bibliothèque standard.
 """
 import argparse
 import hashlib
+import json
 import re
 import shutil
 import struct
@@ -19,6 +20,11 @@ from pathlib import Path
 RACINE = Path(__file__).resolve().parents[1]
 CIBLE_UEFI, CIBLE_CONTROLE = "x86_64-unknown-uefi", "x86_64-pc-windows-msvc"
 CHARGEUR = "EFI/BOOT/BOOTX64.EFI"  # nom imposé par la spécification UEFI
+PROGRAMME = "ORIGIN/INIT.NVC"  # programme lancé par le noyau, voir kernel/src/program.rs
+
+# Absences normales du noyau de contrôle. La cible UEFI fournit les premières et n'a pas
+# besoin des deux dernières. Toute autre absence serait un défaut du noyau.
+ABSENTES_ADMISES = {"memcpy", "memmove", "memset", "memcmp", "__CxxFrameHandler3", "_fltused"}
 
 # Volume de 8 Mio, un secteur par groupe.
 SECTEUR, SECTEURS = 512, 16384
@@ -28,7 +34,10 @@ DATE = 0x21  # 1er janvier 1980, pour que l'image ne dépende pas du jour
 FIN = 0xFFFF
 
 # Volume d'essai de référence. Ne change que si le format de l'image change volontairement.
-EMPREINTE_ESSAI = "07fba847e02ff1e8fc4f3191dae28bcc238a3c73c54616dfa4ce6a69818d86a7"
+EMPREINTE_ESSAI = "ba32ea5b20ae456506d58494e2c3448e416ffdd55da670513e9b4b58811cdd9a"
+
+# Ce que peut lever une construction qui ne va pas au bout.
+ECHECS = (FileNotFoundError, ValueError, subprocess.CalledProcessError)
 
 
 def nom_court(nom):
@@ -193,7 +202,7 @@ def eprouver():
         "noyau seul": {CHARGEUR: noyau},
         "tailles limites": {"T%d.BIN" % n: bytes([n % 251 + 1]) * n for n in (0, 1, 511, 512, 513, 1024, 70000)},
         "dossier de plusieurs groupes": {"A/B/F%02d" % n: b"%d" % n for n in range(40)},
-        "noyau et programme": {CHARGEUR: noyau, "ORIGIN/DEMO.NVC": b"NVC\x1a"},
+        "noyau et programme": {CHARGEUR: noyau, PROGRAMME: b"NVC\x1a"},
         "volume plein": {"GROS.BIN": b"x" * (SECTEURS - DEBUT_DONNEES) * SECTEUR},
     }
     for nom, fichiers in essais.items():
@@ -237,24 +246,35 @@ def compiler(cible, essai, options=()):
     """Compile le noyau dans un dossier vidé avant usage."""
     dossier = RACINE / "target" / "kernel" / essai
     shutil.rmtree(dossier, ignore_errors=True)
+    # Sans ce remplacement, le noyau contiendrait le chemin du projet sur cette machine.
+    chemins = "--remap-path-prefix=%s=origin" % RACINE
     resultat = subprocess.run(["cargo", "build", "--quiet", "--release", "--target", cible,
-                               "--target-dir", str(dossier), *options],
+                               "--target-dir", str(dossier), *options,
+                               "--config", "target.%s.rustflags=[%s]" % (cible, json.dumps(chemins))],
                               cwd=str(RACINE / "kernel"), stderr=subprocess.PIPE)
+    messages = resultat.stderr.decode("utf-8", "replace")
     if resultat.returncode or cible == CIBLE_UEFI:  # le contrôle signale toujours des fonctions absentes
-        print(resultat.stderr.decode("utf-8", "replace"), end="")
+        print(messages, end="")
     resultat.check_returncode()
+    absentes = set(re.findall(r"undefined symbol: (\w+)", messages)) - ABSENTES_ADMISES
+    if absentes:
+        raise ValueError("fonctions absentes : " + ", ".join(sorted(absentes)))
     suffixe = ".efi" if cible == CIBLE_UEFI else ".exe"
     return (dossier / cible / "release" / ("origin-kernel" + suffixe)).read_bytes()
+
+
+def exiger_cible(cible):
+    """Lève ValueError si Rust ne sait pas encore construire pour cette cible."""
+    bibliotheque = subprocess.run(["rustc", "--print", "target-libdir", "--target", cible],
+                                  capture_output=True, text=True, check=True).stdout.strip()
+    if not Path(bibliotheque).is_dir():
+        raise ValueError("la cible Rust %s n'est pas installée, voir docs/VALIDATION_MAISON.md, V-06" % cible)
 
 
 def construire(controle):
     """Construit les images d'essai dans target/image et contrôle leur reproductibilité."""
     cible = CIBLE_CONTROLE if controle else CIBLE_UEFI
-    bibliotheque = subprocess.run(["rustc", "--print", "target-libdir", "--target", cible],
-                                  capture_output=True, text=True, check=True).stdout.strip()
-    if not Path(bibliotheque).is_dir():
-        print("La cible Rust %s n'est pas installée. Voir docs/VALIDATION_MAISON.md, V-06." % cible)
-        return 1
+    exiger_cible(cible)
     premier, second = (compiler(cible, "essai-%d" % n) for n in (1, 2))
     defauts = defauts_efi(premier)
     if premier != second:
@@ -286,7 +306,7 @@ def main():
     if choix.construire:
         try:
             return construire(choix.controle)
-        except (FileNotFoundError, subprocess.CalledProcessError) as erreur:
+        except ECHECS as erreur:
             print("Construction impossible : %s" % erreur)
             return 1
     ecarts, essais = eprouver()

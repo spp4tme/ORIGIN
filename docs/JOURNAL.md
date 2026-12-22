@@ -126,3 +126,15 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - `py -3 outils/demarrer.py --demarrer` : LANCEMENT IMPOSSIBLE, QEMU absent, code 1. C'est la réponse attendue sur PC-A.
 - **État.** Premier démarrage : NON TESTÉ, V-07 préparée. Les options de QEMU viennent de sa documentation.
 - **Prochain geste.** INT-01, lecture d'un `.nvc` par le noyau.
+
+### 2026-12-22 10:45 UTC | S01 | INT-01
+
+- **Changement.** `kernel/src/program.rs` et lecture de fichier par le micrologiciel dans `machine.rs`. `outils/integration.py` : quatre programmes du source à la trace, avec un noyau témoin en Python. Le lanceur n'admet plus aucune ligne imprévue après le démarrage du noyau. Décision D-015, fiche V-08.
+- `py -3 outils/integration.py` (racine) : RÉUSSI, code 0, 13 essais, 0 écart. `py -3 outils/demarrer.py` : RÉUSSI, 18 situations. `py -3 outils/image.py` : RÉUSSI, 6 volumes.
+- Contrôle négatif sur les trois outils : 35 défauts plantés un par un dans des copies, tous signalés. Un essai de position d'erreur manquait, ajouté.
+- **Défaut trouvé** en construisant depuis un autre dossier : la dépendance vers `crates/nova-vm` inscrivait le chemin complet du projet dans le noyau. Deux machines auraient obtenu deux images différentes. Corrigé avec `--remap-path-prefix`. Deux dossiers donnent maintenant la même empreinte `9a3de59b…`, même avec une apostrophe et des accents dans le chemin.
+- `cargo fmt --check`, `clippy -D warnings` pour le noyau (deux variantes) et l'hôte, `cargo test --no-run` : RÉUSSI. Clippy a refusé l'accès unique aux zones réservées : exception locale, motivée dans le code.
+- Code machine relu : appels `98h` deux fois, champ `18h`, `8`, `8`, `20h`, tampon de 720 917 octets, débordements testés par `jo` et `jno`. Pile de 216 octets au plus par fonction.
+- `py -3 outils/integration.py --moteur target/release/nova.exe` : refus attendu, QEMU absent.
+- **État.** Le noyau n'a jamais démarré ni exécuté de programme : NON TESTÉ, V-08 préparée.
+- **Prochain geste.** Validation à domicile, V-01 d'abord.

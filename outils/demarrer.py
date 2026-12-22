@@ -24,8 +24,10 @@ import image
 REUSSI, PANIQUE, DELAI = "RÉUSSI", "PANIQUE", "DÉLAI DÉPASSÉ"
 IMPOSSIBLE, INCORRECTE = "LANCEMENT IMPOSSIBLE", "TRACE INCORRECTE"
 
-# Ce que le noyau doit écrire, dans cet ordre, une seule fois et rien d'autre.
-ATTENDU = (r"ORIGIN noyau \d+\.\d+\.\d+", r"ORIGIN memoire [1-9]\d* Kio", r"ORIGIN fin")
+# Ce que le noyau doit écrire depuis sa première ligne, dans cet ordre et rien d'autre.
+DEBUT = (r"ORIGIN noyau \d+\.\d+\.\d+", r"ORIGIN memoire [1-9]\d* Kio")
+FIN = (r"ORIGIN fin",)
+SANS_PROGRAMME = (*DEBUT, r"ORIGIN programme absent", *FIN)
 # Verdicts admis pour les images de outils/image.py. Sans noyau, le micrologiciel attend.
 IMAGES = {"origin": (REUSSI,), "panique": (PANIQUE,), "vide": (DELAI, INCORRECTE)}
 
@@ -57,12 +59,13 @@ def trouver_qemu(choix=None):
 
 
 def lignes_noyau(trace):
-    """Lignes écrites par le noyau, débarrassées de celles du micrologiciel."""
-    lignes = trace.decode("utf-8", "replace").replace("\r", "").split("\n")
-    return [ligne for ligne in lignes if ligne.startswith("ORIGIN")]
+    """Lignes reçues depuis la première du noyau. Le micrologiciel se tait ensuite."""
+    lignes = trace.decode("utf-8", "replace").replace("\r", "").rstrip("\n").split("\n")
+    debut = next((i for i, ligne in enumerate(lignes) if ligne.startswith("ORIGIN")), len(lignes))
+    return lignes[debut:]
 
 
-def juger(trace, code):
+def juger(trace, code, attendu=SANS_PROGRAMME):
     """Verdict d'un essai. Le code de sortie vaut None quand il a fallu l'interrompre."""
     lignes = lignes_noyau(trace)
     if any(ligne.startswith("ORIGIN panique") for ligne in lignes):
@@ -71,11 +74,11 @@ def juger(trace, code):
         return DELAI
     if code != 0:
         return IMPOSSIBLE
-    conforme = len(lignes) == len(ATTENDU) and all(map(re.fullmatch, ATTENDU, lignes))
+    conforme = len(lignes) == len(attendu) and all(map(re.fullmatch, attendu, lignes))
     return REUSSI if conforme else INCORRECTE
 
 
-def essayer(qemu, micrologiciel, source, delai, parent):
+def essayer(qemu, micrologiciel, source, delai, parent, attendu=SANS_PROGRAMME):
     """Démarre une copie de l'image. Renvoie (verdict, dossier de l'essai, durée)."""
     parent.mkdir(parents=True, exist_ok=True)
     prefixe = time.strftime("%Y%m%d-%H%M%S-") + source.stem + "-"
@@ -100,7 +103,7 @@ def essayer(qemu, micrologiciel, source, delai, parent):
                 processus.wait()
     trace = dossier / "trace.txt"
     octets = trace.read_bytes() if trace.is_file() else b""
-    return juger(octets, code), dossier, time.monotonic() - debut
+    return juger(octets, code, attendu), dossier, time.monotonic() - debut
 
 
 # Se comporte comme QEMU vu du lanceur : écrit la trace, abîme son disque, attend, s'arrête.
@@ -119,7 +122,8 @@ sys.exit(code)
 
 def eprouver():
     """Soumet au lanceur des situations dont le verdict est connu. Renvoie les écarts."""
-    complet = "\r\nORIGIN noyau 0.1.0\r\nORIGIN memoire 245000 Kio\r\nORIGIN fin\r\n"
+    complet = ("\r\nORIGIN noyau 0.1.0\r\nORIGIN memoire 245000 Kio\r\n"
+               "ORIGIN programme absent\r\nORIGIN fin\r\n")
     panique = "\r\nORIGIN noyau 0.1.0\r\n\r\nORIGIN panique panicked at src/main.rs:1:1:\r\n"
     blocage = 60  # secondes, bien au-delà du délai de ces essais
     situations = (
@@ -130,6 +134,7 @@ def eprouver():
         ("marqueur répété", complet * 2, 0, 0, INCORRECTE),
         ("marqueur cité dans une ligne", "\r\n> " + complet.replace("\r\n", " "), 0, 0, INCORRECTE),
         ("ligne presque juste", complet.replace("fin", "fin bis"), 0, 0, INCORRECTE),
+        ("ligne étrangère après le noyau", complet.replace("ORIGIN fin", "42\r\nORIGIN fin"), 0, 0, INCORRECTE),
         ("aucune mémoire libre", complet.replace("245000", "0"), 0, 0, INCORRECTE),
         ("panique", panique, 0, 0, PANIQUE),
         ("panique puis blocage", panique, blocage, 0, PANIQUE),
@@ -187,7 +192,11 @@ def demarrer(noms, choix, delai):
         return 1
     version = subprocess.run([str(qemu), "--version"], stdout=subprocess.PIPE).stdout
     print(version.decode("utf-8", "replace").split("\n")[0].strip())
-    if image.construire(controle=False):
+    try:
+        if image.construire(controle=False):
+            return 1
+    except image.ECHECS as erreur:
+        print("Construction impossible : %s" % erreur)
         return 1
     ecarts = 0
     for nom in noms:

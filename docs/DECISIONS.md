@@ -112,3 +112,11 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Écarté.** Un faux noyau écrit à la main. Il n'aurait pas montré que deux constructions donnaient deux fichiers différents, défaut trouvé et corrigé dès le premier essai.
 - **Conséquences.** Ces images s'appellent `controle-*.img`. Le lanceur ne les utilise jamais. Leur réussite ne valide pas OS-01.
 - **À retirer** quand toutes les machines du projet auront la cible UEFI.
+
+## D-015 | Adopté le 2026-12-22 | Le micrologiciel lit le programme, puis s'en va
+
+- **Problème.** Le noyau doit recevoir un `.nvc` alors qu'il n'a ni pilote de disque ni système de fichiers.
+- **Choix.** Le noyau demande `ORIGIN\INIT.NVC` au micrologiciel avant de l'écarter, dans un tampon d'un octet de plus que la limite du format. La trace donne l'empreinte du fichier et le nombre d'étapes, pour qu'une ancienne image ou un ancien résultat se voie.
+- **Écarté.** Inclure le programme dans le noyau à la compilation : il faudrait reconstruire le noyau pour chaque programme. Écrire dès maintenant un pilote de disque et un lecteur FAT : beaucoup de code avant la première preuve.
+- **Conséquences.** Un seul programme par démarrage. Changer de programme ne change que l'image, le noyau reste identique octet pour octet.
+- **À revoir** avec SYS-02, qui demandera un vrai accès aux fichiers.
