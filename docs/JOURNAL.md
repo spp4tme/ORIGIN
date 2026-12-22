@@ -63,3 +63,13 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - `rustc --print cfg --target x86_64-unknown-uefi` : la cible est connue de ce compilateur, `panic="abort"`, ni SSE ni calcul flottant. Sa bibliothèque `core` n'est pas installée.
 - Tailles relevées par requête d'en-tête, sans téléchargement : cible UEFI 25,1 Mo, QEMU 11.2.0 190,0 Mo.
 - **Limite.** Étude documentaire. Rien n'a été construit ni démarré. La spécification UEFI n'a pas pu être relue (accès refusé), les faits ont été recoupés ailleurs, voir les sources du plan.
+
+### 2026-12-22 09:57 UTC | S01 | NOVA-03
+
+- **Changement.** `crates/nova/src` : instruction `let`, variables, étape de contrôle des noms (`names.rs`). Tests `corpus.rs` (3), `limits.rs` (5), `cli.rs` porté à 10. `README.md` créé.
+- `cargo check --all-targets`, `cargo clippy --all-targets -- -D warnings`, `cargo test --no-run`, `cargo build --release`, `cargo fmt --check` : RÉUSSI. 29 tests construits, aucun lancé.
+- Relecture du code face aux 79 attentes du corpus : aucun écart trouvé. Ce n'est pas un test.
+- `outils/temoin_nova0.py --comparer`, mode jamais utilisé jusqu'ici, éprouvé avec de faux moteurs Python sur 150 programmes : RÉUSSI. 0 écart avec un moteur fidèle, écarts détectés pour chacun des 4 défauts plantés (priorité, colonne, fins de ligne, code de retour).
+- Commandes PowerShell de préparation du guide essayées : RÉUSSI. Le témoin rend 42, 63 et N401 en 1:7 sur les fichiers produits. L'exemple d'origine est intact.
+- **État.** Comportement du moteur Rust : NON TESTÉ. Validation V-02 préparée.
+- **Prochain geste.** NOVA-04, contrat du format `.nvc`.

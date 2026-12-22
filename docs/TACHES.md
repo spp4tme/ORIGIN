@@ -7,13 +7,13 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | ORG-01 | VALIDE | - | Environnement identifié, suivi opérationnel et architecture initiale | oui | - | oui | - |
 | NOVA-01 | VALIDE | ORG-01 | Grammaire et exemples de référence de NOVA-0 | oui | - | oui | oui |
 | NOVA-02 | A_VALIDER | NOVA-01 | Premier calcul depuis un vrai fichier, erreurs comprises | oui | oui | oui | non |
-| NOVA-03 | PRET | NOVA-02 | Démo tours, tests positifs et négatifs, guide vérifié | non | non | non | non |
-| NOVA-04 | ATTENTE | NOVA-03 | Format .nvc versionné et compilation reproductible | non | non | non | non |
+| NOVA-03 | A_VALIDER | NOVA-02 | Démo tours, tests positifs et négatifs, guide vérifié | oui | oui | oui | non |
+| NOVA-04 | PRET | NOVA-03 | Format .nvc versionné et compilation reproductible | non | non | non | non |
 | NOVA-05 | ATTENTE | NOVA-04 | Machine virtuelle bornée et comparaison à la référence | non | non | non | non |
 | OS-01 | PRET | ORG-01 | Image x86-64 reproductible et plan de démarrage | plan | non | non | non |
 | OS-02 | ATTENTE | OS-01 | Nouveau démarrage QEMU et trace série vérifiée | non | non | non | non |
 | INT-01 | ATTENTE | OS-02, NOVA-05 | Même calcul sur l’hôte et le noyau pour deux programmes | non | non | non | non |
-| EVE-01 | ATTENTE | NOVA-03 | Correcteur indépendant évalué sur des candidats contrôlés | non | non | non | non |
+| EVE-01 | PRET | NOVA-03 | Correcteur indépendant évalué sur des candidats contrôlés | non | non | non | non |
 | EVE-02 | ATTENTE | EVE-01, NOVA-05 | Première génération locale isolée et résultats de référence | non | non | non | non |
 | EVE-03 | ATTENTE | EVE-02 | Expérience d’adaptation avec comparaison indépendante | non | non | non | non |
 | INT-02 | ATTENTE | INT-01, EVE-02 | Candidat réellement généré puis exécuté et contrôlé dans la VM | non | non | non | non |
@@ -81,6 +81,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Résultats réels et contrôles négatifs datés. Une fois la démo réussie, préparer NOVA-04. OS-01 ou EVE-01 peuvent avancer séparément lorsque leurs prérequis sont remplis.
 
+**État.** A_VALIDER le 2026-12-22. Déclarations, noms, priorités et diagnostics dans `crates/nova`. Corpus, bornes et commande couverts par 18 tests compilés, `README.md` écrit. Aucun test exécuté. À lancer : V-02 de la [validation à domicile](VALIDATION_MAISON.md).
+
 ## OS-01 | Image et plan de démarrage
 
 **But.** Savoir comment le noyau démarre, avec quels outils, et produire une image que l'on peut reconstruire à l'identique.
@@ -92,3 +94,33 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 **Preuve.** Deux constructions propres donnent la même empreinte, et le fichier relu dans l'image est identique à celui du compilateur. Le démarrage lui-même relève d'OS-02.
 
 **État.** [Plan](DEMARRAGE-OS.md) écrit, décision D-010 proposée. Noyau et image à écrire.
+
+## NOVA-04 | Bytecode versionné
+
+**But.** Traduire un programme NOVA en un fichier `.nvc` que l'on peut vérifier sans le source.
+
+1. Écrire le contrat du format avant le code : en-tête, instructions, positions, somme de contrôle, bornes, erreurs. Y placer un exemple calculé à la main.
+2. Écrire un second encodeur indépendant en Python et en tirer un corpus de fichiers `.nvc` valides et invalides.
+3. Écrire le compilateur en Rust et la commande `nova compile`. Comparer ses octets à ceux du corpus.
+
+**Preuve.** Le compilateur Rust produit exactement les octets attendus pour chaque programme valide, deux compilations donnent le même fichier, et un source refusé ne produit aucun fichier.
+
+## NOVA-05 | Machine virtuelle bornée
+
+**But.** Exécuter un `.nvc` sans le source, sur l'hôte puis dans le noyau.
+
+1. Écrire la VM sans bibliothèque standard, sans allocation et sans code `unsafe`. L'appelant fournit la mémoire et la sortie.
+2. Contrôler tout le fichier avant la première instruction. Borner la pile, les variables et le nombre d'étapes.
+3. Comparer la VM à l'interpréteur sur le corpus et sur des programmes au hasard, erreurs comprises. Refuser les fichiers tronqués, modifiés ou incohérents.
+
+**Preuve.** Même sortie et même erreur, position comprise, pour les deux moteurs. Aucun fichier invalide n'est exécuté ni ne provoque de panique.
+
+## EVE-01 | Correcteur et candidats contrôlés
+
+**But.** Savoir reconnaître une bonne réponse d'une mauvaise avant de brancher une IA.
+
+1. Décrire quelques exercices : consigne publique, entrées, limites, cas publics et cas réservés. La réponse attendue est calculée sans NOVA.
+2. Écrire des candidats à la main, justes et faux, avec leur verdict attendu fixé d'avance.
+3. Écrire le correcteur. Il injecte les entrées devant le candidat, l'exécute sans aucun accès au système et motive son verdict.
+
+**Preuve.** Chaque candidat reçoit le verdict prévu : réponse exacte acceptée, constante, source invalide, redéclaration, sortie superflue ou manquante et dépassement de budget refusés. Le message rendu au candidat ne révèle aucun cas réservé. Ce lot ne prouve rien sur une IA.

@@ -32,11 +32,11 @@ Trois façons d'exécuter, à ne pas confondre :
 
 | Composant | Reçoit | Produit | Emplacement | État |
 | --- | --- | --- | --- | --- |
-| Frontal NOVA | Octets d'un source | Arbre vérifié ou diagnostic situé | `crates/nova` | Écrit sans les variables, NON TESTÉ (NOVA-02) |
-| Interpréteur de référence | Arbre vérifié | Valeurs affichées ou erreur | `crates/nova` | Écrit sans les variables, NON TESTÉ (NOVA-02) |
+| Frontal NOVA | Octets d'un source | Arbre vérifié ou diagnostic situé | `crates/nova` | Compilé, NON TESTÉ (NOVA-03) |
+| Interpréteur de référence | Arbre vérifié | Valeurs affichées ou erreur | `crates/nova` | Compilé, NON TESTÉ (NOVA-03) |
 | Compilateur | Arbre vérifié | Octets `.nvc` | `crates/nova` | Prévu, NOVA-04 |
 | VM NOVA | Octets `.nvc` et mémoire prêtée par l'appelant | Valeurs affichées ou erreur | `crates/nova-vm` | Prévue, NOVA-05 |
-| Commande `nova` | Arguments et fichiers | Sorties, diagnostics, code de retour | `crates/nova` | Écrite, NON TESTÉE (NOVA-02) |
+| Commande `nova` | Arguments et fichiers | Sorties, diagnostics, code de retour | `crates/nova` | Compilée, NON TESTÉE (NOVA-03) |
 | Témoin NOVA-0 | Corpus ou programmes au hasard | Écarts avec les attentes ou le moteur | `outils/temoin_nova0.py` | Existe |
 | Correcteur EVE | Fragment candidat | Verdict motivé | `crates/eve-bench` | Prévu, EVE-01 |
 | Générateur EVE | Consigne publique | Fragment candidat | À définir | Prévu, EVE-02 |

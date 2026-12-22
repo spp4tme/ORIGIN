@@ -6,7 +6,7 @@ Les étapes décrivent les résultats recherchés. Les statuts sont dans [le reg
 
 **ORG-01 et NOVA-01 à NOVA-03.** Un fichier NOVA est lu par la commande locale. Pour 6 tours à 7 points, le programme affiche 42. Sur une copie modifiée à 9 tours, il affiche 63. Une variable absente déclenche un diagnostic localisé. Le lecteur peut relancer cette démo à partir du guide.
 
-**Avancement** au 2026-12-22. Contrat et corpus testés (NOVA-01). Premier calcul développé, compilé, vérifié statiquement et en attente de validation à domicile (NOVA-02). Variables à développer (NOVA-03).
+**Avancement** au 2026-12-22. Contrat, corpus et témoin Python testés (NOVA-01). Langage NOVA-0 complet développé, compilé, vérifié statiquement et en attente de validation à domicile (NOVA-02 et NOVA-03).
 
 ## 2. Un programme qui voyage entre deux environnements
 

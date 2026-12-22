@@ -1,0 +1,65 @@
+# ORIGIN
+
+ORIGIN réunit quatre composants développés ensemble.
+
+- **NOVA**, un langage de programmation.
+- **ORIGIN OS**, un système expérimental x86-64 qui exécutera des programmes NOVA.
+- **EVE**, une IA locale qui apprendra à programmer en NOVA.
+- **EVOLUTION**, un banc qui comparera une variante du système à la version stable.
+
+## Essayer NOVA
+
+Il faut Rust 1.85 ou plus. Depuis la racine du projet :
+
+```powershell
+cargo run -q -p nova -- run examples/tours.nova
+```
+
+Le programme calcule les points obtenus sur plusieurs tours, à 7 points le tour :
+
+```nova
+let tours = 6;
+print(tours * 7);
+```
+
+Il doit afficher `42`, et `63` si une copie du fichier contient 9 tours.
+
+Une faute est montrée à l'endroit exact. Avec `print(tour * 7);`, NOVA doit répondre :
+
+```text
+examples/tours.nova:2:7: erreur[N401]: variable « tour » inconnue
+  |
+2 | print(tour * 7);
+  |       ^^^^
+  = conseil : déclarez-la dans une instruction précédente, avec let
+```
+
+Ces résultats sont ceux qu'impose le contrat du langage. L'exécutable n'a pas encore été lancé, voir l'état ci-dessous.
+
+## Ce que NOVA sait faire
+
+NOVA-0 connaît les entiers de 64 bits, les variables qui ne changent pas, `+`, `-`, `*`, les parenthèses et `print`. Un calcul qui déborde est une erreur, jamais un résultat faux. Conditions, boucles et fonctions viendront ensuite. Les règles complètes sont dans [le contrat NOVA-0](docs/NOVA-0.md).
+
+## État
+
+| Composant | Développé | Compilé | Vérifié statiquement | Testé | Situation |
+| --- | --- | --- | --- | --- | --- |
+| Contrat NOVA-0, corpus et témoin Python | oui | sans objet | oui | oui | Acquis |
+| Interpréteur NOVA et commande `nova` | oui | oui | oui | non | En attente de validation à domicile |
+| Bytecode et machine virtuelle | non | non | non | non | À développer |
+| Noyau ORIGIN OS | plan | non | non | non | À développer |
+| Correcteur EVE | non | non | non | non | À développer |
+
+Le détail par lot est dans [le registre](docs/TACHES.md). Les tests à lancer sont dans [la validation à domicile](docs/VALIDATION_MAISON.md).
+
+## Où trouver quoi
+
+| Chemin | Contenu |
+| --- | --- |
+| `crates/nova` | Analyse du langage, interpréteur de référence, commande `nova` |
+| `corpus/nova-0` | 79 programmes et leurs résultats attendus |
+| `examples` | Programmes de démonstration |
+| `outils` | Contrôle du suivi et témoin indépendant du langage |
+| `docs` | Contrats, architecture, décisions, suivi |
+
+Pour reprendre le développement avec Claude Code, lire [LIREMOI](LIREMOI.md), puis [le point de reprise](docs/REPRISE.md).

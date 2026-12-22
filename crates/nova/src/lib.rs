@@ -7,15 +7,19 @@ pub mod ast;
 pub mod diagnostic;
 mod interpreter;
 mod lexer;
+mod names;
 mod parser;
 
 pub use interpreter::{RunError, interpret};
 pub use lexer::{MAX_SOURCE_BYTES, MAX_WORD_CHARS};
+pub use names::MAX_VARIABLES;
 pub use parser::MAX_NESTING;
 
-/// Étapes 1 à 3 : renvoie l'arbre du programme, ou sa première erreur.
+/// Étapes 1 à 4 : renvoie l'arbre d'un programme valide, ou sa première erreur.
 pub fn analyze(source: &[u8]) -> Result<ast::Program, diagnostic::Diagnostic> {
     let text = lexer::decode(source)?;
     let tokens = lexer::tokenize(text)?;
-    parser::parse(&tokens)
+    let program = parser::parse(&tokens)?;
+    names::check(&program)?;
+    Ok(program)
 }

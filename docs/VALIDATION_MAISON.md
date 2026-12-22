@@ -42,14 +42,73 @@ git pull --ff-only
 **Prérequis.** Rust et l'éditeur de liens.
 
 ```powershell
-cargo test -p nova
+cargo test -p nova --lib
 ```
 
-**Attendu.** Chaque groupe se termine par `test result: ok` avec `0 failed`. Les tests de `cli.rs` prouvent que l'exécutable affiche 42 pour `print(6 * 7);`, 63 pour `print(9 * 7);`, rend le code 1 pour un symbole invalide et le code 3 pour un fichier absent.
+```powershell
+cargo test -p nova --test cli
+```
 
-**En dépendent.** Lecture d'un fichier, jetons, expressions, affichage, diagnostics, codes de retour. Tous les lots suivants reposent dessus.
+**Attendu.** `test result: ok. 11 passed; 0 failed`, puis `test result: ok. 10 passed; 0 failed`. Les tests de `cli.rs` prouvent que l'exécutable affiche 42 pour `print(6 * 7);`, 63 pour `print(9 * 7);`, rend le code 1 pour un symbole invalide et le code 3 pour un fichier absent.
 
-**Si ça échoue.** Voir « Un test Rust échoue » plus bas. Un échec dans `lexer` ou `diagnostic` fausse aussi les positions de toutes les autres erreurs : commencer par là.
+**En dépendent.** Lecture d'un fichier, jetons, positions, messages d'erreur, codes de retour. Tous les lots suivants reposent dessus.
+
+**Si ça échoue.** Voir « Un test Rust échoue ». Un échec dans `lexer` ou `diagnostic` fausse les positions de toutes les autres erreurs : commencer par là.
+
+### V-02 | Langage NOVA-0 complet (NOVA-03)
+
+**Prérequis.** V-01 réussie. Python pour la dernière étape.
+
+Le corpus de 79 programmes, puis les bornes du langage :
+
+```powershell
+cargo test -p nova --test corpus --test limits
+```
+
+La démonstration, l'original puis une copie à 9 tours :
+
+```powershell
+cargo run -q -p nova -- run examples/tours.nova
+```
+
+```powershell
+(Get-Content examples/tours.nova) -replace '= 6;', '= 9;' | Set-Content -Encoding ascii target/tours-9.nova
+```
+
+```powershell
+cargo run -q -p nova -- run target/tours-9.nova
+```
+
+Une faute volontaire :
+
+```powershell
+'print(tour * 7);' | Set-Content -Encoding ascii target/faute.nova
+```
+
+```powershell
+cargo run -q -p nova -- run target/faute.nova
+```
+
+La comparaison avec le témoin Python sur 2 000 programmes tirés au hasard :
+
+```powershell
+cargo build --release
+```
+
+```powershell
+py -3 outils/temoin_nova0.py --comparer target/release/nova.exe --essais 2000
+```
+
+**Attendu.**
+
+- Corpus : `3 passed; 0 failed`. Bornes : `5 passed; 0 failed`.
+- Démonstration : `42`, puis `63`.
+- Faute : aucune sortie normale, un message qui commence par `target/faute.nova:1:7: erreur[N401]`, code de retour 1 (`$LASTEXITCODE`).
+- Témoin : `Corpus NOVA-0 : 79 cas, 0 écart(s).` puis `Comparaison : 2000 programmes, graine 1, 0 écart(s).`
+
+**En dépendent.** Variables, noms, priorités, débordements, bornes, démonstration du `README.md`. Puis le compilateur, la machine virtuelle et le correcteur EVE.
+
+**Si ça échoue.** Le test du corpus affiche tous les écarts d'un coup, avec l'attente et la valeur obtenue. Le témoin affiche le programme fautif, son avis et celui du moteur. Dans les deux cas, chercher la règle dans [NOVA-0](NOVA-0.md) : si le moteur la respecte, c'est le témoin ou l'attente qui a tort. Un même tirage se rejoue avec `--graine 1`.
 
 ## Diagnostic
 
@@ -82,7 +141,8 @@ cargo test -p nova nom_du_test -- --nocapture
 | Fait | Validation | Lot | Débloque |
 | --- | --- | --- | --- |
 | [ ] | Machine préparée, versions notées dans [COMMANDES](COMMANDES.md) | ORG-01 | Toute la suite |
-| [ ] | V-01, premier calcul | NOVA-02 | NOVA-03 |
+| [ ] | V-01, premier calcul | NOVA-02 | V-02 |
+| [ ] | V-02, langage NOVA-0 complet | NOVA-03 | V-03 et le correcteur EVE |
 
 ## Consigner un résultat
 

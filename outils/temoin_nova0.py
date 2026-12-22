@@ -280,7 +280,7 @@ def comparer(binaire, essais, graine):
                                                  code_retour, obtenu, proc.returncode))
                 if ecarts == 5:
                     break
-    print("Comparaison :", essais, "programmes, graine", graine, ",", ecarts, "écart(s).")
+    print("Comparaison : %d programmes, graine %d, %d écart(s)." % (essais, graine, ecarts))
     print("Répartition :", ", ".join("%s %d" % c for c in sorted(comptes.items())))
     return ecarts
 

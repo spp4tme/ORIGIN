@@ -43,6 +43,8 @@ Prérequis : Rust 1.85 ou plus. Aucune dépendance à télécharger.
 | Commande | Résultat de référence sur PC-A | En cas d'échec |
 | --- | --- | --- |
 | `cargo fmt --check` | Aucune sortie, code 0 | Différences affichées : lancer `cargo fmt` |
+| `cargo check --all-targets` | `Finished` | Erreur de compilation située |
+| `cargo test --no-run` | `Finished`, liste des binaires de test construits, aucun lancé | Erreur de compilation située |
 | `cargo clippy --workspace --all-targets -- -D warnings` | `Finished`, aucun avertissement | Avertissement traité comme une erreur, à corriger |
 | `cargo build --release` | `Finished`, produit `target/release/nova.exe` | Erreur de compilation située |
 
@@ -62,6 +64,6 @@ Un refus signifie que les deux copies ont divergé. Ne rien forcer : lire `git l
 
 | Commande | But | Pourquoi elle attend |
 | --- | --- | --- |
-| `cargo test -p nova` | Valider NOVA-02 | Exécution bloquée sur PC-A. À lancer sur une machine autorisée |
+| Toutes celles de [VALIDATION_MAISON](VALIDATION_MAISON.md) | Tester les lots `A_VALIDER` | Exécution bloquée sur PC-A. À lancer sur une machine autorisée |
 | `rustup target add x86_64-unknown-uefi` | Construire le noyau (OS-01) | Téléchargement de 25,1 Mo depuis le serveur officiel de Rust, accord nécessaire |
 | `winget install SoftwareFreedomConservancy.QEMU` | Démarrer ORIGIN OS dans une VM (OS-02) | Installation de 190,0 Mo, version 11.2.0, accord nécessaire |

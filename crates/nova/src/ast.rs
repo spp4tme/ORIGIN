@@ -9,12 +9,24 @@ pub struct Program {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Statement {
-    Print { value: Expression },
+    Let {
+        name: String,
+        /// Emplacement du nom, pour signaler une redéclaration.
+        position: Position,
+        value: Expression,
+    },
+    Print {
+        value: Expression,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Expression {
     Integer(i64),
+    Variable {
+        name: String,
+        position: Position,
+    },
     /// Opérations de même priorité, calculées de gauche à droite.
     ///
     /// `9 - 3 - 2` donne `first = 9` et `rest = [- 3, - 2]`. Une longue somme

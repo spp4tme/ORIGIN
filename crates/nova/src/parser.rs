@@ -45,7 +45,18 @@ impl<'t> Parser<'t> {
 
     fn statement(&mut self) -> Parsed<Statement> {
         let token = self.advance();
-        match token.kind {
+        match &token.kind {
+            TokenKind::Let => {
+                let (name, position) = self.name()?;
+                self.expect(&TokenKind::Equal)?;
+                let value = self.expression()?;
+                self.expect(&TokenKind::Semicolon)?;
+                Ok(Statement::Let {
+                    name,
+                    position,
+                    value,
+                })
+            }
             TokenKind::Print => {
                 let opening = self.expect(&TokenKind::LeftParen)?;
                 let value = self.expression()?;
@@ -53,10 +64,33 @@ impl<'t> Parser<'t> {
                 self.expect(&TokenKind::Semicolon)?;
                 Ok(Statement::Print { value })
             }
-            _ => Err(
-                unexpected(Code::ExpectedStatement, "instruction attendue", token)
-                    .with_help("une instruction commence par print"),
-            ),
+            kind => {
+                let error = unexpected(Code::ExpectedStatement, "instruction attendue", token);
+                Err(error.with_help(match kind {
+                    TokenKind::Name(_) => "pour créer une variable, commencez par let",
+                    _ => "une instruction commence par let ou print",
+                }))
+            }
+        }
+    }
+
+    /// Nom qui suit `let`, avec son emplacement.
+    fn name(&mut self) -> Parsed<(String, Position)> {
+        let token = self.peek();
+        match &token.kind {
+            TokenKind::Name(name) => {
+                self.advance();
+                Ok((name.clone(), token.position))
+            }
+            kind => {
+                let error = unexpected(Code::ExpectedName, "nom attendu", token);
+                Err(match kind {
+                    TokenKind::Let | TokenKind::Print | TokenKind::Reserved(_) => {
+                        error.with_help("ce mot est réservé, choisissez un autre nom")
+                    }
+                    _ => error,
+                })
+            }
         }
     }
 
@@ -106,6 +140,13 @@ impl<'t> Parser<'t> {
             TokenKind::Integer(value) => {
                 self.advance();
                 Ok(Expression::Integer(*value))
+            }
+            TokenKind::Name(name) => {
+                self.advance();
+                Ok(Expression::Variable {
+                    name: name.clone(),
+                    position: token.position,
+                })
             }
             TokenKind::LeftParen => {
                 if self.nesting == MAX_NESTING {
