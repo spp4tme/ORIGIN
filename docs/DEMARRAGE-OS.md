@@ -42,6 +42,7 @@ La commande compile le noyau deux fois depuis un dossier vide, compare les deux 
 | `zero.img`, `code.img`, `constante.img`, `donnee.img` | Le noyau et l'ordre de faire un accès interdit | Vérifier que chaque page a les bons droits |
 | `recursion.img` | Le noyau et l'ordre de s'appeler sans fin | Vérifier que la pile ne déborde pas ailleurs |
 | `memoire.img` | Le noyau et l'ordre de tout emprunter | Vérifier que chaque page libre se prête et se rend |
+| `ecran.img` | Le noyau et l'ordre de remplir l'écran | Comparer l'affichage à un second dessin |
 | `horloge.img` | Le noyau et l'ordre de mesurer son horloge | Comparer deux sources de temps du PC |
 | `temps.img` | Le noyau et une boucle sans fin | Vérifier qu'il l'arrête après 2 secondes |
 | `vide.img` | Rien | Vérifier que le lanceur ne croit pas un succès sans noyau |
@@ -82,7 +83,7 @@ QEMU enregistre le port série dans `trace.txt`. Le lanceur lit ce fichier et n'
 | RÉUSSI | Les lignes attendues, dans l'ordre et une seule fois, puis une extinction dans le délai |
 | TRACE INCORRECTE | La VM s'éteint sans cette trace exacte : ligne absente, répétée ou imprévue |
 
-Verdicts attendus : RÉUSSI pour `origin.img`, `memoire.img`, `horloge.img` et `temps.img`, PANIQUE pour `panique.img`, FAUTE pour les images de fautes, DÉLAI DÉPASSÉ pour `vide.img`, où le micrologiciel attend en vain de quoi démarrer. Après une panique ou une faute, la dernière ligne de la trace doit aussi être celle prévue.
+Verdicts attendus : RÉUSSI pour `origin.img`, `ecran.img`, `memoire.img`, `horloge.img` et `temps.img`, PANIQUE pour `panique.img`, FAUTE pour les images de fautes, DÉLAI DÉPASSÉ pour `vide.img`, où le micrologiciel attend en vain de quoi démarrer. Après une panique ou une faute, la dernière ligne de la trace doit aussi être celle prévue.
 
 `py -3 outils/demarrer.py` éprouve le lanceur sans QEMU, avec un faux processus qui joue une trentaine de situations : trace vide, trace d'un essai précédent, marqueur répété ou cité dans une autre ligne, panique, blocage, erreur, fichier manquant.
 
@@ -131,6 +132,18 @@ ORIGIN horloge 100 tops par seconde
 ```
 
 `temps.img` contient `while true {}`. Le noyau exécute ce programme par tranches de 10 000 étapes, regarde l'heure entre deux, et l'arrête après 2 secondes. Le mode automatique garde sa limite en nombre d'étapes, qui donne toujours exactement le même résultat.
+
+## Écran
+
+Avant de l'écarter, le noyau demande au micrologiciel où se trouvent les points de l'écran et comment ils sont rangés (D-024). Il y peint ensuite lui-même une grille de texte, avec la police du projet. Sans écran, il continue sur le port série : c'est le cas en validation automatique.
+
+`ecran.img` démarre sur une machine dotée d'un écran. Le lanceur la fige, la photographie, puis `outils/ecran.py` redessine l'écran d'après la copie envoyée sur le port série. Les deux images doivent être identiques, point par point.
+
+```powershell
+py -3 outils/ecran.py
+```
+
+Cette commande éprouve le témoin avec des captures abîmées. Pour voir une capture et son texte : `py -3 outils/ecran.py --montrer CAPTURE.ppm IMAGE.png`. Pour voir la police : `py -3 outils/dessin.py --planche IMAGE.png`.
 
 ## Programme embarqué
 

@@ -202,3 +202,13 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Choix.** `nova`, `nova-vm`, `system` et `kernel` sont à la racine. Un chemin sans séparateur est le même partout.
 - **Écarté.** Compiler en un seul morceau : l'écart devient plus fréquent, 209 octets au moins. Renoncer à comparer : un essai sous Linux ne dirait alors plus rien du noyau de Windows.
 - **Conséquences.** Un paquet utilisé par le noyau ne se range jamais dans un sous-dossier. GitHub compare les deux noyaux à chaque envoi.
+
+## D-024 | Adopté le 2026-12-22 | L'écran du micrologiciel, une police à nous, une copie sur le port série
+
+- **Problème.** Un système utilisable doit écrire à l'écran, avec les accents français. Et cet affichage doit se vérifier sans personne devant.
+- **Écran.** Celui que le micrologiciel a réglé, à sa résolution. Le noyau y écrit directement, sans pilote de carte graphique.
+- **Police.** Dessinée pour le projet, à la plume, par un script qui ne calcule qu'avec des opérations exactes. Le résultat est le même partout et n'emprunte rien à une police existante, donc aucune licence à suivre.
+- **Copie.** Tout ce qui s'écrit dans le terminal part aussi sur le port série, avec les codes de couleur habituels. Le témoin rejoue cette copie, redessine l'écran et le compare à la capture, point par point.
+- **Écarté.** Une police libre existante : une licence de plus à transmettre avec chaque copie. Le mode texte des anciens PC : absent avec l'UEFI. Comparer à une image rangée dans le dépôt : elle serait à refaire à chaque changement de texte.
+- **Limites.** Une seule taille de lettres. Sur un écran très fin, elles paraîtront petites. Seuls les signes dessinés s'affichent, les autres deviennent un cadre vide.
+- **À revoir** pour un écran de très haute définition, en doublant les points.

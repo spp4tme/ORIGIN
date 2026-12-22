@@ -111,10 +111,10 @@ def suivre(cas, moteur, noyau, machine, dossier, delai):
         ecarts.append("%s : l'hôte donne %s au lieu de %s" % (nom, hote, attendu))
     volume = dossier / (nom + ".img")
     volume.write_bytes(image.ecrire_volume({image.CHARGEUR: noyau, image.PROGRAMME: fichier}))
-    verdict, essai, duree = demarrer.essayer(*machine, volume, delai, dossier, trace_attendue(fichier, *hote))
-    if verdict != demarrer.REUSSI:
-        ecarts.append("%s : %s dans le noyau" % (nom, verdict))
-    return ecarts, essai, duree
+    essai = demarrer.essayer(*machine, volume, delai, dossier, trace_attendue(fichier, *hote))
+    if essai.verdict != demarrer.REUSSI:
+        ecarts.append("%s : %s dans le noyau" % (nom, essai.verdict))
+    return ecarts, essai.dossier, essai.duree
 
 
 def noyau_temoin(defaut):

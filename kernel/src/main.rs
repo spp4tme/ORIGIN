@@ -6,13 +6,14 @@
 mod fault;
 mod machine;
 mod program;
+mod terminal;
 mod trial;
 
 use core::fmt::{self, Write};
 use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicBool, Ordering};
 
-use machine::{Memory, Serial};
+use machine::{Memory, Screen, Serial};
 
 /// Fichier de l'image : lu, absent, ou refusé avec un code du micrologiciel.
 pub type File = Result<Option<&'static [u8]>, usize>;
@@ -23,6 +24,7 @@ pub const ORDER_PATH: &str = "\\ORIGIN\\BOOT.TXT";
 /// Ce que le micrologiciel a transmis avant de s'effacer.
 pub struct Boot {
     pub memory: Memory,
+    pub screen: Option<Screen>,
     pub order: File,
     /// Programme NOVA livré avec l'image.
     pub program: File,

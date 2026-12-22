@@ -15,6 +15,7 @@ use origin_system::MemoryMap;
 
 use super::memory::{self, Memory};
 use super::reserved::Reserved;
+use super::screen::Screen;
 use super::{clock, interrupts, processor};
 use crate::{Boot, File as BootFile, ORDER_PATH, program};
 
@@ -44,6 +45,8 @@ struct BootServices {
     handle_protocol: HandleProtocol,
     searches_and_images: [usize; 9],
     exit_boot_services: ExitBootServices,
+    timers_drivers_and_handles: [usize; 10],
+    locate_protocol: LocateProtocol,
 }
 
 #[repr(C)]
@@ -77,6 +80,32 @@ struct File {
     read: ReadFile,
 }
 
+/// Carte graphique, déjà réglée par le micrologiciel.
+#[repr(C)]
+struct Graphics {
+    query_set_and_copy: [usize; 3],
+    mode: *const GraphicsMode,
+}
+
+#[repr(C)]
+struct GraphicsMode {
+    count_and_current: [u32; 2],
+    shape: *const GraphicsShape,
+    shape_bytes: usize,
+    points: u64,
+    points_bytes: usize,
+}
+
+#[repr(C)]
+struct GraphicsShape {
+    version: u32,
+    width: u32,
+    height: u32,
+    format: u32,
+    masks: [u32; 4],
+    stride: u32,
+}
+
 /// Identifiant d'une famille de services, tel qu'il est rangé en mémoire.
 #[repr(C)]
 struct Guid(u32, u16, u16, [u8; 8]);
@@ -92,6 +121,12 @@ const VOLUME: Guid = Guid(
     0x6459,
     0x11D2,
     [0x8E, 0x39, 0x00, 0xA0, 0xC9, 0x69, 0x72, 0x3B],
+);
+const GRAPHICS: Guid = Guid(
+    0x9042_A9DE,
+    0x23DC,
+    0x4A38,
+    [0x96, 0xFB, 0x7A, 0xDE, 0xD0, 0x80, 0x51, 0x6A],
 );
 
 type HandleProtocol = unsafe extern "efiapi" fn(
@@ -117,6 +152,11 @@ type GetMemoryMap = unsafe extern "efiapi" fn(
     version: *mut u32,
 ) -> Status;
 type ExitBootServices = unsafe extern "efiapi" fn(image: Handle, key: usize) -> Status;
+type LocateProtocol = unsafe extern "efiapi" fn(
+    service: *const Guid,
+    registration: *const c_void,
+    interface: *mut *mut c_void,
+) -> Status;
 type ResetSystem =
     unsafe extern "efiapi" fn(kind: u32, status: Status, bytes: usize, data: *const u8);
 
@@ -131,6 +171,10 @@ const _: () = {
     assert!(offset_of!(BootServices, get_memory_map) == 0x38);
     assert!(offset_of!(BootServices, handle_protocol) == 0x98);
     assert!(offset_of!(BootServices, exit_boot_services) == 0xE8);
+    assert!(offset_of!(BootServices, locate_protocol) == 0x140);
+    assert!(offset_of!(Graphics, mode) == 24);
+    assert!(offset_of!(GraphicsMode, points) == 24);
+    assert!(offset_of!(GraphicsShape, stride) == 32);
     assert!(offset_of!(RuntimeServices, reset_system) == 0x68);
     assert!(offset_of!(LoadedImage, device) == 24);
     assert!(offset_of!(Volume, open_volume) == 8);
@@ -159,15 +203,17 @@ extern "efiapi" fn efi_main(image: Handle, system: *const SystemTable) -> ! {
     // Le micrologiciel sait lire le volume. Le noyau en profite avant de l'écarter.
     let order = read_file(image, boot, ORDER_PATH, &ORDER);
     let program = read_file(image, boot, program::PATH, &PROGRAM);
+    let screen = find_screen(boot);
     let map = leave_firmware(image, boot);
     processor::install();
     // SAFETY: le micrologiciel vient de donner cette carte et de partir.
     let mut memory = unsafe { Memory::new(map) };
-    let stack = memory::protect(&mut memory, map);
+    let stack = memory::protect(&mut memory, map, screen.as_ref().map(Screen::addresses));
     clock::start();
     interrupts::start();
     let boot = Boot {
         memory,
+        screen,
         order,
         program,
     };
@@ -206,6 +252,39 @@ fn read_file<const N: usize>(
         succeed(((*file).read)(file, &mut bytes, buffer.as_mut_ptr()))?;
     }
     Ok(Some(&buffer[..bytes]))
+}
+
+/// Écran que le micrologiciel a réglé. Absent si la machine n'en a pas, ou si ses points
+/// ne sont pas de simples mots en mémoire.
+fn find_screen(boot: *const BootServices) -> Option<Screen> {
+    const RED_FIRST: u32 = 0;
+    const BLUE_FIRST: u32 = 1;
+    let mut found = ptr::null_mut();
+    // SAFETY: le micrologiciel est encore aux commandes. Chaque structure vient de lui,
+    // après un code de succès.
+    let (mode, shape) = unsafe {
+        succeed(((*boot).locate_protocol)(
+            &GRAPHICS,
+            ptr::null(),
+            &mut found,
+        ))
+        .ok()?;
+        let mode = &*(*found.cast::<Graphics>()).mode;
+        (mode, &*mode.shape)
+    };
+    if !matches!(shape.format, RED_FIRST | BLUE_FIRST) {
+        return None;
+    }
+    let sizes = [shape.width, shape.height, shape.stride].map(|size| size as usize);
+    // SAFETY: le micrologiciel donne la place de l'écran et cessera d'y écrire en partant.
+    unsafe {
+        Screen::new(
+            mode.points,
+            mode.points_bytes,
+            sizes.into(),
+            shape.format == RED_FIRST,
+        )
+    }
 }
 
 /// Demande au micrologiciel les services `service` d'un de ses objets.

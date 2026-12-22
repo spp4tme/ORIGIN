@@ -66,7 +66,7 @@ pub fn guard() -> Range<u64> {
 
 /// Fixe les droits de chaque page et prépare la pile du noyau. Renvoie le haut de cette
 /// pile, que le noyau n'utilise pas encore.
-pub(super) fn protect(memory: &mut Memory, map: MemoryMap) -> u64 {
+pub(super) fn protect(memory: &mut Memory, map: MemoryMap, screen: Option<Range<u64>>) -> u64 {
     const STACK_PAGES: usize = 32;
     const TABLE_PAGES: usize = 256;
     let stack = memory.lend(1 + STACK_PAGES);
@@ -74,7 +74,7 @@ pub(super) fn protect(memory: &mut Memory, map: MemoryMap) -> u64 {
     GUARD.store(stack.start, Ordering::Relaxed);
     let tables = memory.lend(TABLE_PAGES);
     let tables = tables.expect("pas assez de mémoire pour les tables de pages");
-    let (tables, unused) = describe(tables, map).expect("mémoire en trop de morceaux");
+    let (tables, unused) = describe(tables, map, screen).expect("mémoire en trop de morceaux");
     // SAFETY: ces tables donnent accès au noyau, à la pile du micrologiciel qu'il utilise
     // encore, et à toute la mémoire prêtée. Plus rien ne les modifiera.
     unsafe { processor::use_tables(addresses(tables).start) };
@@ -88,6 +88,7 @@ pub(super) fn protect(memory: &mut Memory, map: MemoryMap) -> u64 {
 fn describe(
     tables: &'static mut [Page],
     map: MemoryMap,
+    screen: Option<Range<u64>>,
 ) -> Result<(&'static mut [Page], &'static mut [Page]), OutOfTables> {
     let mut space = AddressSpace::new(tables)?;
     for region in map.regions() {
@@ -103,8 +104,11 @@ fn describe(
     for (addresses, rights) in image::sections() {
         space.set(addresses, Some(rights))?;
     }
-    if let Some(controller) = interrupts::local_controller() {
-        space.set(controller, Some(Rights::WRITE))?;
+    for device in [interrupts::local_controller(), screen]
+        .into_iter()
+        .flatten()
+    {
+        space.set(device, Some(Rights::WRITE))?;
     }
     space.set(guard(), None)?;
     space.set(0..PAGE_BYTES, None)?;

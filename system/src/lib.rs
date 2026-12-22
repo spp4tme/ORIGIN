@@ -6,12 +6,18 @@
 #![no_std]
 
 mod address_space;
+mod console;
+mod font;
 mod free_pages;
 mod memory_map;
+mod surface;
 
 pub use address_space::{AddressSpace, OutOfTables, Rights};
+pub use console::{Console, Ink};
+pub use font::{GLYPH_HEIGHT, GLYPH_WIDTH, Glyph, glyph};
 pub use free_pages::{FreePages, Refused};
 pub use memory_map::{Kind, MemoryMap, Region};
+pub use surface::{BACKGROUND, Color, Surface};
 
 /// Plus petite quantité de mémoire que le processeur sait protéger.
 pub const PAGE_BYTES: u64 = 4096;

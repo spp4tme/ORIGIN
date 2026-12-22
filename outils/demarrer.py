@@ -8,6 +8,7 @@ est coupé, et seul le processus créé ici est arrêté. Python 3.8+, biblioth�
   py -3 outils/demarrer.py --demarrer origin   construit tout, n'en démarre qu'une
 """
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -18,9 +19,11 @@ import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import NamedTuple
+from typing import Callable, NamedTuple
 
+import ecran
 import image
+import pilote
 
 REUSSI, PANIQUE, FAUTE, DELAI = "RÉUSSI", "PANIQUE", "FAUTE", "DÉLAI DÉPASSÉ"
 IMPOSSIBLE, INCORRECTE = "LANCEMENT IMPOSSIBLE", "TRACE INCORRECTE"
@@ -36,6 +39,7 @@ class Attente(NamedTuple):
     verdicts: tuple
     trace: tuple = SANS_PROGRAMME
     delai: float = float("inf")  # secondes au bout desquelles il ne se passera plus rien
+    scenario: Callable = None  # pilote la machine, dotée d'un écran, et rend des écarts
 
 
 def panne(verdict, *lignes):
@@ -65,6 +69,9 @@ IMAGES = {
     # Mesuré par le noyau avec une autre horloge du PC : 100 tops, à 10 près.
     "horloge": Attente((REUSSI,), (*DEBUT, "ORIGIN interruption imprevue sans effet",
                                    r"ORIGIN horloge (9\d|10\d|110) tops par seconde", *FIN)),
+    "ecran": Attente((REUSSI,), (
+        *DEBUT, r"ORIGIN ecran \d+ x \d+", *("Ligne %d" % n for n in range(1, 61)), *(r"\x1b\[\d+m", ".{140,}") * 4,
+        r"\x1b\[0m(Une ligne trop longue\. ){20}", "ORIGIN ecran pret", *FIN), scenario=ecran.verifier_essai),
     "memoire": Attente((REUSSI,), (*DEBUT, r"ORIGIN memoire [1-9]\d* pages pretees puis rendues", *FIN)),
     "temps": Attente((REUSSI,), (*DEBUT, "ORIGIN programme [0-9A-F]{8}",
                                  "ORIGIN programme interrompu apres 2 s", *FIN)),
@@ -79,6 +86,7 @@ OPTIONS = (
     "-drive", "if=pflash,format=raw,unit=0,readonly=on,file=code.fd",
     "-drive", "format=raw,file=image.img",
 )
+ECRAN = ("-device", "VGA")
 REGLAGES = ("-drive", "if=pflash,format=raw,unit=1,file=variables.fd")  # si le micrologiciel en a
 
 
@@ -129,24 +137,39 @@ def repond(attente, verdict, trace):
     return verdict in attente.verdicts and (not fini or conforme(lignes_noyau(trace), attente.trace))
 
 
-def essayer(qemu, micrologiciel, source, delai, parent, attendu=SANS_PROGRAMME):
-    """Démarre une copie de l'image. Renvoie (verdict, dossier de l'essai, durée)."""
+class Essai(NamedTuple):
+    verdict: str
+    dossier: Path
+    duree: float
+    ecarts: list  # relevés par le scénario
+
+
+def essayer(qemu, micrologiciel, source, delai, parent, attendu=SANS_PROGRAMME, scenario=None):
+    """Démarre une copie de l'image, que le scénario pilote s'il y en a un."""
     parent.mkdir(parents=True, exist_ok=True)
     prefixe = time.strftime("%Y%m%d-%H%M%S-") + source.stem + "-"
     dossier = Path(tempfile.mkdtemp(prefix=prefixe, dir=str(parent)))
-    debut = time.monotonic()
-    with open(dossier / "qemu.txt", "wb") as messages:
+    debut, ecarts = time.monotonic(), []
+    conduite = pilote.Pilote(dossier, delai) if scenario else contextlib.nullcontext()
+    with open(dossier / "qemu.txt", "wb") as messages, conduite:
         try:
             for origine, nom in zip((source, *micrologiciel), ("image.img", "code.fd", "variables.fd")):
                 shutil.copyfile(str(origine), str(dossier / nom))
-            reglages = REGLAGES if len(micrologiciel) > 1 else ()
-            processus = subprocess.Popen([*map(str, qemu), *OPTIONS, *reglages], cwd=str(dossier),
+            options = [*OPTIONS, *(REGLAGES if len(micrologiciel) > 1 else ())]
+            if scenario:
+                options += [*ECRAN, *conduite.options]
+            processus = subprocess.Popen([*map(str, qemu), *options], cwd=str(dossier),
                                          stdin=subprocess.DEVNULL, stdout=messages, stderr=messages)
         except OSError as erreur:
             messages.write(str(erreur).encode("utf-8"))
-            return IMPOSSIBLE, dossier, 0.0
+            return Essai(IMPOSSIBLE, dossier, 0.0, ecarts)
         try:
-            code = processus.wait(timeout=delai)
+            if scenario:
+                try:
+                    ecarts = scenario(conduite)
+                except OSError as erreur:  # délai dépassé, ou QEMU arrêté trop tôt
+                    ecarts = [str(erreur)]
+            code = processus.wait(timeout=max(debut + delai - time.monotonic(), 0))
         except subprocess.TimeoutExpired:
             code = None
         finally:
@@ -155,7 +178,7 @@ def essayer(qemu, micrologiciel, source, delai, parent, attendu=SANS_PROGRAMME):
                 processus.wait()
     trace = dossier / "trace.txt"
     octets = trace.read_bytes() if trace.is_file() else b""
-    return juger(octets, code, attendu), dossier, time.monotonic() - debut
+    return Essai(juger(octets, code, attendu), dossier, time.monotonic() - debut, ecarts)
 
 
 # Se comporte comme QEMU vu du lanceur : écrit la trace, abîme son disque, attend, s'arrête.
@@ -246,7 +269,7 @@ def eprouver():
         def jouer(situation):
             nom, texte, attente, code, attendu = situation
             commande = [sys.executable, "-c", FAUX_QEMU, json.dumps([texte, attente, code])]
-            exiger(nom, essayer(commande, micrologiciel, source, 5 if attente else 60, essais)[0], attendu)
+            exiger(nom, essayer(commande, micrologiciel, source, 5 if attente else 60, essais).verdict, attendu)
 
         with ThreadPoolExecutor(4) as ensemble:
             list(ensemble.map(jouer, situations))
@@ -258,7 +281,7 @@ def eprouver():
         for nom, qemu, fichiers, disque in (("QEMU absent", [absent], micrologiciel, source),
                                             ("micrologiciel absent", [faux], [absent], source),
                                             ("image absente", [faux], micrologiciel, absent)):
-            exiger(nom, essayer(qemu, fichiers, disque, 60, essais)[0], IMPOSSIBLE)
+            exiger(nom, essayer(qemu, fichiers, disque, 60, essais).verdict, IMPOSSIBLE)
         micrologiciel[0].unlink()
         for nom, choix in (("recherche sans micrologiciel", faux), ("recherche sans QEMU", absent)):
             try:
@@ -286,20 +309,22 @@ def demarrer(noms, choix, delai):
     def jouer(nom):
         source, attente = image.RACINE / "target" / "image" / (nom + ".img"), IMAGES[nom]
         return essayer([qemu], micrologiciel, source, min(delai, attente.delai),
-                       image.RACINE / "target" / "demarrage", attente.trace)
+                       image.RACINE / "target" / "demarrage", attente.trace, attente.scenario)
 
     ecarts = 0
     with ThreadPoolExecutor(3) as ensemble:
         essais = list(ensemble.map(jouer, noms))
-    for nom, (verdict, dossier, duree) in zip(noms, essais):
+    for nom, (verdict, dossier, duree, releves) in zip(noms, essais):
         trace = dossier / "trace.txt"
         octets = trace.read_bytes() if trace.is_file() else b""
-        attendu = repond(IMAGES[nom], verdict, octets)
+        attendu = repond(IMAGES[nom], verdict, octets) and not releves
         ecarts += not attendu
         print("\n%s : %s en %.1f s, %s" % (nom, verdict, duree, "comme prévu" if attendu else "ÉCART, attendu " + (
             " ou ".join(IMAGES[nom].verdicts) + "".join("\n  ? " + ligne for ligne in IMAGES[nom].trace))))
+        for ligne in releves[:10]:
+            print("  ! " + ligne)
         for ligne in lignes_noyau(octets):
-            print("  | " + ligne)
+            print("  | " + (ligne if len(ligne) < 200 else ligne[:200] + "…").replace("\x1b", "^"))
         messages = (dossier / "qemu.txt").read_bytes().decode("utf-8", "replace").strip()
         if messages:
             print("  QEMU : " + messages)

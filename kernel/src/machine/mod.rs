@@ -12,10 +12,12 @@ mod memory;
 mod ports;
 mod processor;
 mod reserved;
+mod screen;
 mod serial;
 
 pub use firmware::shut_down;
 pub use memory::Memory;
 pub use processor::provoke;
 pub use reserved::Reserved;
+pub use screen::Screen;
 pub use serial::Serial;

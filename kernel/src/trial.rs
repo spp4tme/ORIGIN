@@ -3,9 +3,10 @@
 use core::fmt::{Result, Write};
 use core::hint::black_box;
 
-use origin_system::Page;
+use origin_system::{Ink, Page, Surface};
 
-use crate::machine::{Memory, Serial, clock, provoke};
+use crate::machine::{Memory, Screen, Serial, clock, provoke};
+use crate::terminal::Terminal;
 use crate::{Boot, program};
 
 /// Fait l'essai `name`. Une panne volontaire ne revient pas ici.
@@ -22,6 +23,7 @@ pub fn run(name: &[u8], mut boot: Boot, serial: &mut Serial) -> Result {
         b"pile" => provoke::lost_stack(),
         b"recursion" => _ = endless_recursion(0),
         b"horloge" => return measure_clock(serial),
+        b"ecran" => return fill_screen(boot.screen, serial),
         b"memoire" => return use_all_memory(&mut boot.memory, serial),
         b"temps" => return program::report(boot.program, serial, program::Limit::Seconds(2)),
         _ => return writeln!(serial, "ORIGIN essai inconnu"),
@@ -35,6 +37,43 @@ fn measure_clock(serial: &mut Serial) -> Result {
     writeln!(serial, "ORIGIN interruption imprevue {effect}")?;
     let ticks = clock::ticks_in_a_calendar_second();
     writeln!(serial, "ORIGIN horloge {ticks} tops par seconde")
+}
+
+/// Fait défiler l'écran, y montre chaque signe dans chaque encre, puis laisse le temps de
+/// le photographier.
+fn fill_screen(screen: Option<Screen>, serial: &mut Serial) -> Result {
+    const SECONDS: u64 = 2;
+    let Some(screen) = screen else {
+        return writeln!(serial, "ORIGIN ecran absent");
+    };
+    let (width, height) = screen.size();
+    writeln!(serial, "ORIGIN ecran {width} x {height}")?;
+    let mut terminal = Terminal::open(Some(screen));
+    for line in 1..=60 {
+        writeln!(terminal, "Ligne {line}")?;
+    }
+    for ink in [Ink::Text, Ink::Quiet, Ink::Accent, Ink::Error] {
+        terminal.set_ink(ink)?;
+        terminal.write_str("\n")?;
+        for sign in ('!'..='~')
+            .chain("£¤§¨«°²µ·»×÷".chars())
+            .chain("ÀÂÄÆÇÈÉÊËÎÏÔÖŒÙÛÜŸ".chars())
+        {
+            terminal.write_char(sign)?;
+        }
+        writeln!(terminal, "àâäæçèéêëîïôöœùûüÿ–—’…€\u{2603}")?;
+    }
+    terminal.set_ink(Ink::Text)?;
+    for _ in 0..20 {
+        write!(terminal, "Une ligne trop longue. ")?;
+    }
+    terminal.refresh(true);
+    writeln!(serial, "\nORIGIN ecran pret")?;
+    let end = clock::ticks() + SECONDS * clock::TICKS_PER_SECOND;
+    while clock::ticks() < end {
+        clock::wait();
+    }
+    Ok(())
 }
 
 /// Emprunte toute la mémoire libre, numérote chaque page, relit les numéros et rend tout.

@@ -272,3 +272,14 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - **Première hypothèse, écartée.** Changer seulement les séparateurs des chemins cités dans le code : 0 octet inexpliqué.
 - **Cause trouvée.** Renommer le dossier `crates`, sans rien d'autre, change le code du noyau pour deux noms sur cinq, dont une fois de 1 509 octets. L'ordre des fonctions dépend du chemin des paquets. Un seul paquet dans ce dossier ne le montrait pas.
 - **Correction.** Paquets déplacés à la racine, D-023. `cargo test --no-run`, Clippy, `py -3 outils/image.py --construire` : RÉUSSI. L'identité des deux noyaux reste à lire sur GitHub.
+
+### 2026-12-22 14:16 UTC | S01 | SYS-06, clôture, puis SYS-09, texte à l'écran
+
+- [Exécution n°12](https://github.com/spp4tme/ORIGIN/actions/runs/51078784027), commit `ef45828` : RÉUSSI, code 0. 70 tests sous Windows et sous Linux, quinze images, neuf programmes. Les noyaux de Windows et de Linux ont de nouveau le même code, 0 octet inexpliqué : la correction D-023 est la bonne.
+- **SYS-09, écrit.** Le noyau demande au micrologiciel la place et la forme de l'écran, puis y peint lui-même. `system` contient la police, les couleurs et la grille de texte, `kernel/src/terminal.rs` écrit à la fois à l'écran et sur le port série. Décision D-024.
+- **Police.** 150 dessins de 10 x 20 points, tracés par `outils/dessin.py`, accents français compris. GitHub vérifie que le fichier rangé est celui que le script redessine.
+- **Preuve.** Essai `ecran` : soixante lignes qui défilent, chaque signe dans quatre couleurs, un texte plus long qu'une ligne, le curseur. QEMU photographie l'écran, `outils/ecran.py` le redessine d'après la copie série et compare : 1 024 000 points identiques, au premier démarrage.
+- **Témoin éprouvé.** Dix captures, dont huit abîmées : un point du bord, une couleur changée d'une unité, un signe, un accent, une encre, le curseur, rouge et bleu échangés, image décalée. Toutes signalées.
+- **Sans écran**, comme en validation automatique, le noyau continue sur le port série.
+- `cargo test -p origin-system --no-run` : RÉUSSI. Cinq tests de plus NON EXÉCUTÉS ici, soit 75 attendus sur GitHub.
+- **Prochain geste.** Lire l'exécution de cet envoi, puis le logo et l'écran de démarrage (SYS-10).

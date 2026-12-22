@@ -2,7 +2,7 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use super::interrupts::wait;
+pub use super::interrupts::wait;
 use super::ports;
 
 pub const TICKS_PER_SECOND: u64 = 100;
