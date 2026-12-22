@@ -306,7 +306,7 @@ def eprouver():
 def copier_sources(dossier):
     """Copie de quoi construire le noyau, pour le compiler depuis un autre chemin."""
     shutil.rmtree(dossier, ignore_errors=True)
-    for nom in ("crates", "kernel"):
+    for nom in ("nova", "nova-vm", "system", "kernel"):
         shutil.copytree(str(RACINE / nom), str(dossier / nom))
     for nom in ("Cargo.toml", "Cargo.lock"):
         shutil.copyfile(str(RACINE / nom), str(dossier / nom))

@@ -32,17 +32,17 @@ Trois façons d'exécuter, à ne pas confondre :
 
 | Composant | Reçoit | Produit | Emplacement | État |
 | --- | --- | --- | --- | --- |
-| Frontal NOVA | Octets d'un source | Arbre vérifié ou diagnostic situé | `crates/nova` | Testé avec [NOVA-1](NOVA-1.md) (NOVA-09) |
-| Interpréteur de référence | Arbre vérifié, budget d'étapes | Valeurs affichées ou erreur | `crates/nova` | Testé avec NOVA-1 (NOVA-09) |
-| Compilateur | Arbre vérifié | Octets `.nvc`, [version 2](NVC-2.md) | `crates/nova` | Testé avec NOVA-1 (NOVA-09) |
-| VM NOVA | Octets `.nvc` de version 1 ou 2, mémoire prêtée par l'appelant, budget d'étapes | Valeurs affichées ou erreur | `crates/nova-vm` | Testée avec NOVA-1 (NOVA-09) |
-| Commande `nova` | Arguments et fichiers | Sorties, diagnostics, code de retour | `crates/nova` | Testée (NOVA-03) |
+| Frontal NOVA | Octets d'un source | Arbre vérifié ou diagnostic situé | `nova` | Testé avec [NOVA-1](NOVA-1.md) (NOVA-09) |
+| Interpréteur de référence | Arbre vérifié, budget d'étapes | Valeurs affichées ou erreur | `nova` | Testé avec NOVA-1 (NOVA-09) |
+| Compilateur | Arbre vérifié | Octets `.nvc`, [version 2](NVC-2.md) | `nova` | Testé avec NOVA-1 (NOVA-09) |
+| VM NOVA | Octets `.nvc` de version 1 ou 2, mémoire prêtée par l'appelant, budget d'étapes | Valeurs affichées ou erreur | `nova-vm` | Testée avec NOVA-1 (NOVA-09) |
+| Commande `nova` | Arguments et fichiers | Sorties, diagnostics, code de retour | `nova` | Testée (NOVA-03) |
 | Témoins du langage | Corpus ou programmes au hasard | Écarts avec les attentes, entre NOVA-0 et NOVA-1, ou avec `nova` | `outils/temoin_nova0.py`, `outils/temoin_nova1.py` | Testés (NOVA-01, NOVA-08) |
 | Témoins du format | Corpus, programmes au hasard ou fichiers abîmés | Écarts avec le format ou avec `nova` | `outils/temoin_nvc.py`, `outils/temoin_nvc2.py` | Testés (NOVA-04, NOVA-09) |
 | Correcteur EVE | Fragment candidat, exercice, moteur au choix | Verdict motivé | `eve/banc.py`, [contrat](BANC-EVE.md) | Testé avec les témoins et avec `nova` (EVE-01) |
 | Générateur EVE | Consigne publique | Fragment candidat | À définir | Prévu, EVE-02 |
 | Noyau ORIGIN OS | `ORIGIN\INIT.NVC`, lu sur le volume de démarrage | Sortie série | `kernel`, voir le [plan](DEMARRAGE-OS.md) | Démarré dans QEMU, exécute NOVA (OS-02, INT-01) |
-| Logique du noyau | Carte de la mémoire, demandes de pages | Pages prêtées, tables de pages | `crates/system` | Écrite, tests à lire (SYS-06) |
+| Logique du noyau | Carte de la mémoire, demandes de pages | Pages prêtées, tables de pages | `system` | Écrite, tests à lire (SYS-06) |
 | Constructeur d'image | Noyau compilé et fichiers à embarquer | Volume FAT16 reproductible | `outils/image.py` | Testé (OS-01) |
 | Lanceur du noyau | Images, QEMU et son micrologiciel | Verdict et trace série | `outils/demarrer.py` | Testé avec QEMU sous Linux et sous Windows (OS-02) |
 | Épreuve d'intégration | Programmes, `nova`, noyau et QEMU | Écarts entre hôte et noyau | `outils/integration.py` | Testée avec le vrai noyau (INT-01) |
@@ -59,7 +59,7 @@ Trois façons d'exécuter, à ne pas confondre :
 6. Le générateur EVE ne voit que la consigne publique d'un exercice. Il n'accède ni aux cas réservés, ni au code du correcteur.
 7. Le correcteur calcule les réponses attendues sans utiliser NOVA.
 8. Seul le dossier `kernel/src/machine` contient du code `unsafe`.
-9. `crates/system` ne touche jamais au matériel. Il doit pouvoir s'éprouver sur le PC.
+9. `system` ne touche jamais au matériel. Il doit pouvoir s'éprouver sur le PC.
 
 ## Entrées non fiables
 

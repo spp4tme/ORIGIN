@@ -166,7 +166,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **But.** Compiler un programme NOVA sur l'hôte, le placer dans l'image et obtenir du noyau le même résultat que sur l'hôte.
 
-1. Lire un fichier `.nvc` du volume avant d'écarter le micrologiciel, puis l'exécuter avec le paquet `crates/nova-vm`, sans le modifier.
+1. Lire un fichier `.nvc` du volume avant d'écarter le micrologiciel, puis l'exécuter avec le paquet `nova-vm`, sans le modifier.
 2. Écrire dans la trace l'empreinte du programme et son résultat, erreurs comprises. Une ancienne image ou une ancienne trace doit se voir.
 3. Enchaîner pour 6 puis 9 tours : compilation, exécution sur l'hôte, image neuve, démarrage, comparaison. Ajouter un programme qui déborde et un fichier abîmé.
 
@@ -270,9 +270,9 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Toute la mémoire est prêtée, remplie, relue puis rendue, sans qu'une page soit donnée deux fois. Écrire dans le code, lire l'adresse zéro et épuiser la pile donnent chacun la faute prévue.
 
-**Piste.** Une liste de plages libres plutôt qu'une carte de bits, dans un nouveau paquet `crates/system`, sans matériel ni `unsafe`, testé par `cargo test`. N'employer que la mémoire de type 7 : la pile et les tables du micrologiciel sont dans le type 4. Laisser exécutable le code de type 5, dont `ResetSystem` a besoin.
+**Piste.** Une liste de plages libres plutôt qu'une carte de bits, dans un nouveau paquet `system`, sans matériel ni `unsafe`, testé par `cargo test`. N'employer que la mémoire de type 7 : la pile et les tables du micrologiciel sont dans le type 4. Laisser exécutable le code de type 5, dont `ResetSystem` a besoin.
 
-**État.** A_VALIDER depuis le 2026-12-22. Tous les essais dans QEMU réussissent sur PC-A. Les dix tests de `crates/system` attendent GitHub.
+**État.** A_VALIDER depuis le 2026-12-22. Tous les essais dans QEMU réussissent sur PC-A. Les dix tests de `system` attendent GitHub.
 
 ## SYS-09 | Écran graphique
 

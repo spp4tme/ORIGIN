@@ -10,7 +10,7 @@ L'UEFI est le micrologiciel qui démarre les PC actuels. Il sait lire un volume 
 2. Le micrologiciel lit l'image du projet et lance `EFI\BOOT\BOOTX64.EFI`.
 3. Le noyau lui demande de lire `ORIGIN\INIT.NVC`, s'il existe, puis appelle `ExitBootServices`. Le micrologiciel cesse alors de piloter la machine.
 4. Le noyau configure lui-même le premier port série, à l'adresse `0x3F8`, et y écrit son marqueur.
-5. Il exécute le programme NOVA avec la machine virtuelle de `crates/nova-vm`.
+5. Il exécute le programme NOVA avec la machine virtuelle de `nova-vm`.
 6. Il demande l'extinction de la machine par `ResetSystem`, l'un des rares services encore permis.
 
 L'ordre des étapes 3 et 4 compte. Un marqueur écrit avant `ExitBootServices` montrerait une application lancée par le micrologiciel, pas un noyau maître de la machine.
@@ -48,7 +48,7 @@ La commande compile le noyau deux fois depuis un dossier vide, compare les deux 
 
 Sans rien démarrer, elle vérifie l'en-tête du noyau (PE32+ pour x86-64, application EFI, aucune bibliothèque extérieure, déplaçable en mémoire, point d'entrée dans le code) et relit chaque image avec un lecteur FAT écrit à part. Le fichier relu doit être identique à celui du compilateur.
 
-Trois choix rendent les octets reproductibles, y compris d'un dossier à l'autre. L'option `/brepro` remplace la date par une empreinte. L'option `/debug:none` écarte le fichier de débogage, dont le chemin finissait dans le noyau. Le noyau et `crates/nova-vm` appartiennent au même espace de travail Cargo, qui les nomme alors par leur chemin relatif et non par leur place sur le disque (D-016). Pour le vérifier, la seconde construction part d'une copie des sources rangée ailleurs.
+Trois choix rendent les octets reproductibles, y compris d'un dossier à l'autre. L'option `/brepro` remplace la date par une empreinte. L'option `/debug:none` écarte le fichier de débogage, dont le chemin finissait dans le noyau. Le noyau et `nova-vm` appartiennent au même espace de travail Cargo, qui les nomme alors par leur chemin relatif et non par leur place sur le disque (D-016). Pour le vérifier, la seconde construction part d'une copie des sources rangée ailleurs.
 
 Entre Windows et Linux, l'empreinte change sans que le code change : les messages de panique citent les sources avec `\` ou `/`, et l'empreinte interne suit. `py -3 outils/image.py --comparer A.efi B.efi` vérifie que rien d'autre ne diffère (D-016).
 
@@ -169,7 +169,7 @@ Pour chacun, `nova` compile et exécute sur l'hôte, puis une image neuve démar
 - Le compilateur vérifie la place de chaque champ lu dans les tables du micrologiciel. Un décalage faux appellerait une autre fonction.
 - La cible UEFI désactive par défaut MMX, SSE et le calcul flottant. NOVA n'utilise que des entiers, ce n'est pas gênant.
 - Pas de tas. La VM NOVA est conçue pour s'en passer. Les zones de taille connue (programme, carte mémoire, pile de la VM) sont réservées dans l'image du noyau. Les autres se prêtent par pages.
-- Ce que le noyau décide sans toucher au matériel va dans `crates/system`, testé sur le PC.
+- Ce que le noyau décide sans toucher au matériel va dans `system`, testé sur le PC.
 - Le micrologiciel lit le programme avant de partir (D-015). Le noyau n'a donc ni pilote de disque ni lecteur FAT.
 
 ## Outils requis

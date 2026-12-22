@@ -12,7 +12,7 @@ pub mod engines;
 /// Chemin donné depuis la racine du projet.
 pub fn project(relative: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
+        .join("..")
         .join(relative)
 }
 

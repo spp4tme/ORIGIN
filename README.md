@@ -95,10 +95,10 @@ Les tests s'exécutent sur les machines de GitHub à chaque envoi de code. Le d�
 
 | Chemin | Contenu |
 | --- | --- |
-| `crates/nova` | Analyse du langage, interpréteur de référence, commande `nova` |
-| `crates/nova-vm` | Format `.nvc` et machine virtuelle, sans bibliothèque standard |
+| `nova` | Analyse du langage, interpréteur de référence, commande `nova` |
+| `nova-vm` | Format `.nvc` et machine virtuelle, sans bibliothèque standard |
 | `corpus` | Programmes et résultats attendus : 79 pour NOVA-0, 194 de plus pour NOVA-1, 266 fichiers `.nvc` valides ou non |
-| `crates/system` | Ce que le noyau décide sans toucher au matériel, testé sur le PC |
+| `system` | Ce que le noyau décide sans toucher au matériel, testé sur le PC |
 | `eve` | Exercices, candidats de contrôle et correcteur |
 | `examples` | Programmes de démonstration |
 | `kernel` | Noyau d'ORIGIN OS, construit à part |

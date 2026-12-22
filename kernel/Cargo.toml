@@ -12,8 +12,8 @@ test = false
 bench = false
 
 [dependencies]
-nova-vm = { path = "../crates/nova-vm" }
-origin-system = { path = "../crates/system" }
+nova-vm = { path = "../nova-vm" }
+origin-system = { path = "../system" }
 
 [lints.rust]
 unsafe_code = "deny" # permis dans src/machine seulement

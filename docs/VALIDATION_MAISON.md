@@ -183,7 +183,7 @@ py -3 outils/temoin_nova1.py --comparer target/release/nova.exe
 
 **En dépendent.** Variables, types, conditions, boucles, priorités, erreurs, bornes, démonstration du `README.md`. Puis le compilateur, la machine virtuelle et le correcteur EVE.
 
-**Si ça échoue.** Le test du corpus affiche tous les écarts d'un coup, avec la valeur obtenue. Le témoin affiche le programme fautif, son avis et celui du moteur. Dans les deux cas, chercher la règle dans [NOVA-1](NOVA-1.md), puis dans [NOVA-0](NOVA-0.md) : si le moteur la respecte, c'est le témoin ou l'attente qui a tort. Un même tirage se rejoue avec `--graine 1`. Un plantage sans message sur `the_deepest_program_runs_in_both_engines` désigne la pile, réglée au début de `crates/nova/src/main.rs`.
+**Si ça échoue.** Le test du corpus affiche tous les écarts d'un coup, avec la valeur obtenue. Le témoin affiche le programme fautif, son avis et celui du moteur. Dans les deux cas, chercher la règle dans [NOVA-1](NOVA-1.md), puis dans [NOVA-0](NOVA-0.md) : si le moteur la respecte, c'est le témoin ou l'attente qui a tort. Un même tirage se rejoue avec `--graine 1`. Un plantage sans message sur `the_deepest_program_runs_in_both_engines` désigne la pile, réglée au début de `nova/src/main.rs`.
 
 ### V-03 | Bytecode `.nvc` (NOVA-04, NOVA-09)
 
@@ -276,7 +276,7 @@ py -3 outils/temoin_nvc2.py --comparer target/release/nova.exe
 
 **En dépendent.** L'exécution d'un programme NOVA dans le noyau (INT-01) et la première génération par EVE (EVE-02).
 
-**Si ça échoue.** L'interpréteur fait référence. Si les deux moteurs diffèrent, le test affiche le programme et les deux résultats : réduire le programme à la main, puis lire ses instructions avec `nova dump`. Si seul le nombre d'étapes diffère, comparer avec la liste « Étapes » de [NOVA-1](NOVA-1.md). Un message `défaut interne` ou une panique est toujours un défaut de la machine ou du contrôle du fichier, dans `crates/nova-vm/src`. Un fichier abîmé accepté à tort se cherche dans `program.rs`, dans l'ordre des contrôles de [NVC-2](NVC-2.md).
+**Si ça échoue.** L'interpréteur fait référence. Si les deux moteurs diffèrent, le test affiche le programme et les deux résultats : réduire le programme à la main, puis lire ses instructions avec `nova dump`. Si seul le nombre d'étapes diffère, comparer avec la liste « Étapes » de [NOVA-1](NOVA-1.md). Un message `défaut interne` ou une panique est toujours un défaut de la machine ou du contrôle du fichier, dans `nova-vm/src`. Un fichier abîmé accepté à tort se cherche dans `program.rs`, dans l'ordre des contrôles de [NVC-2](NVC-2.md).
 
 ### V-05 | Correcteur d'EVE avec le vrai moteur (EVE-01)
 

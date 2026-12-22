@@ -265,3 +265,10 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - `cargo test -p origin-system --no-run` : RÉUSSI. Dix tests NON EXÉCUTÉS sur PC-A, attendus sur GitHub, soit 70 en tout.
 - **Limite.** Environ 50 Mio restent au micrologiciel, même ce qu'il n'utilise plus.
 - **Prochain geste.** Lire l'exécution de cet envoi, puis l'écran (SYS-09).
+
+### 2026-12-22 14:11 UTC | S01 | SYS-06, noyaux de Windows et de Linux de nouveau identiques
+
+- [Exécution n°11](https://github.com/spp4tme/ORIGIN/actions/runs/51076986576), commit `57ac495` : ÉCHEC, sur le seul contrôle final. Tests et démarrages RÉUSSIS : 70 tests sous Windows et sous Linux, quinze images, neuf programmes. Les deux noyaux fonctionnaient, mais 1 509 octets de code les séparaient sans explication.
+- **Première hypothèse, écartée.** Changer seulement les séparateurs des chemins cités dans le code : 0 octet inexpliqué.
+- **Cause trouvée.** Renommer le dossier `crates`, sans rien d'autre, change le code du noyau pour deux noms sur cinq, dont une fois de 1 509 octets. L'ordre des fonctions dépend du chemin des paquets. Un seul paquet dans ce dossier ne le montrait pas.
+- **Correction.** Paquets déplacés à la racine, D-023. `cargo test --no-run`, Clippy, `py -3 outils/image.py --construire` : RÉUSSI. L'identité des deux noyaux reste à lire sur GitHub.

@@ -188,9 +188,17 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 ## D-022 | Adopté le 2026-12-22 | Décider dans un paquet à part, prêter la mémoire par pages
 
 - **Problème.** Le noyau doit distribuer la mémoire libre et protéger la sienne. Ce code est long, et ses erreurs ne se voient qu'après coup.
-- **Choix.** `crates/system` contient ce que le noyau décide sans toucher au matériel. Il n'a ni `unsafe` ni allocation, et ses tests comparent chaque décision à un modèle naïf, sur le PC. `kernel/src/machine` applique ces décisions.
+- **Choix.** `system` contient ce que le noyau décide sans toucher au matériel. Il n'a ni `unsafe` ni allocation, et ses tests comparent chaque décision à un modèle naïf, sur le PC. `kernel/src/machine` applique ces décisions.
 - **Mémoire.** Une liste des plages libres, prêtées et rendues par pages de 4 Kio. Chaque adresse permise mène à la même adresse en mémoire, avec les seuls droits nécessaires. Le reste n'existe pas.
 - **Exception.** Le code du micrologiciel garde tous les droits. `ResetSystem`, qui éteint la machine, range ses variables à côté de son code.
 - **Écarté.** Une carte de bits : trouver une grande zone demanderait de la parcourir en entier. Un tas général : rien n'en a encore besoin. Reprendre la mémoire que le micrologiciel n'utilise plus : certains PC s'en servent encore.
 - **Conséquences.** Au plus 128 morceaux de mémoire libre. Les tables sont écrites une fois, au démarrage.
 - **À revoir** avec SYS-08, qui donnera à chaque programme ses propres tables.
+
+## D-023 | Adopté le 2026-12-22 | Chaque paquet Rust à la racine
+
+- **Problème.** Avec un second paquet dans `crates/`, le noyau construit sous Windows n'avait plus le même code que celui de Linux : 1 509 octets différents. Les deux fonctionnaient.
+- **Cause.** Cargo donne à chaque paquet une empreinte, calculée avec le texte de son chemin depuis la racine : `crates\system` ou `crates/system`. Le compilateur range les fonctions d'après ces empreintes, puis prend des décisions différentes. Vérifié en renommant seulement le dossier `crates` : sur cinq noms essayés, un donne exactement les mêmes 1 509 octets d'écart, un autre 213, trois aucun.
+- **Choix.** `nova`, `nova-vm`, `system` et `kernel` sont à la racine. Un chemin sans séparateur est le même partout.
+- **Écarté.** Compiler en un seul morceau : l'écart devient plus fréquent, 209 octets au moins. Renoncer à comparer : un essai sous Linux ne dirait alors plus rien du noyau de Windows.
+- **Conséquences.** Un paquet utilisé par le noyau ne se range jamais dans un sous-dossier. GitHub compare les deux noyaux à chaque envoi.

@@ -1,8 +1,10 @@
+# Chaque paquet est à la racine : un chemin avec un séparateur changerait le noyau d'un
+# système à l'autre (docs/DECISIONS.md, D-023).
 [workspace]
 resolver = "3"
-members = ["crates/nova", "crates/nova-vm", "crates/system", "kernel"]
+members = ["nova", "nova-vm", "system", "kernel"]
 # Le noyau ne tourne pas sur le PC : il se construit à part, depuis son dossier.
-default-members = ["crates/nova", "crates/nova-vm", "crates/system"]
+default-members = ["nova", "nova-vm", "system"]
 
 [workspace.package]
 version = "0.1.0"
