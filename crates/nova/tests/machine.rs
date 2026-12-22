@@ -6,7 +6,7 @@ use std::fmt::Display;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use common::engines::{NO_LIMIT, compile, execute, interpret, seal};
+use common::engines::{NO_LIMIT, compile, execute, execute_in_slices, interpret, seal};
 use common::{
     assert_no_gap, cases, nova, program, project, shown, stderr, table, temporary, write_temporary,
 };
@@ -282,6 +282,28 @@ fn a_machine_forgets_the_previous_program() {
         ("ok", "42\n")
     );
     assert_eq!(machine.steps(), 6);
+}
+
+#[test]
+fn a_paused_machine_resumes_where_it_stopped() {
+    let source = countdown();
+    let file = compile(&source);
+    let program = Program::load(&file).expect("fichier accepté");
+    let mut machine = Machine::new();
+    let whole = execute(&mut machine, &program, NO_LIMIT);
+    let steps = machine.steps();
+    for slice in 1..=steps + 1 {
+        let resumed = execute_in_slices(&mut machine, &program, NO_LIMIT, slice);
+        assert_eq!(resumed.as_ref(), Some(&whole), "tranches de {slice}");
+        assert_eq!(machine.steps(), steps, "tranches de {slice}");
+    }
+    // La dernière étape faite, il ne reste que la fin du programme.
+    let short = execute_in_slices(&mut machine, &program, steps - 1, 5);
+    assert_eq!((short, machine.steps()), (None, steps - 1));
+    assert_eq!(
+        execute_in_slices(&mut machine, &program, steps, 5),
+        Some(whole)
+    );
 }
 
 /// Compile un source avec la commande, puis efface le source.

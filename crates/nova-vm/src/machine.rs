@@ -45,12 +45,22 @@ impl fmt::Display for Place {
     }
 }
 
+/// Où en est un programme après une tranche.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Progress {
+    Finished,
+    /// Il reste des instructions. `Machine::advance` reprend là où elle s'est arrêtée.
+    Paused,
+}
+
 /// Mémoire d'une exécution, environ 10 Kio. L'appelant choisit où la placer et
 /// peut la réutiliser pour un autre programme.
 pub struct Machine {
     stack: [i64; MAX_STACK],
     depth: usize,
     variables: [i64; MAX_VARIABLES],
+    /// Prochaine instruction, comptée depuis le début du code.
+    place: usize,
     steps: u64,
 }
 
@@ -60,11 +70,12 @@ impl Machine {
             stack: [0; MAX_STACK],
             depth: 0,
             variables: [0; MAX_VARIABLES],
+            place: 0,
             steps: 0,
         }
     }
 
-    /// Étapes comptées pendant la dernière exécution.
+    /// Étapes comptées depuis le début du programme.
     pub fn steps(&self) -> u64 {
         self.steps
     }
@@ -76,20 +87,42 @@ impl Machine {
         output: &mut O,
         budget: u64,
     ) -> Result<(), Stop<O::Error>> {
+        self.restart();
+        match self.advance(program, output, budget)? {
+            Progress::Finished => Ok(()),
+            Progress::Paused => Err(Stop::Failed {
+                place: Place::File(HEADER_BYTES + self.place),
+                failure: Failure::BudgetExhausted { budget },
+            }),
+        }
+    }
+
+    /// Prépare la machine à exécuter un programme depuis son début.
+    pub fn restart(&mut self) {
         self.depth = 0;
         self.variables.fill(0);
+        self.place = 0;
         self.steps = 0;
-        let mut place = 0;
+    }
+
+    /// Avance d'au plus `steps` étapes dans `program`, puis rend la main. Plusieurs
+    /// tranches donnent le même résultat qu'une seule. Le programme reste le même
+    /// depuis `restart`, et ne reprend pas après une erreur.
+    pub fn advance<O: Output>(
+        &mut self,
+        program: &Program,
+        output: &mut O,
+        steps: u64,
+    ) -> Result<Progress, Stop<O::Error>> {
+        let end = self.steps.saturating_add(steps);
         loop {
+            let place = self.place;
             let instruction = program.instruction(place).ok_or(Stop::Broken)?;
             if instruction == Instruction::Halt {
-                return Ok(());
+                return Ok(Progress::Finished);
             }
-            if self.steps == budget {
-                return Err(Stop::Failed {
-                    place: Place::File(HEADER_BYTES + place),
-                    failure: Failure::BudgetExhausted { budget },
-                });
+            if self.steps == end {
+                return Ok(Progress::Paused);
             }
             self.steps += 1;
             let mut next = place + instruction.size();
@@ -105,7 +138,7 @@ impl Machine {
                 None => Stop::Broken,
             };
             match instruction {
-                Instruction::Halt => return Ok(()),
+                Instruction::Halt => return Ok(Progress::Finished),
                 Instruction::Push(value) => self.push(value)?,
                 Instruction::Load(number) => {
                     let variable = self.variables.get(usize::from(number));
@@ -148,7 +181,7 @@ impl Machine {
                     }
                 }
             }
-            place = next;
+            self.place = next;
         }
     }
 

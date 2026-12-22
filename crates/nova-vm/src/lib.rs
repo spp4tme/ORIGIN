@@ -17,7 +17,7 @@ mod program;
 
 pub use failure::Failure;
 pub use instruction::{Instruction, Operator, negate};
-pub use machine::{Machine, Output, Place, Stop};
+pub use machine::{Machine, Output, Place, Progress, Stop};
 pub use program::{Fault, Placed, Program, Refusal};
 
 /// Étapes accordées à un programme quand personne n'en décide autrement, sur le PC

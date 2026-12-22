@@ -227,3 +227,11 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - **Lanceur.** Verdict FAUTE, et la dernière ligne d'une panne doit être exactement celle prévue. `py -3 outils/demarrer.py` : RÉUSSI, 31 situations. Quinze défauts plantés dans le lanceur, quinze signalés, après correction d'une situation qui n'éprouvait rien.
 - `cargo fmt --check`, Clippy du noyau, `py -3 outils/image.py --construire --controle` : RÉUSSI. Les 32 entrées ont été relues octet par octet dans le noyau de contrôle, et l'installation des tables dans l'assembleur.
 - **État.** Comportement NON TESTÉ. Prochain geste : lire l'exécution que cet envoi déclenche.
+
+### 2026-12-22 13:15 UTC | S01 | SYS-05, exécution par tranches, session interrompue
+
+- **Changement.** `Machine::restart` et `Machine::advance` dans `crates/nova-vm`. `run` s'en sert et garde son comportement. Les 5 000 programmes au hasard sont aussi exécutés par tranches, et un test essaie toutes les tailles de tranche sur le compte à rebours.
+- `cargo clippy --all-targets -- -D warnings` et `cargo test --no-run` : RÉUSSI. Tests NON EXÉCUTÉS.
+- **SYS-04.** L'exécution GitHub du commit `e41493a` n'était pas finie à cet instant : résultat NON LU.
+- **Arrêt.** Limite d'utilisation du compte atteinte, au milieu de SYS-05.
+- **Prochain geste.** `py -3 outils/validation.py --attendre --detail`. L'exécution de ce commit couvre SYS-04 et les tranches. Un seul test de plus est attendu, soit 60.

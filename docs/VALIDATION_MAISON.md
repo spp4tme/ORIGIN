@@ -369,8 +369,8 @@ py -3 outils/demarrer.py --demarrer
 | --- | --- |
 | LANCEMENT IMPOSSIBLE | Lire `qemu.txt`. Une option peut être refusée par cette version. QEMU installé ailleurs : ajouter `--qemu` et son chemin |
 | DÉLAI DÉPASSÉ, aucune ligne `ORIGIN` | Lire `trace.txt`. Presque vide : machine lente, essayer `--delai 180`. Avec un message du micrologiciel : il n'a pas reconnu l'image |
-| DÉLAI DÉPASSÉ après `ORIGIN fin` | Le noyau marche, mais le micrologiciel ignore l'extinction. Voir `shut_down` dans `kernel/src/machine.rs` |
-| TRACE INCORRECTE, aucune ligne `ORIGIN` | La VM s'est arrêtée avant le port série. Suspecter `leave_firmware` dans `kernel/src/machine.rs` |
+| DÉLAI DÉPASSÉ après `ORIGIN fin` | Le noyau marche, mais le micrologiciel ignore l'extinction. Voir `shut_down` dans `kernel/src/machine/firmware.rs` |
+| TRACE INCORRECTE, aucune ligne `ORIGIN` | La VM s'est arrêtée avant le port série. Suspecter `leave_firmware` dans `kernel/src/machine/firmware.rs` |
 | TRACE INCORRECTE, lignes manquantes | Le défaut est juste après la dernière ligne reçue, dans `kernel/src/main.rs` |
 | PANIQUE sur `origin` | La ligne de panique donne le fichier et la ligne du noyau |
 
@@ -419,7 +419,7 @@ py -3 outils/integration.py --moteur target/release/nova.exe
 | `l'hôte donne ...` | Reprendre V-04 |
 | DÉLAI DÉPASSÉ sur `sans-fin` seulement | Dix millions d'étapes prennent trop longtemps sur cette machine : ajouter `--delai 120` |
 | Le noyau dit `programme absent` | Le micrologiciel n'a pas trouvé `ORIGIN\INIT.NVC` sur l'image |
-| Le noyau dit `programme illisible` | Le code vient du micrologiciel. Voir `read_file` dans `kernel/src/machine.rs` |
+| Le noyau dit `programme illisible` | Le code vient du micrologiciel. Voir `read_file` dans `kernel/src/machine/firmware.rs` |
 | Fichier correct mais refusé par le noyau | Lecture incomplète. Comparer l'octet signalé à la taille du fichier |
 | Valeur ou nombre d'étapes différent de l'hôte | La machine virtuelle se comporte autrement dans le noyau : profil `kernel` du fichier `Cargo.toml` de la racine |
 

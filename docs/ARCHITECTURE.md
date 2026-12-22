@@ -57,7 +57,7 @@ Trois façons d'exécuter, à ne pas confondre :
 5. Aucun composant ne confie l'exécution d'un programme NOVA au shell ou à une évaluation de code de l'hôte.
 6. Le générateur EVE ne voit que la consigne publique d'un exercice. Il n'accède ni aux cas réservés, ni au code du correcteur.
 7. Le correcteur calcule les réponses attendues sans utiliser NOVA.
-8. Seul `kernel/src/machine.rs` contient du code `unsafe`.
+8. Seul le dossier `kernel/src/machine` contient du code `unsafe`.
 
 ## Entrées non fiables
 

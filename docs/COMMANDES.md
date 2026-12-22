@@ -93,7 +93,7 @@ Depuis le dossier `kernel`. La cible est donnée à la main, car la cible UEFI m
 
 | Commande | Résultat de référence sur PC-A |
 | --- | --- |
-| `cargo clippy --profile kernel --target x86_64-pc-windows-msvc -- -D warnings` | `Finished`, aucun avertissement. De même avec `--features panic-test` |
+| `cargo clippy --profile kernel --target x86_64-pc-windows-msvc -- -D warnings` | `Finished`, aucun avertissement |
 
 Le message `unwinding panics are not supported without std` signifie que le noyau a été compilé avec les réglages du PC. Il manque alors `--profile kernel`, ou l'option `--workspace` a été utilisée à la racine. Un éditeur qui contrôle tout l'espace de travail peut aussi l'afficher, sans conséquence.
 

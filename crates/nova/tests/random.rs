@@ -6,7 +6,7 @@ mod common;
 use std::collections::BTreeMap;
 
 use common::assert_no_gap;
-use common::engines::{compile, execute, interpret, seal};
+use common::engines::{compile, execute, execute_in_slices, interpret, seal};
 use nova_vm::format::{CHECKSUM_BYTES, HEADER_BYTES};
 use nova_vm::{Machine, Program};
 
@@ -233,6 +233,14 @@ fn both_engines_agree_on_random_programs() {
         let program = Program::load(&file).expect("fichier accepté");
         let mut observed = execute(&mut machine, &program, BUDGET);
         let steps = machine.steps();
+        // Des tranches de toutes les tailles ne doivent rien changer.
+        let slice = 1 + random.below(40) as u64;
+        let resumed = execute_in_slices(&mut machine, &program, BUDGET, slice);
+        let same_slices = machine.steps() == steps
+            && match &resumed {
+                Some(resumed) => *resumed == observed,
+                None => observed.result == "B301",
+            };
         if observed.result == "B301" {
             // L'interpréteur désigne la boucle, la machine l'instruction suivante.
             observed.position.clone_from(&reference.position);
@@ -241,9 +249,11 @@ fn both_engines_agree_on_random_programs() {
         let same_steps = observed.result == "B301"
             || interpret(source.as_bytes(), steps) == reference
                 && (steps == 0 || interpret(source.as_bytes(), steps - 1).result == "B301");
-        if observed != reference || !same_steps {
+        if observed != reference || !same_steps || !same_slices {
             gaps.push(format!(
-                "{source}  référence {reference:?}\n  machine   {observed:?}, {steps} étapes"
+                "{source}  référence {reference:?}\n  machine   {observed:?}, {steps} étapes\n  \
+                 par {slice}    {resumed:?}, {} étapes",
+                machine.steps()
             ));
         }
         *outcomes.entry(reference.result).or_insert(0) += 1;

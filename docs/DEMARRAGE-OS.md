@@ -37,7 +37,8 @@ La commande compile le noyau deux fois depuis un dossier vide, compare les deux 
 | Image | Contenu | Sert à |
 | --- | --- | --- |
 | `origin.img` | Le noyau, sans programme | Démarrer |
-| `panique.img` | Le noyau construit pour paniquer | Vérifier que le lanceur voit une panique |
+| `panique.img` | Le noyau et l'ordre de paniquer | Vérifier que le lanceur voit une panique |
+| `instruction.img`, `division.img`, `page.img`, `pile.img` | Le noyau et l'ordre de commettre cette faute | Vérifier que le noyau la nomme |
 | `vide.img` | Rien | Vérifier que le lanceur ne croit pas un succès sans noyau |
 
 Sans rien démarrer, elle vérifie l'en-tête du noyau (PE32+ pour x86-64, application EFI, aucune bibliothèque extérieure, déplaçable en mémoire, point d'entrée dans le code) et relit chaque image avec un lecteur FAT écrit à part. Le fichier relu doit être identique à celui du compilateur.
@@ -110,7 +111,7 @@ Pour chacun, `nova` compile et exécute sur l'hôte, puis une image neuve démar
 ## Contraintes du noyau
 
 - Il ne fait pas partie des commandes hôtes. `cargo test` ne doit jamais essayer de le construire pour Windows. `kernel` est donc absent des paquets par défaut de l'espace de travail. Il se construit depuis son dossier, avec le profil `kernel`.
-- Il a besoin de code `unsafe` pour parler au port série et au micrologiciel. Ces lignes restent dans `kernel/src/machine.rs`. Le reste du noyau et du projet se l'interdit.
+- Il a besoin de code `unsafe` pour parler au port série et au micrologiciel. Ces lignes restent dans le dossier `kernel/src/machine`. Le reste du noyau et du projet se l'interdit.
 - Le compilateur vérifie la place de chaque champ lu dans les tables du micrologiciel. Un décalage faux appellerait une autre fonction.
 - La cible UEFI désactive par défaut MMX, SSE et le calcul flottant. NOVA n'utilise que des entiers, ce n'est pas gênant.
 - Aucune allocation au départ. La VM NOVA est conçue pour s'en passer. Les grandes zones (programme, carte mémoire, pile de la VM) sont réservées dans l'image du noyau et prêtées une seule fois.

@@ -5,7 +5,7 @@ use std::fmt::Display;
 
 use nova::RunError;
 use nova_vm::format::{CHECKSUM_BYTES, checksum};
-use nova_vm::{Machine, Output, Program, Stop};
+use nova_vm::{Machine, Output, Program, Progress, Stop};
 
 pub const NO_LIMIT: u64 = u64::MAX;
 
@@ -32,10 +32,36 @@ impl Output for Screen {
     }
 }
 
-/// Machine virtuelle.
+/// Machine virtuelle, d'un seul trait.
 pub fn execute(machine: &mut Machine, program: &Program, budget: u64) -> Observed {
     let mut screen = Screen::default();
-    let (result, position, message) = match machine.run(program, &mut screen, budget) {
+    let result = machine.run(program, &mut screen, budget);
+    observe(result, screen)
+}
+
+/// Machine virtuelle, arrêtée puis reprise toutes les `slice` étapes. Rend `None` si le
+/// budget s'épuise.
+pub fn execute_in_slices(
+    machine: &mut Machine,
+    program: &Program,
+    budget: u64,
+    slice: u64,
+) -> Option<Observed> {
+    let mut screen = Screen::default();
+    machine.restart();
+    loop {
+        let steps = slice.min(budget - machine.steps());
+        match machine.advance(program, &mut screen, steps) {
+            Ok(Progress::Paused) if machine.steps() == budget => return None,
+            Ok(Progress::Paused) => {}
+            Ok(Progress::Finished) => return Some(observe(Ok(()), screen)),
+            Err(stop) => return Some(observe(Err(stop), screen)),
+        }
+    }
+}
+
+fn observe(result: Result<(), Stop<Infallible>>, screen: Screen) -> Observed {
+    let (result, position, message) = match result {
         Ok(()) => ("ok", "-".to_string(), String::new()),
         Err(Stop::Failed { place, failure }) => {
             (failure.code(), place.to_string(), failure.to_string())

@@ -27,8 +27,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | NOVA-13 | ATTENTE | NOVA-12 | Programme en plusieurs fichiers | non | non | non | non |
 | NOVA-06 | ATTENTE | NOVA-13 | Fonctions, types composés, modules et mémoire : réunit NOVA-10 à NOVA-13 | non | non | non | non |
 | NOVA-07 | ATTENTE | NOVA-06 | Compilation native et reconstruction du compilateur en NOVA | non | non | non | non |
-| SYS-04 | EN_COURS | INT-01 | Fautes du processeur nommées dans la trace, puis arrêt propre | oui | oui | oui | non |
-| SYS-05 | ATTENTE | SYS-04 | Interruptions et horloge, programme NOVA arrêté après un temps fixé | non | non | non | non |
+| SYS-04 | A_VALIDER | INT-01 | Fautes du processeur nommées dans la trace, puis arrêt propre | oui | oui | oui | non |
+| SYS-05 | EN_COURS | SYS-04 | Interruptions et horloge, programme NOVA arrêté après un temps fixé | partiel | partiel | partiel | non |
 | SYS-06 | ATTENTE | SYS-04 | Pages de mémoire distribuées et rendues, zones du noyau protégées | non | non | non | non |
 | SYS-09 | ATTENTE | SYS-06 | Texte sur l'écran graphique du micrologiciel, relu au pixel près | non | non | non | non |
 | SYS-10 | ATTENTE | SYS-05, SYS-09 | Écran de démarrage avec le logo ORIGIN | non | non | non | non |
@@ -220,7 +220,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Chaque image donne la faute prévue, par son nom et son numéro, puis une extinction propre. L'image normale et les neuf programmes d'INT-01 ne changent pas.
 
-**État.** EN_COURS depuis le 2026-12-22. Premier lot du chemin vers un système interactif. L'horloge, la mémoire et le terminal ont besoin de lui.
+**État.** A_VALIDER depuis le 2026-12-22. Écrit, compilé, relu dans l'assembleur. Résultat de GitHub pas encore lu, le commit est `e41493a`. Une fois lu : noter les lignes des quatre fautes au journal, compléter [DEMARRAGE-OS](DEMARRAGE-OS.md) et V-07 dans [la validation](VALIDATION_MAISON.md).
 
 ## EVE-04 | Exercices à conditions et à boucles
 
@@ -256,7 +256,9 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Le nombre de tops en une seconde est comparé à l'horloge interne du PC, une autre source de temps. Un programme découpé en tranches donne le même résultat et le même nombre d'étapes que d'un seul trait.
 
-**État.** ATTENTE de SYS-04.
+**Piste.** Contrôleur 8259 déplacé sur les vecteurs 32 à 47, horloge 8254 à 100 Hz, table portée à 48 entrées dans `processor.rs`. Laisser passer le 8259 dans le contrôleur local : LINT0 en mode ExtINT, son minuteur masqué, d'après l'adresse lue dans le registre 0x1B. Essais `horloge` (tops entre deux secondes de l'horloge CMOS, 90 à 110 admis) et `temps` (`while true {}` arrêté après 2 secondes).
+
+**État.** EN_COURS depuis le 2026-12-22. Fait : `Machine::advance` dans `crates/nova-vm`, qui exécute par tranches, et ses tests, compilés mais NON TESTÉS. Reste : interruptions, horloge et arrêt après un temps fixé.
 
 ## SYS-06 | Gestion de la mémoire
 
@@ -267,6 +269,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 3. Donner au noyau sa propre pile, avec une page interdite en dessous.
 
 **Preuve.** Toute la mémoire est prêtée, remplie, relue puis rendue, sans qu'une page soit donnée deux fois. Écrire dans le code, lire l'adresse zéro et épuiser la pile donnent chacun la faute prévue.
+
+**Piste.** Une liste de plages libres plutôt qu'une carte de bits, dans un nouveau paquet `crates/system`, sans matériel ni `unsafe`, testé par `cargo test`. N'employer que la mémoire de type 7 : la pile et les tables du micrologiciel sont dans le type 4. Laisser exécutable le code de type 5, dont `ResetSystem` a besoin.
 
 **État.** ATTENTE de SYS-04.
 
@@ -279,6 +283,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 3. Écrire, passer à la ligne, faire défiler, effacer.
 
 **Preuve.** Une capture faite par QEMU est relue caractère par caractère, puis comparée au pixel près à une image dessinée par un témoin Python.
+
+**Piste.** Protocole GOP par `LocateProtocol`, à l'octet 0x140 des services de démarrage. Garder la résolution du micrologiciel, 1280 x 800 sous QEMU. Police tracée par un script Python, puis rangée dans le dépôt. Capture avec la commande QMP `screendump`.
 
 **État.** ATTENTE de SYS-06.
 
@@ -301,6 +307,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 2. Traduire les codes en caractères et en touches spéciales : majuscules, verrouillage, AltGr, flèches, pavé numérique. Cette traduction s'éprouve sur le PC.
 
 **Preuve.** QEMU appuie sur les touches, le noyau écrit dans la trace ce qu'il a compris.
+
+**Piste.** Contrôleur 8042, interruption 1, codes du jeu 1. Touches envoyées par QEMU avec la commande QMP `send-key`.
 
 **État.** ATTENTE de SYS-05.
 
@@ -325,6 +333,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Même résultat que `nova exec` pour chaque programme. Une boucle sans fin est interrompue et le terminal répond encore.
 
+**Piste.** Avancer par `Machine::advance` et lire le clavier entre deux tranches : aucune limite d'étapes n'est alors nécessaire.
+
 **État.** ATTENTE de SYS-12.
 
 ## SYS-14 | Démarrer sous Windows
@@ -335,5 +345,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 2. Traduire les programmes NOVA du dossier `examples`, construire l'image, ouvrir QEMU.
 
 **Preuve.** Le lanceur ouvre ORIGIN OS avec QEMU pour Windows. Chaque outil absent donne un message utile.
+
+**Piste.** Un fichier `ORIGIN.cmd` à la racine, qui appelle un outil Python. QEMU avec `-device VGA`, sans `-no-reboot`.
 
 **État.** ATTENTE de SYS-13.
