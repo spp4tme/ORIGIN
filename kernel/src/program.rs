@@ -5,6 +5,7 @@ use core::fmt::{Display, Error, Result, Write};
 
 use nova_vm::{DEFAULT_BUDGET, Machine, Output, Program, Stop};
 
+use crate::File;
 use crate::machine::{Reserved, Serial};
 
 /// Emplacement du programme sur le volume de démarrage.
@@ -20,9 +21,18 @@ impl Output for Serial {
     }
 }
 
+/// Rend compte du programme de l'image, s'il existe.
+pub fn report(file: File, serial: &mut Serial) -> Result {
+    match file {
+        Ok(Some(file)) => run(file, serial),
+        Ok(None) => writeln!(serial, "ORIGIN programme absent"),
+        Err(status) => writeln!(serial, "ORIGIN programme illisible {status:#x}"),
+    }
+}
+
 /// Contrôle le fichier, l'exécute et rend compte sur le port série. Les erreurs ont le
 /// même texte que celles de `nova exec`.
-pub fn run(file: &[u8], serial: &mut Serial) -> Result {
+fn run(file: &[u8], serial: &mut Serial) -> Result {
     let program = match Program::load(file) {
         Ok(program) => program,
         Err(refusal) => return writeln!(serial, "ORIGIN programme refuse {refusal}"),

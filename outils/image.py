@@ -21,6 +21,8 @@ RACINE = Path(__file__).resolve().parents[1]
 CIBLE_UEFI, CIBLE_CONTROLE = "x86_64-unknown-uefi", "x86_64-pc-windows-msvc"
 CHARGEUR = "EFI/BOOT/BOOTX64.EFI"  # nom imposé par la spécification UEFI
 PROGRAMME = "ORIGIN/INIT.NVC"  # programme lancé par le noyau, voir kernel/src/program.rs
+ORDRE = "ORIGIN/BOOT.TXT"  # ce que le noyau doit faire, voir kernel/src/main.rs
+ESSAIS = ("panique", "instruction", "division", "page", "pile")  # voir kernel/src/trial.rs
 
 # Absences normales du noyau de contrôle. La cible UEFI fournit les premières et n'a pas
 # besoin des deux dernières. Toute autre absence serait un défaut du noyau.
@@ -240,6 +242,7 @@ def eprouver():
         "tailles limites": {"T%d.BIN" % n: bytes([n % 251 + 1]) * n for n in (0, 1, 511, 512, 513, 1024, 70000)},
         "dossier de plusieurs groupes": {"A/B/F%02d" % n: b"%d" % n for n in range(40)},
         "noyau et programme": {CHARGEUR: noyau, PROGRAMME: b"NVC\x1a"},
+        "noyau et ordre": {CHARGEUR: noyau, ORDRE: b"essai page"},
         "volume plein": {"GROS.BIN": b"x" * (SECTEURS - DEBUT_DONNEES) * SECTEUR},
     }
     for nom, fichiers in essais.items():
@@ -306,12 +309,12 @@ def copier_sources(dossier):
     return dossier
 
 
-def compiler(cible, essai, options=(), sources=RACINE):
+def compiler(cible, essai, sources=RACINE):
     """Compile le noyau dans un dossier vidé avant usage."""
     dossier = RACINE / "target" / "kernel" / essai
     shutil.rmtree(dossier, ignore_errors=True)
     resultat = subprocess.run(["cargo", "build", "--quiet", "--profile", "kernel", "--target", cible,
-                               "--target-dir", str(dossier), *options],
+                               "--target-dir", str(dossier)],
                               cwd=str(sources / "kernel"), stderr=subprocess.PIPE)
     messages = resultat.stderr.decode("utf-8", "replace")
     if resultat.returncode or cible == CIBLE_UEFI:  # le contrôle signale toujours des fonctions absentes
@@ -343,8 +346,8 @@ def construire(controle):
         defauts.append("deux constructions donnent deux noyaux différents")
     if any(str(chemin).encode("utf-8") in premier for chemin in (RACINE, Path.home())):
         defauts.append("le noyau contient un chemin de cette machine")
-    contenus = {"origin": {CHARGEUR: premier}, "vide": {},
-                "panique": {CHARGEUR: compiler(cible, "panique", ["--features", "panic-test"])}}
+    contenus = {"origin": {CHARGEUR: premier}, "vide": {}}
+    contenus.update((essai, {CHARGEUR: premier, ORDRE: b"essai " + essai.encode()}) for essai in ESSAIS)
     sortie = RACINE / "target" / "image"
     sortie.mkdir(parents=True, exist_ok=True)
     for nom, fichiers in contenus.items():

@@ -30,7 +30,11 @@ Les étapes décrivent les résultats recherchés. Les statuts sont dans [le reg
 
 ## 4. Du prototype au système utilisable
 
-**SYS-01 et SYS-02.** Construire par lots des interruptions fiables, un minuteur, un allocateur, puis des tâches, de la mémoire virtuelle et une séparation des privilèges. Démontrer qu’une tâche en erreur ne fait pas tomber les autres. Ordre retenu : SYS-04 à SYS-08. Ensuite seulement, étendre les appels système, les fichiers, la console et le shell. Garder une image stable pour les régressions.
+**SYS-04 à SYS-06, les fondations.** Nommer les fautes du processeur, recevoir les interruptions et mesurer le temps, distribuer la mémoire et protéger celle du noyau.
+
+**SYS-09 à SYS-14, un système interactif.** Écrire sur l'écran graphique, montrer le logo ORIGIN, lire le clavier, ouvrir un terminal qui reste ouvert, y lancer des programmes NOVA, puis démarrer le tout d'un double-clic sous Windows. Le mode de validation automatique ne change pas : l'image choisit le mode, le noyau est le même.
+
+**SYS-07, SYS-08 puis SYS-02, un vrai système.** Faire tourner plusieurs programmes, puis leur retirer les droits du noyau. Démontrer qu’une tâche en erreur ne fait pas tomber les autres. Ensuite seulement, étendre les appels système, les fichiers et le shell. Garder une image stable pour les régressions.
 
 **NOVA-08 et NOVA-09.** Ajouter les conditions, les boucles et les variables modifiables, d'abord dans un contrat éprouvé, puis dans les moteurs et le noyau.
 

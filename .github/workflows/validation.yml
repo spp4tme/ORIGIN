@@ -136,7 +136,7 @@ jobs:
         working-directory: kernel
         run: cargo clippy --profile kernel -- -D warnings
 
-      - name: V-06, deux constructions et trois images
+      - name: V-06, deux constructions et leurs images
         run: py -3 outils/image.py --construire 2>&1 | tee target/resultats/V-06-image.txt
 
       - &export
@@ -162,12 +162,12 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 ovmf
 
-      - name: V-06, deux constructions et trois images
+      - name: V-06, deux constructions et leurs images
         run: python3 outils/image.py --construire 2>&1 | tee target/resultats/V-06-image.txt
 
       - *export
 
-      - name: V-07, premier démarrage
+      - name: V-07, démarrages et pannes volontaires
         run: python3 outils/demarrer.py --demarrer 2>&1 | tee target/resultats/V-07-demarrage.txt
 
       - name: V-08, NOVA dans le noyau

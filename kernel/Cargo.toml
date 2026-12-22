@@ -14,12 +14,8 @@ bench = false
 [dependencies]
 nova-vm = { path = "../crates/nova-vm" }
 
-[features]
-# Panique volontaire, pour vérifier que le lanceur la reconnaît.
-panic-test = []
-
 [lints.rust]
-unsafe_code = "deny" # permis dans src/machine.rs seulement
+unsafe_code = "deny" # permis dans src/machine seulement
 unsafe_op_in_unsafe_fn = "deny"
 
 [lints.clippy]

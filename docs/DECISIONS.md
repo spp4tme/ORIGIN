@@ -168,3 +168,11 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Écarté.** Des blocs emboîtés comme WebAssembly : une pile de contrôle de plus, et une règle d'emboîtement à expliquer. Des types sur la pile : le contrôle devrait les comparer à chaque arrivée. Des sauts vers une place écrite dans l'instruction : vérifier qu'elle tombe au début d'une instruction demanderait de garder la liste de tous les débuts.
 - **Remplace** l'interdiction des sauts de D-012. Le reste de D-012 tient.
 - **À revoir si** NOVA reçoit des valeurs qui ne sont pas des nombres, comme des textes ou des tableaux. Une valeur prise pour une autre deviendrait dangereuse.
+
+## D-020 | Adopté le 2026-12-22 | Un seul noyau, un mode choisi par l'image
+
+- **Problème.** Il faut un ORIGIN OS qui reste allumé et répond au clavier, sans perdre la validation automatique qui démarre, vérifie et s'éteint. Il faut aussi provoquer des pannes volontaires pour les tests.
+- **Choix.** Un fichier de l'image, `ORIGIN\BOOT.TXT`, dit au noyau quoi faire. Absent : validation automatique, comme avant. `interactif` : le terminal. `essai` suivi d'un nom : une panne ou une mesure demandée par un test.
+- **Écarté.** Un noyau par usage, choisi à la compilation : les tests porteraient sur un autre fichier que celui qu'on utilise. Un choix au clavier au démarrage : il ralentirait chaque test automatique.
+- **Conséquences.** Le noyau contient de quoi provoquer ses propres pannes, seulement si l'image le demande. L'option de compilation `panic-test` disparaît.
+- **À revoir si** l'image de démarrage peut un jour être modifiée par un programme.

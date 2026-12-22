@@ -27,13 +27,19 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | NOVA-13 | ATTENTE | NOVA-12 | Programme en plusieurs fichiers | non | non | non | non |
 | NOVA-06 | ATTENTE | NOVA-13 | Fonctions, types composés, modules et mémoire : réunit NOVA-10 à NOVA-13 | non | non | non | non |
 | NOVA-07 | ATTENTE | NOVA-06 | Compilation native et reconstruction du compilateur en NOVA | non | non | non | non |
-| SYS-04 | PRET | INT-01 | Fautes du processeur nommées dans la trace, puis arrêt propre | non | non | non | non |
-| SYS-05 | ATTENTE | SYS-04 | Horloge par interruptions, programme arrêté après un temps fixé | non | non | non | non |
-| SYS-06 | ATTENTE | SYS-04 | Pages de mémoire distribuées et rendues, tables de pages du noyau | non | non | non | non |
+| SYS-04 | EN_COURS | INT-01 | Fautes du processeur nommées dans la trace, puis arrêt propre | oui | oui | oui | non |
+| SYS-05 | ATTENTE | SYS-04 | Interruptions et horloge, programme NOVA arrêté après un temps fixé | non | non | non | non |
+| SYS-06 | ATTENTE | SYS-04 | Pages de mémoire distribuées et rendues, zones du noyau protégées | non | non | non | non |
+| SYS-09 | ATTENTE | SYS-06 | Texte sur l'écran graphique du micrologiciel, relu au pixel près | non | non | non | non |
+| SYS-10 | ATTENTE | SYS-05, SYS-09 | Écran de démarrage avec le logo ORIGIN | non | non | non | non |
+| SYS-11 | ATTENTE | SYS-05 | Clavier français, touches reconnues par interruption | non | non | non | non |
+| SYS-12 | ATTENTE | SYS-10, SYS-11 | Terminal qui reste ouvert, avec ses sept commandes | non | non | non | non |
+| SYS-13 | ATTENTE | SYS-12 | Programmes NOVA lancés depuis le terminal, interrompus au clavier | non | non | non | non |
+| SYS-14 | ATTENTE | SYS-13 | ORIGIN OS démarré sous Windows d'un double-clic | non | non | non | non |
 | SYS-07 | ATTENTE | SYS-05, SYS-06 | Plusieurs programmes NOVA à la fois, une erreur n'arrête que le sien | non | non | non | non |
 | SYS-08 | ATTENTE | SYS-07 | Programmes sans les droits du noyau, appels système contrôlés | non | non | non | non |
 | SYS-01 | ATTENTE | SYS-08 | Temps, mémoire, tâches et isolation : réunit SYS-04 à SYS-08 | non | non | non | non |
-| SYS-02 | ATTENTE | SYS-01, INT-01 | Console, fichiers, shell et programmes utilisateurs | non | non | non | non |
+| SYS-02 | ATTENTE | SYS-01, SYS-13 | Fichiers modifiables, shell complet et programmes utilisateurs | non | non | non | non |
 | SYS-03 | ATTENTE | SYS-02, NOVA-07 | Migration vérifiée d’un premier composant en NOVA | non | non | non | non |
 | EVO-01 | ATTENTE | INT-02 | Comparaison reproductible d’une variante à la référence | non | non | non | non |
 
@@ -214,7 +220,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Chaque image donne la faute prévue, par son nom et son numéro, puis une extinction propre. L'image normale et les neuf programmes d'INT-01 ne changent pas.
 
-**État.** PRET. Première des cinq étapes de SYS-01. L'horloge, la mémoire et les tâches ont besoin d'elle.
+**État.** EN_COURS depuis le 2026-12-22. Premier lot du chemin vers un système interactif. L'horloge, la mémoire et le terminal ont besoin de lui.
 
 ## EVE-04 | Exercices à conditions et à boucles
 
@@ -239,3 +245,95 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 **Preuve.** La même que pour NOVA-08 : résultats écrits d'avance, anciens programmes inchangés, défauts plantés remarqués. Aucun moteur Rust n'est modifié.
 
 **État.** PRET. Première des quatre étapes de NOVA-06.
+
+## SYS-05 | Interruptions et horloge
+
+**But.** Que le matériel puisse interrompre le noyau, et que le noyau connaisse le temps qui passe.
+
+1. Régler le contrôleur d'interruptions et une horloge à 100 tops par seconde. Une interruption imprévue ne bloque pas le noyau.
+2. Laisser la machine virtuelle NOVA avancer par tranches, sans perdre son état, pour rendre la main entre deux.
+3. Arrêter une boucle sans fin après un temps fixé, et non plus seulement après un nombre d'étapes.
+
+**Preuve.** Le nombre de tops en une seconde est comparé à l'horloge interne du PC, une autre source de temps. Un programme découpé en tranches donne le même résultat et le même nombre d'étapes que d'un seul trait.
+
+**État.** ATTENTE de SYS-04.
+
+## SYS-06 | Gestion de la mémoire
+
+**But.** Que le noyau distribue lui-même la mémoire libre, et qu'une erreur ne puisse pas abîmer son propre code.
+
+1. Tirer les pages libres de la carte du micrologiciel, les prêter et les reprendre. La logique est à part, sans matériel, et s'éprouve sur le PC.
+2. Installer des tables de pages : le code du noyau ne s'écrit pas, ses données ne s'exécutent pas, l'adresse zéro n'existe pas.
+3. Donner au noyau sa propre pile, avec une page interdite en dessous.
+
+**Preuve.** Toute la mémoire est prêtée, remplie, relue puis rendue, sans qu'une page soit donnée deux fois. Écrire dans le code, lire l'adresse zéro et épuiser la pile donnent chacun la faute prévue.
+
+**État.** ATTENTE de SYS-04.
+
+## SYS-09 | Écran graphique
+
+**But.** Écrire du texte lisible sur l'écran que prépare le micrologiciel, sans perdre la trace série.
+
+1. Demander au micrologiciel l'adresse et la forme de l'écran avant de l'écarter. Sans écran, le noyau continue comme avant.
+2. Dessiner une police propre au projet, avec les accents français.
+3. Écrire, passer à la ligne, faire défiler, effacer.
+
+**Preuve.** Une capture faite par QEMU est relue caractère par caractère, puis comparée au pixel près à une image dessinée par un témoin Python.
+
+**État.** ATTENTE de SYS-06.
+
+## SYS-10 | Écran de démarrage
+
+**But.** Montrer le logo ORIGIN pendant que le système se prépare, avec l'avancement réel de cette préparation.
+
+1. Dessiner le logo pour le projet.
+2. L'afficher avec le nom, la version et les étapes franchies, puis laisser la place au terminal.
+
+**Preuve.** Capture de QEMU identique au dessin attendu. Une touche passe l'écran sans attendre.
+
+**État.** ATTENTE de SYS-05 et SYS-09.
+
+## SYS-11 | Clavier
+
+**But.** Reconnaître chaque touche, avec la disposition française.
+
+1. Régler le contrôleur du clavier et recevoir ses codes par interruption.
+2. Traduire les codes en caractères et en touches spéciales : majuscules, verrouillage, AltGr, flèches, pavé numérique. Cette traduction s'éprouve sur le PC.
+
+**Preuve.** QEMU appuie sur les touches, le noyau écrit dans la trace ce qu'il a compris.
+
+**État.** ATTENTE de SYS-05.
+
+## SYS-12 | Terminal interactif
+
+**But.** Un système qui reste allumé et répond à ce qu'on lui tape.
+
+1. Modifier la ligne en cours : effacer, se déplacer, retrouver les commandes précédentes.
+2. Répondre à `help`, `clear`, `version`, `memory`, `uptime`, `reboot` et `shutdown`.
+3. Choisir ce mode par un fichier de l'image (D-020). Sans ce fichier, la validation automatique se déroule comme avant.
+
+**Preuve.** QEMU tape chaque commande. L'écran capturé et la trace montrent la réponse prévue, `reboot` redémarre la machine et `shutdown` l'éteint.
+
+**État.** ATTENTE de SYS-10 et SYS-11.
+
+## SYS-13 | Programmes NOVA depuis le terminal
+
+**But.** Lancer un programme NOVA par son nom et voir ses résultats à l'écran.
+
+1. Lire les programmes de l'image avant d'écarter le micrologiciel, puis les lister.
+2. En lancer un, afficher ses valeurs ou son erreur, revenir au terminal. Une touche interrompt un programme trop long.
+
+**Preuve.** Même résultat que `nova exec` pour chaque programme. Une boucle sans fin est interrompue et le terminal répond encore.
+
+**État.** ATTENTE de SYS-12.
+
+## SYS-14 | Démarrer sous Windows
+
+**But.** Un double-clic construit l'image et ouvre ORIGIN OS dans une fenêtre.
+
+1. Vérifier les outils nécessaires et dire précisément ce qui manque. Rien n'est installé sans accord.
+2. Traduire les programmes NOVA du dossier `examples`, construire l'image, ouvrir QEMU.
+
+**Preuve.** Le lanceur ouvre ORIGIN OS avec QEMU pour Windows. Chaque outil absent donne un message utile.
+
+**État.** ATTENTE de SYS-13.

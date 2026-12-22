@@ -218,3 +218,12 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - **Registre.** SYS-01 et NOVA-06 découpés en neuf lots. EVE-04 ajouté. Trois sont prêts : SYS-04, EVE-04 et NOVA-10.
 - **Limites.** Contrats, moteurs, tests et témoins ont le même auteur : une règle mal choisie passerait partout. Le noyau n'a tourné que sous Linux, dans l'émulation de QEMU.
 - **Prochain geste.** SYS-04, sauf autre choix d'Anthony.
+
+### 2026-12-22 13:13 UTC | S01 | SYS-04, fautes du processeur, écrit et compilé
+
+- **Demande d'Anthony.** Un ORIGIN OS utilisable : écran, logo, clavier, terminal, programmes NOVA, lanceur Windows, sans perdre la validation automatique. Découpé en SYS-04 à SYS-06, puis SYS-09 à SYS-14. Décision D-020.
+- **Changement.** `kernel/src/machine.rs` devient le dossier `kernel/src/machine/`, toujours seul à contenir du code `unsafe`. Le noyau installe ses segments, sa table de 32 fautes et une pile de secours pour la faute double. Il nomme la faute, donne l'instruction par rapport à son propre début, puis s'éteint.
+- **Essais.** L'image contient `ORIGIN\BOOT.TXT`. Quatre fautes et la panique sont provoquées par le noyau ordinaire. La variante de compilation `panic-test` a disparu.
+- **Lanceur.** Verdict FAUTE, et la dernière ligne d'une panne doit être exactement celle prévue. `py -3 outils/demarrer.py` : RÉUSSI, 31 situations. Quinze défauts plantés dans le lanceur, quinze signalés, après correction d'une situation qui n'éprouvait rien.
+- `cargo fmt --check`, Clippy du noyau, `py -3 outils/image.py --construire --controle` : RÉUSSI. Les 32 entrées ont été relues octet par octet dans le noyau de contrôle, et l'installation des tables dans l'assembleur.
+- **État.** Comportement NON TESTÉ. Prochain geste : lire l'exécution que cet envoi déclenche.

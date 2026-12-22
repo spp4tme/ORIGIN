@@ -3,45 +3,66 @@
 #![no_std]
 #![no_main]
 
+mod fault;
 mod machine;
 mod memory;
 mod program;
+mod trial;
 
 use core::fmt::{self, Write};
 use core::panic::PanicInfo;
+use core::sync::atomic::{AtomicBool, Ordering};
 
 use machine::Serial;
 use memory::MemoryMap;
 
-/// Première fonction du noyau, une fois le micrologiciel écarté. `program` est le
-/// programme livré avec l'image, ou le code d'erreur de sa lecture.
-fn start(memory: MemoryMap, program: Result<Option<&[u8]>, usize>) -> ! {
-    let _ = report(&mut Serial::open(), memory, program);
+/// Fichier de l'image : lu, absent, ou refusé avec un code du micrologiciel.
+pub type File = Result<Option<&'static [u8]>, usize>;
+
+/// Fichier qui dit au noyau quoi faire. Sans lui, il se vérifie puis s'éteint.
+pub const ORDER_PATH: &str = "\\ORIGIN\\BOOT.TXT";
+
+/// Ce que le micrologiciel a transmis avant de s'effacer.
+pub struct Boot {
+    pub memory: MemoryMap,
+    pub order: File,
+    /// Programme NOVA livré avec l'image.
+    pub program: File,
+}
+
+/// Première fonction du noyau, une fois le micrologiciel écarté.
+fn start(boot: Boot) -> ! {
+    let _ = report(&mut Serial::open(), boot);
     machine::shut_down()
 }
 
 /// Écrit la trace lue par le lanceur. Le retour à la ligne initial la sépare de ce que
 /// le micrologiciel a pu écrire avant.
-fn report(
-    serial: &mut Serial,
-    memory: MemoryMap,
-    program: Result<Option<&[u8]>, usize>,
-) -> fmt::Result {
+fn report(serial: &mut Serial, boot: Boot) -> fmt::Result {
     writeln!(serial, "\nORIGIN noyau {}", env!("CARGO_PKG_VERSION"))?;
-    writeln!(serial, "ORIGIN memoire {} Kio", memory.free_kib())?;
-    if cfg!(feature = "panic-test") {
-        panic!("panique demandée par l'essai");
-    }
-    match program {
-        Ok(Some(file)) => program::run(file, serial)?,
-        Ok(None) => writeln!(serial, "ORIGIN programme absent")?,
-        Err(status) => writeln!(serial, "ORIGIN programme illisible {status:#x}")?,
+    writeln!(serial, "ORIGIN memoire {} Kio", boot.memory.free_kib())?;
+    match boot.order {
+        Ok(None) => program::report(boot.program, serial)?,
+        Ok(Some(order)) => match order.trim_ascii().strip_prefix(b"essai ") {
+            Some(name) => trial::run(name, serial)?,
+            None => writeln!(serial, "ORIGIN ordre inconnu")?,
+        },
+        Err(status) => writeln!(serial, "ORIGIN ordre illisible {status:#x}")?,
     }
     writeln!(serial, "ORIGIN fin")
 }
 
 #[panic_handler]
 fn panic(info: &PanicInfo) -> ! {
-    let _ = writeln!(Serial::open(), "\nORIGIN panique {info}");
+    fail(format_args!("panique {info}"))
+}
+
+/// Dernière ligne du noyau : la cause de la panne, puis l'extinction. Une autre panne
+/// pendant ce récit éteint la machine sans rien ajouter.
+fn fail(cause: fmt::Arguments) -> ! {
+    static FAILED: AtomicBool = AtomicBool::new(false);
+    if !FAILED.swap(true, Ordering::Relaxed) {
+        let _ = writeln!(Serial::open(), "\nORIGIN {cause}");
+    }
     machine::shut_down()
 }

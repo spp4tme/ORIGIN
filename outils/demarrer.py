@@ -4,7 +4,7 @@ Chaque essai a un dossier neuf dans target/demarrage, avec sa copie de l'image. 
 est coupé, et seul le processus créé ici est arrêté. Python 3.8+, bibliothèque standard.
 
   py -3 outils/demarrer.py                     éprouve le lanceur avec de faux QEMU
-  py -3 outils/demarrer.py --demarrer          construit puis démarre les trois images
+  py -3 outils/demarrer.py --demarrer          construit puis démarre toutes les images
   py -3 outils/demarrer.py --demarrer origin   construit tout, n'en démarre qu'une
 """
 import argparse
@@ -18,18 +18,43 @@ import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import NamedTuple
 
 import image
 
-REUSSI, PANIQUE, DELAI = "RÉUSSI", "PANIQUE", "DÉLAI DÉPASSÉ"
+REUSSI, PANIQUE, FAUTE, DELAI = "RÉUSSI", "PANIQUE", "FAUTE", "DÉLAI DÉPASSÉ"
 IMPOSSIBLE, INCORRECTE = "LANCEMENT IMPOSSIBLE", "TRACE INCORRECTE"
 
 # Ce que le noyau doit écrire depuis sa première ligne, dans cet ordre et rien d'autre.
 DEBUT = (r"ORIGIN noyau \d+\.\d+\.\d+", r"ORIGIN memoire [1-9]\d* Kio")
 FIN = (r"ORIGIN fin",)
 SANS_PROGRAMME = (*DEBUT, r"ORIGIN programme absent", *FIN)
-# Verdicts admis pour les images de outils/image.py. Sans noyau, le micrologiciel attend.
-IMAGES = {"origin": (REUSSI,), "panique": (PANIQUE,), "vide": (DELAI, INCORRECTE)}
+
+
+class Attente(NamedTuple):
+    """Verdicts admis pour une image, et trace exacte quand le noyau va jusqu'à sa dernière ligne."""
+    verdicts: tuple
+    trace: tuple = SANS_PROGRAMME
+
+
+def panne(verdict, *lignes):
+    return Attente((verdict,), (*DEBUT, "", *lignes))
+
+
+# Images de outils/image.py. Les pannes sont provoquées par kernel/src/trial.rs. Sans noyau,
+# le micrologiciel attend.
+ICI = r"en noyau\+0x[0-9a-f]+"
+NULLE_PART = "0x700000000000"  # adresse sans mémoire, voir kernel/src/machine/processor.rs
+IMAGES = {
+    "origin": Attente((REUSSI,)),
+    "vide": Attente((DELAI, INCORRECTE)),
+    "panique": panne(PANIQUE, r"ORIGIN panique panicked at kernel/src/trial\.rs:\d+:\d+:",
+                     "panique demandée par l'essai"),
+    "instruction": panne(FAUTE, "ORIGIN faute 6 instruction invalide, " + ICI),
+    "division": panne(FAUTE, "ORIGIN faute 0 division impossible, " + ICI),
+    "page": panne(FAUTE, "ORIGIN faute 14 accès mémoire refusé, %s, écriture en %s, page absente" % (ICI, NULLE_PART)),
+    "pile": panne(FAUTE, "ORIGIN faute 8 faute double, %s, pile en %s" % (ICI, NULLE_PART)),
+}
 
 MICROLOGICIEL = ("edk2-x86_64-code.fd", "edk2-i386-vars.fd")  # livré avec QEMU
 MICROLOGICIEL_DEBIAN = ("OVMF_CODE_4M.fd", "OVMF_VARS_4M.fd")  # paquet ovmf de Debian et d'Ubuntu
@@ -67,17 +92,27 @@ def lignes_noyau(trace):
     return lignes[debut:]
 
 
+def conforme(lignes, attendu):
+    return len(lignes) == len(attendu) and all(map(re.fullmatch, attendu, lignes))
+
+
 def juger(trace, code, attendu=SANS_PROGRAMME):
     """Verdict d'un essai. Le code de sortie vaut None quand il a fallu l'interrompre."""
     lignes = lignes_noyau(trace)
-    if any(ligne.startswith("ORIGIN panique") for ligne in lignes):
-        return PANIQUE
+    for debut, verdict in (("ORIGIN panique", PANIQUE), ("ORIGIN faute", FAUTE)):
+        if any(ligne.startswith(debut) for ligne in lignes):
+            return verdict
     if code is None:
         return DELAI
     if code != 0:
         return IMPOSSIBLE
-    conforme = len(lignes) == len(attendu) and all(map(re.fullmatch, attendu, lignes))
-    return REUSSI if conforme else INCORRECTE
+    return REUSSI if conforme(lignes, attendu) else INCORRECTE
+
+
+def repond(attente, verdict, trace):
+    """Vrai si une image a fait ce qu'on attendait d'elle, dernière ligne comprise."""
+    fini = verdict in (REUSSI, PANIQUE, FAUTE)
+    return verdict in attente.verdicts and (not fini or conforme(lignes_noyau(trace), attente.trace))
 
 
 def essayer(qemu, micrologiciel, source, delai, parent, attendu=SANS_PROGRAMME):
@@ -127,6 +162,8 @@ def eprouver():
     complet = ("\r\nORIGIN noyau 0.1.0\r\nORIGIN memoire 245000 Kio\r\n"
                "ORIGIN programme absent\r\nORIGIN fin\r\n")
     panique = "\r\nORIGIN noyau 0.1.0\r\n\r\nORIGIN panique panicked at src/main.rs:1:1:\r\n"
+    faute = ("\r\nORIGIN noyau 0.1.0\r\nORIGIN memoire 245000 Kio\r\n\r\n"
+             "ORIGIN faute 6 instruction invalide, en noyau+0x1a2b\r\n")
     blocage = 60  # secondes, bien au-delà du délai de ces essais
     situations = (
         ("démarrage complet", complet, 0, 0, REUSSI),
@@ -140,11 +177,29 @@ def eprouver():
         ("aucune mémoire libre", complet.replace("245000", "0"), 0, 0, INCORRECTE),
         ("panique", panique, 0, 0, PANIQUE),
         ("panique puis blocage", panique, blocage, 0, PANIQUE),
+        ("faute", faute, 0, 0, FAUTE),
+        ("faute puis blocage", faute, blocage, 0, FAUTE),
+        ("faute citée dans une ligne", complet.replace("ORIGIN fin", "> ORIGIN faute 6\r\nORIGIN fin"), 0, 0, INCORRECTE),
         ("marqueur puis blocage", complet, blocage, 0, DELAI),
         ("blocage muet", "", blocage, 0, DELAI),
         ("erreur de QEMU", complet, 0, 1, IMPOSSIBLE),
     )
     apres_un_succes = ("aucune trace après un essai réussi", None, 0, 0, INCORRECTE)
+    # Une panne provoquée doit être la bonne, au bon endroit, et rien d'autre.
+    lecture = (faute.replace("6 instruction invalide", "14 accès mémoire refusé")
+               .replace("2b", "2b, lecture en 0x700000000000, page absente"))
+    pannes = (
+        ("instruction", FAUTE, faute, True),
+        ("division", FAUTE, faute, False),
+        ("instruction", FAUTE, faute.replace("noyau+", ""), False),
+        ("instruction", FAUTE, faute + "ORIGIN fin\r\n", False),
+        ("instruction", REUSSI, faute, False),
+        ("page", FAUTE, lecture, False),
+        ("page", FAUTE, lecture.replace("lecture", "écriture"), True),
+        ("origin", REUSSI, complet, True),
+        ("vide", DELAI, "", True),
+        ("vide", REUSSI, complet, False),
+    )
     ecarts = []
 
     def exiger(nom, obtenu, attendu):
@@ -176,6 +231,8 @@ def eprouver():
             list(ensemble.map(jouer, situations))
         jouer(apres_un_succes)
         exiger("image d'origine", source.read_bytes(), b"image")
+        for nom, verdict, trace, attendu in pannes:
+            exiger("%s jugée sur %r" % (nom, trace[-60:]), repond(IMAGES[nom], verdict, trace.encode()), attendu)
         absent = base / "absent"
         for nom, qemu, fichiers, disque in (("QEMU absent", [absent], micrologiciel, source),
                                             ("micrologiciel absent", [faux], [absent, absent], source),
@@ -187,7 +244,7 @@ def eprouver():
                 exiger(nom, trouver_qemu(str(choix)), "un refus")
             except FileNotFoundError:
                 pass
-    return ecarts, len(situations) + 4
+    return ecarts, len(situations) + len(pannes) + 4
 
 
 def demarrer(noms, choix, delai):
@@ -205,14 +262,21 @@ def demarrer(noms, choix, delai):
     except image.ECHECS as erreur:
         print("Construction impossible : %s" % erreur)
         return 1
-    ecarts = 0
-    for nom in noms:
+    def jouer(nom):
         source = image.RACINE / "target" / "image" / (nom + ".img")
-        verdict, dossier, duree = essayer([qemu], micrologiciel, source, delai, image.RACINE / "target" / "demarrage")
-        ecarts += verdict not in IMAGES[nom]
-        print("\n%s : %s en %.1f s, attendu %s" % (nom, verdict, duree, " ou ".join(IMAGES[nom])))
+        return essayer([qemu], micrologiciel, source, delai, image.RACINE / "target" / "demarrage", IMAGES[nom].trace)
+
+    ecarts = 0
+    with ThreadPoolExecutor(3) as ensemble:
+        essais = list(ensemble.map(jouer, noms))
+    for nom, (verdict, dossier, duree) in zip(noms, essais):
         trace = dossier / "trace.txt"
-        for ligne in lignes_noyau(trace.read_bytes() if trace.is_file() else b""):
+        octets = trace.read_bytes() if trace.is_file() else b""
+        attendu = repond(IMAGES[nom], verdict, octets)
+        ecarts += not attendu
+        print("\n%s : %s en %.1f s, %s" % (nom, verdict, duree, "comme prévu" if attendu else "ÉCART, attendu " + (
+            " ou ".join(IMAGES[nom].verdicts) + "".join("\n  ? " + ligne for ligne in IMAGES[nom].trace))))
+        for ligne in lignes_noyau(octets):
             print("  | " + ligne)
         messages = (dossier / "qemu.txt").read_bytes().decode("utf-8", "replace").strip()
         if messages:
