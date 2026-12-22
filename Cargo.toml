@@ -1,12 +1,20 @@
 [workspace]
 resolver = "3"
-members = ["crates/nova", "crates/nova-vm"]
+members = ["crates/nova", "crates/nova-vm", "kernel"]
+# Le noyau ne tourne pas sur le PC : il se construit à part, depuis son dossier.
+default-members = ["crates/nova", "crates/nova-vm"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
 publish = false
+
+# Noyau : aucune panique ne se déroule, et un calcul qui déborde s'arrête.
+[profile.kernel]
+inherits = "release"
+panic = "abort"
+overflow-checks = true
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

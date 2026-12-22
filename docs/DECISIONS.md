@@ -120,3 +120,11 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Écarté.** Inclure le programme dans le noyau à la compilation : il faudrait reconstruire le noyau pour chaque programme. Écrire dès maintenant un pilote de disque et un lecteur FAT : beaucoup de code avant la première preuve.
 - **Conséquences.** Un seul programme par démarrage. Changer de programme ne change que l'image, le noyau reste identique octet pour octet.
 - **À revoir** avec SYS-02, qui demandera un vrai accès aux fichiers.
+
+## D-016 | Adopté le 2026-12-22 | Le noyau rejoint l'espace de travail Cargo
+
+- **Problème.** Le même code donnait deux noyaux différents selon le dossier du projet. Cargo nomme un paquet extérieur à l'espace de travail d'après son chemin complet, et ce nom change l'ordre du code dans le fichier. L'option `--remap-path-prefix` n'y peut rien.
+- **Choix.** `kernel` devient membre de l'espace de travail, hors des paquets par défaut, avec son propre profil de compilation. La seconde construction part d'une copie des sources rangée sous un autre chemin.
+- **Écarté.** Imposer le même dossier sur toutes les machines. Recopier la machine virtuelle dans le noyau.
+- **Conséquences.** Un seul `Cargo.lock`. Les commandes lancées à la racine ignorent toujours le noyau, sauf `cargo fmt`, qui le met aussi en forme. L'option `--workspace` l'inclut et échoue : ne pas l'utiliser.
+- **À revoir si** Cargo permet un jour de fixer la cible et la gestion des paniques paquet par paquet.

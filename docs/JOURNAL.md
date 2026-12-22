@@ -138,3 +138,13 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - `py -3 outils/integration.py --moteur target/release/nova.exe` : refus attendu, QEMU absent.
 - **État.** Le noyau n'a jamais démarré ni exécuté de programme : NON TESTÉ, V-08 préparée.
 - **Prochain geste.** Validation à domicile, V-01 d'abord.
+
+### 2026-12-22 10:51 UTC | S01 | OS-01 et INT-01, contrôle depuis une copie neuve
+
+- **Contrôle.** Copie neuve du dépôt envoyé (`a39e71e`) dans un autre dossier. Tous les outils Python, `cargo fmt`, `check`, `clippy` et `test --no-run`, `cargo build --release` : RÉUSSI.
+- **Défaut trouvé.** Cette copie donnait un autre noyau de contrôle, `17504b98…` au lieu de `9a3de59b…`, avec 154 octets différents sur 19 968. Cause : `crates/nova-vm` était nommé d'après son chemin complet.
+- **Rectification de l'entrée INT-01.** « Deux dossiers donnent maintenant la même empreinte » n'était vrai que par hasard. Les deux dossiers comparés avaient des identifiants internes différents, qui rangeaient le code dans le même ordre.
+- **Correction.** Le noyau rejoint l'espace de travail (D-016). Trois dossiers donnent les mêmes identifiants et le même noyau, `34515bfe…`.
+- **Épreuve renforcée.** `py -3 outils/image.py --construire --controle` compile la seconde fois depuis une copie rangée sous un nom avec espaces, accents et apostrophe, et refuse tout chemin de la machine dans le noyau : RÉUSSI, 0 écart. Avec l'ancienne structure, reconstituée dans une copie : 2 écarts, code 1.
+- **Effet de bord relevé.** `cargo clippy --workspace` inclut maintenant le noyau et échoue. Le guide donne la commande sans cette option.
+- **État.** Inchangé : le noyau n'a jamais démarré, NON TESTÉ.

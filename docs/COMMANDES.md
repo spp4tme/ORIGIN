@@ -88,8 +88,9 @@ Depuis le dossier `kernel`. La cible est donnée à la main, car la cible UEFI m
 
 | Commande | Résultat de référence sur PC-A |
 | --- | --- |
-| `cargo fmt --check` | Aucune sortie, code 0 |
-| `cargo clippy --target x86_64-pc-windows-msvc -- -D warnings` | `Finished`, aucun avertissement. De même avec `--features panic-test` |
+| `cargo clippy --profile kernel --target x86_64-pc-windows-msvc -- -D warnings` | `Finished`, aucun avertissement. De même avec `--features panic-test` |
+
+Le message `unwinding panics are not supported without std` signifie que le noyau a été compilé avec les réglages du PC. Il manque alors `--profile kernel`, ou l'option `--workspace` a été utilisée à la racine. Un éditeur qui contrôle tout l'espace de travail peut aussi l'afficher, sans conséquence.
 
 ### Compiler et contrôler NOVA
 
@@ -97,10 +98,10 @@ Prérequis : Rust 1.85 ou plus. Aucune dépendance à télécharger.
 
 | Commande | Résultat de référence sur PC-A | En cas d'échec |
 | --- | --- | --- |
-| `cargo fmt --check` | Aucune sortie, code 0 | Différences affichées : lancer `cargo fmt` |
+| `cargo fmt --check` | Aucune sortie, code 0. Couvre aussi le noyau | Différences affichées : lancer `cargo fmt` |
 | `cargo check --all-targets` | `Finished` | Erreur de compilation située |
 | `cargo test --no-run` | `Finished`, liste des binaires de test construits, aucun lancé | Erreur de compilation située |
-| `cargo clippy --workspace --all-targets -- -D warnings` | `Finished`, aucun avertissement | Avertissement traité comme une erreur, à corriger |
+| `cargo clippy --all-targets -- -D warnings` | `Finished`, aucun avertissement | Avertissement traité comme une erreur, à corriger |
 | `cargo build --release` | `Finished`, produit `target/release/nova.exe` | Erreur de compilation située |
 
 Ces contrôles ne disent rien du comportement du programme. Seul `cargo test`, plus bas, le fera.

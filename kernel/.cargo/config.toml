@@ -1,6 +1,5 @@
 [build]
 target = "x86_64-unknown-uefi"
-target-dir = "../target/kernel"
 
 # Mêmes sources, mêmes octets : /brepro remplace la date du fichier par une empreinte,
 # et /debug:none écarte le fichier de débogage, qui contient le chemin de compilation.

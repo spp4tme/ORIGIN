@@ -93,7 +93,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Deux constructions propres donnent la même empreinte, et le fichier relu dans l'image est identique à celui du compilateur. Le démarrage lui-même relève d'OS-02.
 
-**État.** A_VALIDER le 2026-12-22. Livrés : [plan](DEMARRAGE-OS.md), noyau minimal dans `kernel/`, constructeur et lecteur d'image `outils/image.py`. Testé sur PC-A avec le noyau de contrôle (D-014) : deux constructions identiques, y compris depuis un autre dossier, et fichier relu identique. Non fait : la même épreuve avec la cible UEFI, absente de PC-A. À lancer : V-06 de la [validation à domicile](VALIDATION_MAISON.md). D-010 reste proposée jusque-là.
+**État.** A_VALIDER le 2026-12-22. Livrés : [plan](DEMARRAGE-OS.md), noyau minimal dans `kernel/`, constructeur et lecteur d'image `outils/image.py`. Testé sur PC-A avec le noyau de contrôle (D-014) : deux constructions identiques, la seconde depuis une copie des sources rangée ailleurs (D-016), et fichier relu identique. Non fait : la même épreuve avec la cible UEFI, absente de PC-A. À lancer : V-06 de la [validation à domicile](VALIDATION_MAISON.md). D-010 reste proposée jusque-là.
 
 ## NOVA-04 | Bytecode versionné
 

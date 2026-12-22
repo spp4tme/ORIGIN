@@ -9,7 +9,6 @@ simple fichier. Python 3.8+, bibliothèque standard.
 """
 import argparse
 import hashlib
-import json
 import re
 import shutil
 import struct
@@ -242,16 +241,23 @@ def eprouver():
     return ecarts, len(essais)
 
 
-def compiler(cible, essai, options=()):
+def copier_sources(dossier):
+    """Copie de quoi construire le noyau, pour le compiler depuis un autre chemin."""
+    shutil.rmtree(dossier, ignore_errors=True)
+    for nom in ("crates", "kernel"):
+        shutil.copytree(str(RACINE / nom), str(dossier / nom))
+    for nom in ("Cargo.toml", "Cargo.lock"):
+        shutil.copyfile(str(RACINE / nom), str(dossier / nom))
+    return dossier
+
+
+def compiler(cible, essai, options=(), sources=RACINE):
     """Compile le noyau dans un dossier vidé avant usage."""
     dossier = RACINE / "target" / "kernel" / essai
     shutil.rmtree(dossier, ignore_errors=True)
-    # Sans ce remplacement, le noyau contiendrait le chemin du projet sur cette machine.
-    chemins = "--remap-path-prefix=%s=origin" % RACINE
-    resultat = subprocess.run(["cargo", "build", "--quiet", "--release", "--target", cible,
-                               "--target-dir", str(dossier), *options,
-                               "--config", "target.%s.rustflags=[%s]" % (cible, json.dumps(chemins))],
-                              cwd=str(RACINE / "kernel"), stderr=subprocess.PIPE)
+    resultat = subprocess.run(["cargo", "build", "--quiet", "--profile", "kernel", "--target", cible,
+                               "--target-dir", str(dossier), *options],
+                              cwd=str(sources / "kernel"), stderr=subprocess.PIPE)
     messages = resultat.stderr.decode("utf-8", "replace")
     if resultat.returncode or cible == CIBLE_UEFI:  # le contrôle signale toujours des fonctions absentes
         print(messages, end="")
@@ -260,7 +266,7 @@ def compiler(cible, essai, options=()):
     if absentes:
         raise ValueError("fonctions absentes : " + ", ".join(sorted(absentes)))
     suffixe = ".efi" if cible == CIBLE_UEFI else ".exe"
-    return (dossier / cible / "release" / ("origin-kernel" + suffixe)).read_bytes()
+    return (dossier / cible / "kernel" / ("origin-kernel" + suffixe)).read_bytes()
 
 
 def exiger_cible(cible):
@@ -275,10 +281,13 @@ def construire(controle):
     """Construit les images d'essai dans target/image et contrôle leur reproductibilité."""
     cible = CIBLE_CONTROLE if controle else CIBLE_UEFI
     exiger_cible(cible)
-    premier, second = (compiler(cible, "essai-%d" % n) for n in (1, 2))
+    ailleurs = copier_sources(RACINE / "target" / "kernel" / "sources copiées, pour l'essai 2")
+    premier, second = compiler(cible, "essai-1"), compiler(cible, "essai-2", sources=ailleurs)
     defauts = defauts_efi(premier)
     if premier != second:
         defauts.append("deux constructions donnent deux noyaux différents")
+    if any(str(chemin).encode("utf-8") in premier for chemin in (RACINE, Path.home())):
+        defauts.append("le noyau contient un chemin de cette machine")
     contenus = {"origin": {CHARGEUR: premier}, "vide": {},
                 "panique": {CHARGEUR: compiler(cible, "panique", ["--features", "panic-test"])}}
     sortie = RACINE / "target" / "image"

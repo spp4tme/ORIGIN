@@ -295,7 +295,8 @@ Cette réussite permet aussi d'adopter D-010 dans [les décisions](DECISIONS.md)
 **Si ça échoue.**
 
 - `La cible Rust x86_64-unknown-uefi n'est pas installée` : lancer la commande `rustup` du tableau.
-- `deux constructions donnent deux noyaux différents` : comparer les fichiers `origin-kernel.efi` de `target/kernel/essai-1` et `essai-2` avec `fc.exe /b`. Des écarts dans les premiers 200 octets désignent la date, ailleurs un chemin ou un identifiant de débogage. Les options sont dans `kernel/.cargo/config.toml`.
+- `deux constructions donnent deux noyaux différents` : comparer les fichiers `origin-kernel.efi` de `target/kernel/essai-1` et `essai-2` avec `fc.exe /b`. Des écarts limités aux premiers 200 octets désignent la date. Des écarts dispersés désignent un nom interne qui dépend du dossier : la seconde construction part d'une copie des sources. Voir D-016 et `kernel/.cargo/config.toml`.
+- `le noyau contient un chemin de cette machine` : une option de compilation ou un paquet hors de l'espace de travail l'y a inscrit.
 - L'empreinte du noyau diffère d'une autre machine alors que les deux constructions locales sont identiques : comparer `rustc --version` sur les deux.
 - `undefined symbol` pendant la compilation : relever le nom. Une fonction de base attendue de la cible UEFI manque.
 - Un autre `ÉCART` nomme la règle non respectée. Elle est dans `defauts_efi` ou `lire_volume`, dans `outils/image.py`.
@@ -375,7 +376,7 @@ Une fois V-07 et V-08 réussies, adopter aussi D-003 dans [les décisions](DECIS
 | Le noyau dit `programme absent` | Le micrologiciel n'a pas trouvé `ORIGIN\INIT.NVC` sur l'image |
 | Le noyau dit `programme illisible` | Le code vient du micrologiciel. Voir `read_file` dans `kernel/src/machine.rs` |
 | Fichier correct mais refusé par le noyau | Lecture incomplète. Comparer l'octet signalé à la taille du fichier |
-| Valeur ou nombre d'étapes différent de l'hôte | La machine virtuelle se comporte autrement dans le noyau : options de compilation de `kernel/Cargo.toml` |
+| Valeur ou nombre d'étapes différent de l'hôte | La machine virtuelle se comporte autrement dans le noyau : profil `kernel` du fichier `Cargo.toml` de la racine |
 
 ## Diagnostic
 

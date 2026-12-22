@@ -42,7 +42,7 @@ La commande compile le noyau deux fois depuis un dossier vide, compare les deux 
 
 Sans rien démarrer, elle vérifie l'en-tête du noyau (PE32+ pour x86-64, application EFI, aucune bibliothèque extérieure, déplaçable en mémoire, point d'entrée dans le code) et relit chaque image avec un lecteur FAT écrit à part. Le fichier relu doit être identique à celui du compilateur.
 
-Trois options du compilateur rendent les octets reproductibles, y compris d'un dossier à l'autre. `/brepro` remplace la date par une empreinte. `/debug:none` écarte le fichier de débogage, dont le chemin finissait dans le noyau. `--remap-path-prefix`, ajoutée par le script, remplace le chemin du projet par le mot `origin`.
+Trois choix rendent les octets reproductibles, y compris d'un dossier à l'autre. L'option `/brepro` remplace la date par une empreinte. L'option `/debug:none` écarte le fichier de débogage, dont le chemin finissait dans le noyau. Le noyau et `crates/nova-vm` appartiennent au même espace de travail Cargo, qui les nomme alors par leur chemin relatif et non par leur place sur le disque (D-016). Pour le vérifier, la seconde construction part d'une copie des sources rangée ailleurs.
 
 **Sans la cible UEFI**, `--construire --controle` compile le même noyau pour la cible Windows, avec l'éditeur de liens et les options de la cible UEFI (D-014). L'en-tête et le code sont vrais, mais quelques fonctions de base manquent. Ces images, nommées `controle-*.img`, éprouvent la construction. Elles ne démarreraient pas.
 
@@ -107,7 +107,7 @@ Pour chacun, `nova` compile et exécute sur l'hôte, puis une image neuve démar
 
 ## Contraintes du noyau
 
-- Il ne fait pas partie des commandes hôtes. `cargo test` ne doit jamais essayer de le construire pour Windows. `kernel/` est donc un paquet à part, avec son propre fichier `Cargo.toml`.
+- Il ne fait pas partie des commandes hôtes. `cargo test` ne doit jamais essayer de le construire pour Windows. `kernel` est donc absent des paquets par défaut de l'espace de travail. Il se construit depuis son dossier, avec le profil `kernel`.
 - Il a besoin de code `unsafe` pour parler au port série et au micrologiciel. Ces lignes restent dans `kernel/src/machine.rs`. Le reste du noyau et du projet se l'interdit.
 - Le compilateur vérifie la place de chaque champ lu dans les tables du micrologiciel. Un décalage faux appellerait une autre fonction.
 - La cible UEFI désactive par défaut MMX, SSE et le calcul flottant. NOVA n'utilise que des entiers, ce n'est pas gênant.
