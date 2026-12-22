@@ -133,7 +133,7 @@ Sur une machine qui en a le droit, donc pas PC-A. Les commandes complètes sont 
 
 | Commande | Résultat de référence sur GitHub |
 | --- | --- |
-| `cargo test` | 78 tests réussis, sous Windows et sous Linux |
+| `cargo test` | 90 tests réussis, sous Windows et sous Linux |
 | `cargo run -q -p nova -- run examples/tours.nova` | `42` |
 | `cargo run -q -p nova -- run examples/premiers.nova` | Les nombres premiers de `2` à `29`, puis `10` |
 | `cargo run -q -p nova -- run --budget 38 examples/compte-a-rebours.nova` | `3`, `2`, `1`, puis `erreur[B301]` en `2:1`, code 4. Avec 39 étapes, aucune erreur |

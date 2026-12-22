@@ -79,7 +79,11 @@ class Pilote:
                 self.reste()
             except TimeoutError:
                 raise TimeoutError("« %s » n'est jamais apparu" % motif.strip()) from None
-            time.sleep(0.05)
+            time.sleep(0.02)
+
+    def presser(self, *touches):
+        """Presse ces touches l'une après l'autre, puis les relâche. Noms de QEMU."""
+        self.ordonner("send-key", keys=[{"type": "qcode", "data": touche} for touche in touches], **{"hold-time": 2})
 
     def capturer(self, nom):
         """Fige la machine le temps de photographier son écran. Rend l'image PPM."""

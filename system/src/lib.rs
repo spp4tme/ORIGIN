@@ -9,7 +9,9 @@ mod address_space;
 mod console;
 mod font;
 mod free_pages;
+mod keyboard;
 mod memory_map;
+mod queue;
 pub mod splash;
 mod surface;
 
@@ -17,7 +19,9 @@ pub use address_space::{AddressSpace, OutOfTables, Rights};
 pub use console::{Console, Ink};
 pub use font::{GLYPH_HEIGHT, GLYPH_WIDTH, Glyph, glyph};
 pub use free_pages::{FreePages, Refused};
+pub use keyboard::{Key, Keyboard};
 pub use memory_map::{Kind, MemoryMap, Region};
+pub use queue::Queue;
 pub use surface::{BACKGROUND, Color, Surface};
 
 /// Plus petite quantité de mémoire que le processeur sait protéger.

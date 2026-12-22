@@ -42,9 +42,10 @@ Trois façons d'exécuter, à ne pas confondre :
 | Correcteur EVE | Fragment candidat, exercice, moteur au choix | Verdict motivé | `eve/banc.py`, [contrat](BANC-EVE.md) | Testé avec les témoins et avec `nova` (EVE-01) |
 | Générateur EVE | Consigne publique | Fragment candidat | À définir | Prévu, EVE-02 |
 | Noyau ORIGIN OS | `ORIGIN\INIT.NVC`, lu sur le volume de démarrage | Sortie série | `kernel`, voir le [plan](DEMARRAGE-OS.md) | Démarré dans QEMU, exécute NOVA (OS-02, INT-01) |
-| Logique du noyau | Carte de la mémoire, demandes de pages, texte à montrer | Pages prêtées, tables de pages, points à peindre | `system` | Testée (SYS-06, SYS-09), écran de démarrage à lire (SYS-10) |
+| Logique du noyau | Carte de la mémoire, demandes de pages, texte à montrer, codes du clavier | Pages prêtées, tables de pages, points à peindre, touches | `system` | Testée (SYS-06, SYS-09, SYS-10), clavier à lire (SYS-11) |
 | Constructeur d'image | Noyau compilé et fichiers à embarquer | Volume FAT16 reproductible | `outils/image.py` | Testé (OS-01) |
 | Dessin et témoin de l'écran | Tracés de la police, captures de QEMU | Fichier de la police, écarts point par point | `outils/dessin.py`, `outils/ecran.py` | Testés (SYS-09) |
+| Pilote de QEMU et table du clavier | Trace en cours, texte à taper | Touches pressées, captures | `outils/pilote.py`, `outils/clavier.py` | Testés (SYS-11) |
 | Lanceur du noyau | Images, QEMU et son micrologiciel | Verdict et trace série | `outils/demarrer.py` | Testé avec QEMU sous Linux et sous Windows (OS-02) |
 | Épreuve d'intégration | Programmes, `nova`, noyau et QEMU | Écarts entre hôte et noyau | `outils/integration.py` | Testée avec le vrai noyau (INT-01) |
 | Validation automatique | Chaque envoi de code | Résultat des validations V-01 à V-08 | `.github/workflows/validation.yml`, lue par `outils/validation.py` | En service (CI-01) |

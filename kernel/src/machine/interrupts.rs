@@ -7,7 +7,7 @@ use core::ptr;
 use origin_system::PAGE_BYTES;
 
 use super::processor::{read_register, write_register};
-use super::{clock, ports};
+use super::{clock, keyboard, ports};
 
 /// Première entrée de la table réservée au matériel. Les précédentes sont des fautes.
 pub const FIRST_VECTOR: u64 = 32;
@@ -15,6 +15,7 @@ pub const FIRST_VECTOR: u64 = 32;
 pub const LINES: u64 = 16;
 
 const CLOCK: u64 = 0;
+pub const KEYBOARD: u64 = 1;
 
 /// Chaque puce a un port de commande, suivi de son port de données.
 const FIRST_CHIP: u16 = 0x20;
@@ -30,7 +31,7 @@ pub fn start() {
 }
 
 /// Associe les lignes aux entrées 32 à 47. Le réglage d'origine les confondrait avec les
-/// fautes du processeur. Seules les lignes utilisées restent ouvertes.
+/// fautes du processeur. Seule la ligne de l'horloge reste ouverte.
 fn place_lines() {
     const RESTART: u8 = 0x11;
     const PC_MODE: u8 = 0x01;
@@ -47,6 +48,12 @@ fn place_lines() {
     }
     ports::write(FIRST_CHIP + 1, !(1 << CLOCK));
     ports::write(SECOND_CHIP + 1, !0);
+}
+
+/// Laisse passer les interruptions d'une ligne de la première puce.
+pub fn open(line: u64) {
+    let closed = ports::read(FIRST_CHIP + 1);
+    ports::write(FIRST_CHIP + 1, closed & !(1 << line));
 }
 
 /// Contrôleur propre à chaque processeur récent, placé devant le 8259.
@@ -119,6 +126,7 @@ pub fn answer(vector: u64) {
     const DONE: u8 = 0x20;
     match vector - FIRST_VECTOR {
         CLOCK => clock::advance(),
+        KEYBOARD => keyboard::collect(),
         _ => return,
     }
     ports::write(FIRST_CHIP, DONE);

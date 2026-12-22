@@ -85,7 +85,7 @@ Un exemple plus long, `examples/premiers.nova`, cherche les nombres premiers. Le
 | Contrats NOVA-0 et NOVA-1, corpus et témoins Python | oui | sans objet | oui | oui | Acquis |
 | Interpréteur NOVA et commande `nova` | oui | oui | oui | oui | Acquis pour NOVA-1 |
 | Format `.nvc`, compilateur et machine virtuelle | oui | oui | oui | oui | Acquis pour NOVA-1 |
-| Noyau ORIGIN OS, démarré dans QEMU | oui | oui | oui | oui | Fautes, horloge, mémoire et texte à l'écran acquis, écran de démarrage en validation, clavier à venir |
+| Noyau ORIGIN OS, démarré dans QEMU | oui | oui | oui | oui | Fautes, horloge, mémoire, écran et logo acquis, clavier en validation, terminal à venir |
 | Programme NOVA dans le noyau | oui | oui | oui | oui | Acquis pour NOVA-1 |
 | Correcteur EVE | oui | sans objet | oui | oui | Acquis, aucune IA branchée |
 

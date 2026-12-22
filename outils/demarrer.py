@@ -21,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable, NamedTuple
 
+import clavier
 import ecran
 import image
 import pilote
@@ -73,8 +74,9 @@ IMAGES = {
         *DEBUT, r"ORIGIN ecran \d+ x \d+", *("Ligne %d" % n for n in range(1, 61)), *(r"\x1b\[\d+m", ".{140,}") * 4,
         r"\x1b\[0m(Une ligne trop longue\. ){20}", "ORIGIN ecran pret", *FIN), scenario=ecran.verifier_essai),
     "accueil": Attente((REUSSI,), (
-        *DEBUT, r"ORIGIN accueil 128 Mémoire : [1-9]\d* Mio disponibles",
+        *DEBUT, r"ORIGIN accueil 85 Mémoire : [1-9]\d* Mio disponibles", "ORIGIN accueil 170 Clavier : prêt",
         r"ORIGIN accueil 256 Horloge : (9\d|10\d|110) tops par seconde", *FIN), scenario=ecran.verifier_accueil),
+    "clavier": Attente((REUSSI,), (*DEBUT, *clavier.trace_attendue(), *FIN), scenario=clavier.verifier_essai),
     "memoire": Attente((REUSSI,), (*DEBUT, r"ORIGIN memoire [1-9]\d* pages pretees puis rendues", *FIN)),
     "temps": Attente((REUSSI,), (*DEBUT, "ORIGIN programme [0-9A-F]{8}",
                                  "ORIGIN programme interrompu apres 2 s", *FIN)),

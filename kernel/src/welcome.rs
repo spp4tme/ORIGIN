@@ -5,37 +5,37 @@ use core::fmt::{Arguments, Result, Write};
 use origin_system::{Ink, PAGE_BYTES, Page, splash};
 
 use crate::Boot;
-use crate::machine::{Memory, Screen, Serial, clock};
+use crate::machine::{Keyboard, Memory, Screen, Serial, clock};
 
-const STEPS: usize = 2;
+const STEPS: usize = 3;
 
-/// Vérifie la machine. Chaque résultat reste affiché `pause` tops. Sans écran, les
-/// vérifications ont lieu quand même.
+/// Vérifie la machine. Chaque résultat reste affiché `pause` tops, et une touche abrège le
+/// tout. Sans écran, les vérifications ont lieu quand même.
 pub fn show(boot: &mut Boot, serial: &mut Serial, pause: u64) -> Result {
-    let mut logo = Logo::open(boot.screen.as_mut());
-    let mut announce = |logo: &mut Logo, step, text: Arguments| {
-        let place = splash::TURN * step / STEPS;
-        logo.write(text);
-        logo.reach(place);
-        writeln!(serial, "ORIGIN accueil {place} {text}")?;
-        clock::sleep(pause);
-        Ok(())
+    let keyboard = match boot.keyboard {
+        Some(_) => "prêt",
+        None => "absent",
     };
+    let mut welcome = Welcome {
+        screen: boot.screen.as_mut(),
+        keyboard: boot.keyboard.as_mut(),
+        serial,
+        pause,
+        place: 0,
+        rhythm: clock::Rhythm::new(),
+        ticks_per_second: None,
+        hurried: false,
+    };
+    welcome.open();
 
     let pages = number_every_page::<1>(&mut boot.memory);
     let mebibytes = (pages * PAGE_BYTES) >> 20;
-    announce(
-        &mut logo,
-        1,
-        format_args!("Mémoire : {mebibytes} Mio disponibles"),
-    )?;
-
-    let ticks = logo.measured_rhythm();
-    announce(
-        &mut logo,
-        2,
-        format_args!("Horloge : {ticks} tops par seconde"),
-    )
+    welcome.announce(1, format_args!("Mémoire : {mebibytes} Mio disponibles"))?;
+    welcome.announce(2, format_args!("Clavier : {keyboard}"))?;
+    match welcome.measured_rhythm() {
+        Some(ticks) => welcome.announce(3, format_args!("Horloge : {ticks} tops par seconde")),
+        None => writeln!(welcome.serial, "ORIGIN accueil abrege"),
+    }
 }
 
 /// Emprunte toute la mémoire libre, numérote les `WORDS` premiers mots de chaque page,
@@ -71,67 +71,82 @@ pub fn number_every_page<const WORDS: usize>(memory: &mut Memory) -> u64 {
     count
 }
 
-/// Logo en cours de tracé. L'horloge se vérifie pendant ce temps.
-struct Logo<'a> {
+/// Écran de démarrage en cours. Pendant ses attentes, il mesure l'horloge et guette le
+/// clavier.
+struct Welcome<'a> {
     screen: Option<&'a mut Screen>,
+    keyboard: Option<&'a mut Keyboard>,
+    serial: &'a mut Serial,
+    pause: u64,
     /// Pas déjà faits par le point lumineux.
     place: usize,
     rhythm: clock::Rhythm,
     ticks_per_second: Option<u64>,
+    /// Une touche a été tapée : plus rien n'attend.
+    hurried: bool,
 }
 
-impl<'a> Logo<'a> {
-    fn open(mut screen: Option<&'a mut Screen>) -> Self {
-        if let Some(screen) = &mut screen {
+impl Welcome<'_> {
+    fn open(&mut self) {
+        if let Some(screen) = &mut self.screen {
             splash::open(*screen);
             splash::draw(*screen, 0);
             let version = env!("CARGO_PKG_VERSION");
             splash::write(*screen, 0, Ink::Quiet, format_args!("Version {version}"));
         }
-        Logo {
-            screen,
-            place: 0,
-            rhythm: clock::Rhythm::new(),
-            ticks_per_second: None,
-        }
     }
 
-    fn write(&mut self, text: Arguments) {
+    /// Écrit le résultat d'une étape et mène le point lumineux jusqu'à elle.
+    fn announce(&mut self, step: usize, text: Arguments) -> Result {
+        let place = splash::TURN * step / STEPS;
         if let Some(screen) = &mut self.screen {
             splash::write(*screen, 1, Ink::Text, text);
         }
+        self.reach(place);
+        writeln!(self.serial, "ORIGIN accueil {place} {text}")?;
+        let end = clock::ticks() + self.pause;
+        while clock::ticks() < end && !self.hurried {
+            self.wait();
+        }
+        Ok(())
     }
 
-    /// Mène le point lumineux jusqu'à `goal`, à la même vitesse quelle que soit la lenteur
-    /// de l'affichage.
+    /// Avance à la même vitesse quelle que soit la lenteur de l'affichage.
     fn reach(&mut self, goal: usize) {
         const STEPS_PER_TICK: usize = 2;
         let mut before = clock::ticks();
         while self.place < goal {
             self.wait();
             let now = clock::ticks();
-            self.place = goal.min(self.place + STEPS_PER_TICK * (now - before) as usize);
+            let bound = STEPS_PER_TICK * (now - before) as usize;
             before = now;
+            self.place = if self.hurried {
+                goal
+            } else {
+                goal.min(self.place + bound)
+            };
             if let Some(screen) = &mut self.screen {
                 splash::draw(*screen, self.place);
             }
         }
     }
 
-    /// Attend la prochaine interruption, avec un coup d'œil au calendrier.
+    /// Attend la prochaine interruption, puis regarde le calendrier et le clavier.
     fn wait(&mut self) {
         clock::wait();
         if self.ticks_per_second.is_none() {
             self.ticks_per_second = self.rhythm.measure();
         }
+        if let Some(keyboard) = &mut self.keyboard {
+            self.hurried |= keyboard.read().is_some();
+        }
     }
 
-    fn measured_rhythm(&mut self) -> u64 {
-        loop {
-            if let Some(ticks) = self.ticks_per_second {
-                return ticks;
-            }
+    /// Rend `None` si l'utilisateur n'a pas voulu attendre la fin de la mesure.
+    fn measured_rhythm(&mut self) -> Option<u64> {
+        while self.ticks_per_second.is_none() && !self.hurried {
             self.wait();
         }
+        self.ticks_per_second.filter(|_| !self.hurried)
     }
 }

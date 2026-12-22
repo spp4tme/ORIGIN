@@ -8,6 +8,7 @@ pub mod clock;
 mod firmware;
 mod image;
 mod interrupts;
+mod keyboard;
 mod memory;
 mod ports;
 mod processor;
@@ -16,6 +17,7 @@ mod screen;
 mod serial;
 
 pub use firmware::shut_down;
+pub use keyboard::Keyboard;
 pub use memory::Memory;
 pub use processor::provoke;
 pub use reserved::Reserved;

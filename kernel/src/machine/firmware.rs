@@ -13,6 +13,7 @@ use core::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 use nova_vm::format::MAX_FILE_BYTES;
 use origin_system::MemoryMap;
 
+use super::keyboard::Keyboard;
 use super::memory::{self, Memory};
 use super::reserved::Reserved;
 use super::screen::Screen;
@@ -214,6 +215,7 @@ extern "efiapi" fn efi_main(image: Handle, system: *const SystemTable) -> ! {
     let boot = Boot {
         memory,
         screen,
+        keyboard: Keyboard::start(),
         order,
         program,
     };

@@ -19,7 +19,7 @@ import urllib.request
 from pathlib import Path
 
 RACINE = Path(__file__).resolve().parents[1]
-PATIENCE, ANNONCE, PAUSE = 15 * 60, 2 * 60, 30  # secondes
+PATIENCE, ANNONCE, PAUSE = 15 * 60, 5 * 60, 30  # secondes
 SANS_EFFET = re.compile(r"docs/.*|[^/]*\.md")  # comme « paths-ignore » dans validation.yml
 INTERNES = re.compile(r"Set up job|Complete job|Post .*")  # étapes ajoutées par GitHub
 ETATS = {"success": "réussi", "failure": "ÉCHEC", "skipped": "non fait", "cancelled": "annulé"}
@@ -64,7 +64,7 @@ def trouver(nom, commit, attendre):
             raise Inconnu("aucune exécution")
         voulue = next((e for e in executions if e["head_sha"] == commit), None)
         execution, attente = voulue or executions[0], time.monotonic() - debut
-        # Après un envoi, GitHub met quelques secondes à annoncer la nouvelle exécution.
+        # Après un envoi, GitHub met parfois quelques minutes à annoncer la nouvelle exécution.
         annoncee = voulue or attente > ANNONCE or not code_change(execution["head_sha"], commit)
         if not attendre or (annoncee and execution["status"] == "completed"):
             return execution

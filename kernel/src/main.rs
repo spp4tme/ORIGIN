@@ -14,7 +14,7 @@ use core::fmt::{self, Write};
 use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicBool, Ordering};
 
-use machine::{Memory, Screen, Serial};
+use machine::{Keyboard, Memory, Screen, Serial};
 
 /// Fichier de l'image : lu, absent, ou refusé avec un code du micrologiciel.
 pub type File = Result<Option<&'static [u8]>, usize>;
@@ -22,10 +22,11 @@ pub type File = Result<Option<&'static [u8]>, usize>;
 /// Fichier qui dit au noyau quoi faire. Sans lui, il se vérifie puis s'éteint.
 pub const ORDER_PATH: &str = "\\ORIGIN\\BOOT.TXT";
 
-/// Ce que le micrologiciel a transmis avant de s'effacer.
+/// Ce dont le noyau dispose, une fois le micrologiciel écarté.
 pub struct Boot {
     pub memory: Memory,
     pub screen: Option<Screen>,
+    pub keyboard: Option<Keyboard>,
     pub order: File,
     /// Programme NOVA livré avec l'image.
     pub program: File,

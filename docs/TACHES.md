@@ -31,9 +31,9 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | SYS-05 | VALIDE | SYS-04 | Interruptions et horloge, programme NOVA arrêté après un temps fixé | oui | oui | oui | oui |
 | SYS-06 | VALIDE | SYS-04 | Pages de mémoire distribuées et rendues, zones du noyau protégées | oui | oui | oui | oui |
 | SYS-09 | VALIDE | SYS-06 | Texte sur l'écran graphique du micrologiciel, relu au pixel près | oui | oui | oui | oui |
-| SYS-10 | A_VALIDER | SYS-05, SYS-09 | Écran de démarrage avec le logo ORIGIN | oui | oui | oui | partiel |
-| SYS-11 | EN_COURS | SYS-05 | Clavier français, touches reconnues par interruption | non | non | non | non |
-| SYS-12 | ATTENTE | SYS-10, SYS-11 | Terminal qui reste ouvert, avec ses sept commandes | non | non | non | non |
+| SYS-10 | VALIDE | SYS-05, SYS-09 | Écran de démarrage avec le logo ORIGIN | oui | oui | oui | oui |
+| SYS-11 | A_VALIDER | SYS-05 | Clavier français, touches reconnues par interruption | oui | oui | oui | partiel |
+| SYS-12 | EN_COURS | SYS-10, SYS-11 | Terminal qui reste ouvert, avec ses sept commandes | non | non | non | non |
 | SYS-13 | ATTENTE | SYS-12 | Programmes NOVA lancés depuis le terminal, interrompus au clavier | non | non | non | non |
 | SYS-14 | ATTENTE | SYS-13 | ORIGIN OS démarré sous Windows d'un double-clic | non | non | non | non |
 | SYS-07 | ATTENTE | SYS-05, SYS-06 | Plusieurs programmes NOVA à la fois, une erreur n'arrête que le sien | non | non | non | non |
@@ -297,7 +297,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Capture de QEMU identique au dessin attendu, à chaque étape. La touche qui passe l'écran sans attendre est reportée à SYS-11, où le clavier arrive.
 
-**État.** A_VALIDER depuis le 2026-12-22. Captures identiques au dessin attendu aux deux étapes, sur PC-A. Trois tests de plus attendent GitHub.
+**État.** VALIDE le 2026-12-22, [exécution n°14](https://github.com/spp4tme/ORIGIN/actions/runs/51081925297) et PC-A. Captures identiques au dessin attendu, à chaque étape et sur les deux systèmes. Preuves au [journal](JOURNAL.md), entrée SYS-10.
 
 ## SYS-11 | Clavier
 
@@ -311,7 +311,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Piste.** Contrôleur 8042, interruption 1, codes du jeu 1. Touches envoyées par QEMU avec la commande QMP `send-key`.
 
-**État.** EN_COURS depuis le 2026-12-22.
+**État.** A_VALIDER depuis le 2026-12-22. Sur PC-A, chaque touche a été pressée dans QEMU, dans chaque état, et le noyau a nommé la bonne. Douze tests de plus attendent GitHub.
 
 ## SYS-12 | Terminal interactif
 
@@ -323,7 +323,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** QEMU tape chaque commande. L'écran capturé et la trace montrent la réponse prévue, `reboot` redémarre la machine et `shutdown` l'éteint.
 
-**État.** ATTENTE de SYS-10 et SYS-11.
+**État.** EN_COURS depuis le 2026-12-22.
 
 ## SYS-13 | Programmes NOVA depuis le terminal
 

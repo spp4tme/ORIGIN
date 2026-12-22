@@ -10,7 +10,7 @@ GitHub exécute V-01 à V-08 à chaque envoi de code (D-018). Cette page sert de
 | V-07, démarrages et essais du noyau | - | Réussi, QEMU 8.2.2 | Réussi, QEMU 11.2.0 | À faire |
 | V-08, NOVA dans le noyau | - | Réussi | Réussi avec le témoin | À faire |
 
-Dernier résultat lu : [exécution n°13](https://github.com/spp4tme/ORIGIN/actions/runs/51079856464), 2026-12-22. Pour connaître le plus récent :
+Dernier résultat lu : [exécution n°14](https://github.com/spp4tme/ORIGIN/actions/runs/51081925297), 2026-12-22. Pour connaître le plus récent :
 
 ```powershell
 py -3 outils/validation.py
@@ -329,7 +329,7 @@ py -3 outils/image.py --construire
 
 **Attendu.**
 
-- Logique du noyau : trois fois `5 passed; 0 failed`, pour les tables de pages, la grille de texte et la mémoire libre, puis `3 passed; 0 failed` pour l'écran de démarrage.
+- Logique du noyau : trois fois `5 passed; 0 failed`, pour les tables de pages, la grille de texte et la mémoire libre, `12 passed; 0 failed` pour le clavier, puis `3 passed; 0 failed` pour l'écran de démarrage.
 - `Constructeur d'image : 7 volumes relus, 0 écart(s).`
 - Chaque image et son empreinte, puis `Images : deux constructions comparées, 0 écart(s).` Celle de `vide.img` est la même sur toutes les machines : `5db84269068294b75b9f68273465b74964a6a2a17237fb38ce71e1f5ad385f32`.
 - Une empreinte de noyau, à noter au journal. Avec la même version de Rust, une autre machine du même système retrouve la même. Avec Rust 1.100.1 et le code de SYS-04 : `e11c110b…` sous Windows, `074fffc6…` sous Linux.
@@ -362,7 +362,7 @@ py -3 outils/demarrer.py --demarrer
 **Attendu.**
 
 - `Lanceur :` suivi du nombre de situations, puis `0 écart(s).`
-- `origin : RÉUSSI` avec ses quatre lignes, `panique : PANIQUE` avec le fichier et la ligne de la panique, FAUTE avec le nom de la faute pour chaque accès interdit, `horloge`, `ecran`, `accueil`, `memoire` et `temps` : RÉUSSI, `vide : DÉLAI DÉPASSÉ` au bout de 10 secondes.
+- `origin : RÉUSSI` avec ses quatre lignes, `panique : PANIQUE` avec le fichier et la ligne de la panique, FAUTE avec le nom de la faute pour chaque accès interdit, `horloge`, `ecran`, `accueil`, `clavier`, `memoire` et `temps` : RÉUSSI, `vide : DÉLAI DÉPASSÉ` au bout de 10 secondes.
 - `Démarrage :` suivi du nombre d'images, puis `0 écart(s).`
 - Noter au journal la version de QEMU, la durée d'`origin` et la mémoire annoncée.
 
@@ -379,7 +379,8 @@ py -3 outils/demarrer.py --demarrer
 | TRACE INCORRECTE, lignes manquantes | Le défaut est juste après la dernière ligne reçue, dans `kernel/src/main.rs` |
 | PANIQUE sur `origin` | La ligne de panique donne le fichier et la ligne du noyau |
 | ÉCART sur `ecran`, avec des lignes marquées d'un « ! » | Chaque ligne donne la case fautive. La capture est dans le dossier de l'essai, `ecran.ppm`. Voir `system/src/console.rs` |
-| ÉCART sur `accueil`, avec des lignes marquées d'un « ! » | L'étape et le premier point faux sont donnés. Captures `accueil-128.ppm` et `accueil-256.ppm` du dossier. Voir `system/src/splash.rs` |
+| ÉCART sur `accueil`, avec des lignes marquées d'un « ! » | L'étape et le premier point faux sont donnés. Captures `accueil-85.ppm` à `accueil-256.ppm` du dossier. Voir `system/src/splash.rs` |
+| TRACE INCORRECTE sur `clavier` | Comparer `trace.txt` aux lignes attendues, marquées d'un « ? ». La première différence donne la touche. Voir `system/src/keyboard.rs` et `outils/clavier.py` |
 | TRACE INCORRECTE sur `horloge` | Moins de 90 tops : machine trop chargée, relancer cet essai seul. Aucun top : voir `kernel/src/machine/interrupts.rs` |
 
 ### V-08 | Le même programme sur le PC et dans le noyau (INT-01, NOVA-09)
@@ -463,7 +464,7 @@ cargo test -p nova nom_du_test -- --nocapture
 
 Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat attendu.
 
-### Sur GitHub, cochée d'après l'exécution n°13
+### Sur GitHub, cochée d'après l'exécution n°14
 
 - [x] **V-01, premier calcul** (NOVA-02). Débloque V-02.
   - [x] Bibliothèque : 13 tests

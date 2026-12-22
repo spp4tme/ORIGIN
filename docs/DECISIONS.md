@@ -212,3 +212,12 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Écarté.** Une police libre existante : une licence de plus à transmettre avec chaque copie. Le mode texte des anciens PC : absent avec l'UEFI. Comparer à une image rangée dans le dépôt : elle serait à refaire à chaque changement de texte.
 - **Limites.** Une seule taille de lettres. Sur un écran très fin, elles paraîtront petites. Seuls les signes dessinés s'affichent, les autres deviennent un cadre vide.
 - **À revoir** pour un écran de très haute définition, en doublant les points.
+
+## D-025 | Adopté le 2026-12-22 | Clavier du contrôleur 8042, disposition française
+
+- **Problème.** Le micrologiciel sait lire un clavier, mais ce service disparaît avec lui.
+- **Choix.** Le noyau parle au contrôleur 8042, présent dans tout PC et dans QEMU. L'interruption range chaque code dans une file sans verrou, et le noyau les traduit quand il en a le temps. La traduction est dans `system`, donc testée sur le PC.
+- **Disposition.** Celle des claviers français sous Windows. Le verrouillage des majuscules donne aussi les chiffres. Seule liberté prise : `~` et l'accent grave d'AltGr s'écrivent aussitôt, sans attendre de lettre, parce qu'ils servent surtout à programmer.
+- **Écarté.** Un clavier USB : il demande un pilote complet, bien plus gros que le reste du noyau. La disposition américaine : ce n'est pas celle d'Anthony.
+- **Limites.** Une seule disposition. Un PC récent sans contrôleur 8042 n'aurait pas de clavier. Les voyants du clavier ne suivent pas les verrouillages.
+- **À revoir** pour une seconde disposition, ou un démarrage hors de QEMU.

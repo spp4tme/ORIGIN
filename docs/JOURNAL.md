@@ -293,3 +293,13 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - **Témoin éprouvé** avec quatre dessins de plus : un juste, puis un pas de trop, un accent perdu, deux lignes échangées. Tous jugés comme prévu.
 - Dix-sept images démarrées sur PC-A : RÉUSSI, 0 écart. `cargo test --no-run`, Clippy : RÉUSSI. Trois tests de plus NON EXÉCUTÉS ici, soit 78 attendus sur GitHub.
 - **Prochain geste.** Lire l'exécution de cet envoi, puis le clavier (SYS-11).
+
+### 2026-12-22 14:33 UTC | S01 | SYS-10, clôture, puis SYS-11, clavier français
+
+- [Exécution n°14](https://github.com/spp4tme/ORIGIN/actions/runs/51081925297), commit `c561d89` : RÉUSSI, code 0. 78 tests sous Windows et sous Linux, dix-sept images, neuf programmes, 0 octet inexpliqué entre les deux noyaux. Le compte rendu des démarrages est de nouveau complet.
+- **Outil de lecture.** GitHub a mis plus de deux minutes à annoncer cette exécution, et l'attente a rendu le code 2, résultat inconnu. Délai porté à cinq minutes.
+- **SYS-11, écrit.** `kernel/src/machine/keyboard.rs` règle le contrôleur et range les codes reçus par interruption. `system/src/keyboard.rs` les traduit : disposition française, Maj, verrouillages, AltGr, Ctrl, accents circonflexe et tréma, flèches et pavé numérique. Décision D-025.
+- **Preuve.** Essai `clavier` : QEMU presse chaque touche seule, avec Maj, avec AltGr et sous verrouillage, puis les accents, les touches spéciales et le pavé. Le noyau nomme 313 touches, exactement celles de `outils/clavier.py`, une table écrite à part. RÉUSSI au premier démarrage.
+- Une touche abrège l'écran de démarrage, vérifié par le même essai. Sans contrôleur, `i8042=off`, le noyau écrit `Clavier : absent` et continue. Machine `pc` : RÉUSSI aussi.
+- `cargo test --no-run`, Clippy : RÉUSSI. Douze tests de plus NON EXÉCUTÉS ici, soit 90 attendus sur GitHub.
+- **Prochain geste.** Lire l'exécution de cet envoi, puis le terminal interactif (SYS-12).

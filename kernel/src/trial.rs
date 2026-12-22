@@ -3,7 +3,7 @@
 use core::fmt::{Result, Write};
 use core::hint::black_box;
 
-use origin_system::{Ink, Page, Surface};
+use origin_system::{Ink, Key, Page, Surface};
 
 use crate::machine::{Screen, Serial, clock, provoke};
 use crate::terminal::Terminal;
@@ -24,6 +24,7 @@ pub fn run(name: &[u8], mut boot: Boot, serial: &mut Serial) -> Result {
         b"recursion" => _ = endless_recursion(0),
         b"horloge" => return measure_clock(serial),
         b"ecran" => return fill_screen(boot.screen, serial),
+        b"clavier" => return name_keys(boot, serial),
         b"accueil" => return welcome::show(&mut boot, serial, clock::TICKS_PER_SECOND),
         b"memoire" => {
             let pages = welcome::number_every_page::<{ Page::EMPTY.0.len() }>(&mut boot.memory);
@@ -81,6 +82,24 @@ fn fill_screen(screen: Option<Screen>, serial: &mut Serial) -> Result {
     writeln!(serial, "\nORIGIN ecran pret")?;
     clock::sleep(SECONDS * clock::TICKS_PER_SECOND);
     Ok(())
+}
+
+/// Montre l'écran de démarrage, qu'une touche doit abréger. Nomme ensuite chaque touche,
+/// jusqu'à Échap.
+fn name_keys(mut boot: Boot, serial: &mut Serial) -> Result {
+    welcome::show(&mut boot, serial, 0)?;
+    let Some(mut keyboard) = boot.keyboard else {
+        return writeln!(serial, "ORIGIN clavier absent");
+    };
+    writeln!(serial, "ORIGIN clavier pret")?;
+    loop {
+        match keyboard.read() {
+            None => clock::wait(),
+            Some(Key::Escape) => return Ok(()),
+            Some(Key::Sign(sign)) => writeln!(serial, "ORIGIN touche «{sign}»")?,
+            Some(key) => writeln!(serial, "ORIGIN touche {key:?}")?,
+        }
+    }
 }
 
 /// S'appelle jusqu'à épuiser la pile.
