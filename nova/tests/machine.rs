@@ -11,7 +11,7 @@ use common::{
     assert_no_gap, cases, nova, program, project, shown, stderr, table, temporary, write_temporary,
 };
 use nova_vm::format::{CHECKSUM_BYTES, HEADER_BYTES, MAX_STACK, MAX_VARIABLES, SIGNATURE, VERSION};
-use nova_vm::{Fault, Instruction, Machine, Output, Program, Refusal, Stop};
+use nova_vm::{Fault, Instruction, Machine, Output, Program, Progress, Refusal, Stop};
 
 /// Fichier fabriqué instruction par instruction, sans calcul donc sans position.
 fn assemble(instructions: &[Instruction]) -> Vec<u8> {
@@ -38,9 +38,15 @@ fn from_hexadecimal(text: &str) -> Vec<u8> {
 
 const EXAMPLE: &str = "let tours = 6;\nprint(tours * 7);\n";
 const COUNTDOWN: &str = "examples/compte-a-rebours.nova";
+/// Une seule valeur, affichée à la dernière de ses 130 010 étapes.
+const SUM: &str = "examples/somme.nova";
+
+fn example(path: &str) -> String {
+    fs::read_to_string(project(path)).expect("exemple lisible")
+}
 
 fn countdown() -> String {
-    fs::read_to_string(project(COUNTDOWN)).expect("exemple lisible")
+    example(COUNTDOWN)
 }
 
 /// Fichiers valides : cas du langage, étapes, empreinte, octets. Ceux de version 1
@@ -169,6 +175,7 @@ fn every_prefix_and_every_flipped_bit_is_refused() {
 #[test]
 fn budget_stops_before_the_next_instruction() {
     let (straight, loops) = (compile("print(1);\nprint(2);\n"), compile(&countdown()));
+    let long = compile(&example(SUM));
     let mut machine = Machine::new();
     for (file, budget, result, position, output) in [
         (&straight, 0, "B301", "+16", ""),
@@ -180,6 +187,8 @@ fn budget_stops_before_the_next_instruction() {
         (&loops, 13, "B301", "+28", "3\n"),
         (&loops, 38, "B301", "+41", "3\n2\n1\n"),
         (&loops, 39, "ok", "-", "3\n2\n1\n"),
+        (&long, 130_009, "B301", "+88", ""),
+        (&long, 130_010, "ok", "-", "50005000\n"),
     ] {
         let program = Program::load(file).expect("fichier accepté");
         let observed = execute(&mut machine, &program, budget);
@@ -268,6 +277,121 @@ fn a_refusing_output_stops_the_program() {
     );
 }
 
+/// Sortie qui demande une pause après chaque valeur, si elle est lente.
+struct Values {
+    shown: Vec<String>,
+    slow: bool,
+}
+
+impl Values {
+    fn new(slow: bool) -> Self {
+        let shown = Vec::new();
+        Values { shown, slow }
+    }
+}
+
+impl Output for Values {
+    type Error = &'static str;
+
+    fn print(&mut self, value: impl Display) -> Result<(), &'static str> {
+        self.shown.push(value.to_string());
+        Ok(())
+    }
+
+    fn is_full(&self) -> bool {
+        self.slow
+    }
+}
+
+#[test]
+fn a_full_output_pauses_the_program_without_losing_a_value() {
+    let mut machine = Machine::new();
+    let mut pauses = 0;
+    for [name, steps, _, bytes] in &valid_files() {
+        let file = from_hexadecimal(bytes);
+        let program = Program::load(&file).expect("fichier accepté");
+        let whole = execute(&mut machine, &program, NO_LIMIT);
+        let mut slow = Values::new(true);
+        machine.restart();
+        let result = loop {
+            let before = slow.shown.len();
+            match machine.advance(&program, &mut slow, NO_LIMIT) {
+                Ok(Progress::Paused) => {
+                    assert_eq!(
+                        slow.shown.len(),
+                        before + 1,
+                        "{name} : une valeur par pause"
+                    );
+                    pauses += 1;
+                }
+                Ok(Progress::Finished) => break "ok",
+                Err(Stop::Failed { failure, .. }) => break failure.code(),
+                Err(stop) => panic!("{name} : {stop}"),
+            }
+        };
+        let output: String = slow
+            .shown
+            .iter()
+            .map(|value| format!("{value}\n"))
+            .collect();
+        assert_eq!((result, output), (whole.result.as_str(), whole.output));
+        assert_eq!(machine.steps().to_string(), *steps, "{name}");
+    }
+    assert!(pauses > 100, "{pauses} pauses seulement");
+}
+
+/// Une pause n'est pas la fin du budget, et une dernière valeur affichée à la dernière étape
+/// permise n'en accorde pas une de plus.
+#[test]
+fn a_full_output_does_not_change_the_budget() {
+    let file = compile(&countdown());
+    let program = Program::load(&file).expect("fichier accepté");
+    for (budget, expected) in [(39, None), (38, Some("+41")), (12, Some("+64"))] {
+        let result = Machine::new().run(&program, &mut Values::new(true), budget);
+        let place = result.map_err(|stop| match stop {
+            Stop::Failed { place, .. } => place.to_string(),
+            stop => stop.to_string(),
+        });
+        assert_eq!(place.err().as_deref(), expected, "budget {budget}");
+    }
+}
+
+#[test]
+fn every_stop_is_explained_in_its_own_words() {
+    let file = compile("print(1);\nprint(2 / 0);\n");
+    let program = Program::load(&file).expect("fichier accepté");
+    let stop = Machine::new().run(&program, &mut Values::new(true), NO_LIMIT);
+    let failed = stop.expect_err("division par zéro");
+    let texts = [failed, Stop::Output("disque plein"), Stop::Broken].map(|stop| stop.to_string());
+    assert_eq!(
+        texts,
+        [
+            "2:9: erreur[N502]: division par zéro, 2 / 0",
+            "affichage refusé par la sortie",
+            "défaut interne de la machine virtuelle",
+        ]
+    );
+}
+
+/// Une machine qui change de programme en route n'a plus rien de cohérent : elle le dit, sans
+/// paniquer ni sortir de sa mémoire.
+#[test]
+fn a_machine_moved_to_another_program_is_broken() {
+    let (long, short) = (compile(&countdown()), compile("print(1);\n"));
+    let long = Program::load(&long).expect("fichier accepté");
+    let short = Program::load(&short).expect("fichier accepté");
+    let mut machine = Machine::new();
+    let mut slow = Values::new(true);
+    assert_eq!(
+        machine.advance(&long, &mut slow, NO_LIMIT),
+        Ok(Progress::Paused)
+    );
+    assert_eq!(
+        machine.advance(&short, &mut slow, NO_LIMIT),
+        Err(Stop::Broken)
+    );
+}
+
 #[test]
 fn a_machine_forgets_the_previous_program() {
     let interrupted = compile("let a = 5;\nprint(a + (9223372036854775807 + a));\n");
@@ -304,6 +428,36 @@ fn a_paused_machine_resumes_where_it_stopped() {
         execute_in_slices(&mut machine, &program, steps, 5),
         Some(whole)
     );
+}
+
+/// Une tranche s'arrête à l'étape dite. Une tranche vide ne fait rien, sauf constater la fin.
+#[test]
+fn a_slice_stops_at_its_exact_step() {
+    const STEPS: u64 = 130_010;
+    let file = compile(&example(SUM));
+    let program = Program::load(&file).expect("fichier accepté");
+    let mut machine = Machine::new();
+    for slice in [1, 999, 1_000, 1_001, STEPS - 1, STEPS] {
+        let mut output = Values::new(false);
+        machine.restart();
+        let mut expected = 0;
+        loop {
+            let empty = machine.advance(&program, &mut output, 0);
+            assert_eq!(machine.steps(), expected, "tranches de {slice}");
+            if empty == Ok(Progress::Finished) {
+                break;
+            }
+            let progress = machine.advance(&program, &mut output, slice);
+            expected = STEPS.min(expected + slice);
+            let finished = expected == STEPS;
+            assert_eq!(progress == Ok(Progress::Finished), finished, "{expected}");
+            assert_eq!(output.shown.len(), usize::from(finished), "{expected}");
+        }
+        assert_eq!(
+            (expected, output.shown),
+            (STEPS, vec!["50005000".to_string()])
+        );
+    }
 }
 
 /// Compile un source avec la commande, puis efface le source.

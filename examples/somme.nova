@@ -1,0 +1,7 @@
+let mut n = 0;
+let mut total = 0;
+while n < 10000 {
+    n = n + 1;
+    total = total + n;
+}
+print(total);

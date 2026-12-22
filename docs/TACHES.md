@@ -36,7 +36,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | SYS-12 | VALIDE | SYS-10, SYS-11 | Terminal qui reste ouvert, avec ses sept commandes | oui | oui | oui | oui |
 | SYS-13 | VALIDE | SYS-12 | Programmes NOVA lancés depuis le terminal, interrompus au clavier | oui | oui | oui | oui |
 | SYS-14 | VALIDE | SYS-13 | ORIGIN OS démarré sous Windows d'un double-clic | oui | - | oui | oui |
-| SYS-07 | EN_COURS | SYS-05, SYS-06 | Plusieurs programmes NOVA à la fois, une erreur n'arrête que le sien | non | non | non | non |
+| SYS-07 | EN_COURS | SYS-05, SYS-06 | Plusieurs programmes NOVA à la fois, une erreur n'arrête que le sien | oui | oui | oui | oui |
 | SYS-08 | ATTENTE | SYS-07 | Programmes sans les droits du noyau, appels système contrôlés | non | non | non | non |
 | SYS-01 | ATTENTE | SYS-08 | Temps, mémoire, tâches et isolation : réunit SYS-04 à SYS-08 | non | non | non | non |
 | SYS-02 | ATTENTE | SYS-01, SYS-13 | Fichiers modifiables, shell complet et programmes utilisateurs | non | non | non | non |
@@ -358,10 +358,21 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 1. Une machine NOVA par programme, avancée tour à tour par tranches. Le terminal répond pendant ce temps.
 2. Lancer un programme sans l'attendre, montrer ceux qui tournent, en arrêter un. Sa sortie dit de qui elle vient.
 
-**Preuve.** Un calcul finit avec le résultat de `nova exec` pendant que deux boucles sans fin tournent. Une division par zéro n'arrête que son programme.
+**Preuve.** Un calcul finit avec le résultat de `nova exec` pendant que deux boucles sans fin tournent. Une division par zéro n'arrête que son programme. Le terminal reste utilisable et la mémoire revient.
 
-**Piste.** `Machine::advance` rend déjà la main entre deux tranches. Une machine occupe environ 10 Kio : la placer dans des pages prêtées par `Memory`.
+**Fait.** Politique de partage et numéros dans `system/src/tasks.rs`, commandes `start`, `jobs` et `stop`, machines NOVA dans des pages prêtées (`kernel/src/jobs.rs`), décision D-029. Avant cela, deux défauts des outils corrigés : programmes de même nom, image sans programme.
 
-**Ordre des travaux.** D'abord deux défauts des outils, relevés avant ce lot : `outils/ouvrir.py` remplace en silence un programme de même nom, `outils/session.py` échoue sur une image sans programme. Ensuite la politique de partage dans `system`, le terminal dans `kernel/src/session.rs`, puis la démonstration `taches` dans un seul démarrage.
+**Où est la preuve.**
 
-**État.** EN_COURS depuis le 2026-12-22, session S02, sur PC-B.
+| Propriété | Contrôle |
+| --- | --- |
+| Chaque tâche a son tour, attente bornée à sept tours | `system/tests/tasks.rs`, modèle naïf et pire cas |
+| Un numéro ne sert qu'une fois, saturation comprise | Même fichier, et `taches.img` |
+| Un programme découpé en tranches de 1 à 100 000 étapes donne le même résultat que d'une traite | `nova/tests/machine.rs`, `system/tests/tasks.rs` |
+| `somme`, `division` et un bavard justes à côté de deux boucles, écran et curseur compris | `taches.img`, avec `outils/taches.py` |
+| Mémoire rendue, refus sans dégât quand elle manque | `etroit.img` |
+| Le témoin ne se laisse pas tromper | `py -3 outils/taches.py`, vingt-quatre défauts |
+
+**Pas démontré.** Aucune isolation par le processeur : c'est SYS-08. Au vrai clavier : fiche V-09, NON TESTÉ.
+
+**État.** EN_COURS depuis le 2026-12-22, session S02, sur PC-B. Tout réussit ici, il reste à lire l'exécution de GitHub.

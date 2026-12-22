@@ -5,9 +5,9 @@ use core::hint::black_box;
 
 use origin_system::{Ink, Key, Page, Surface};
 
-use crate::machine::{Screen, Serial, clock, provoke};
+use crate::machine::{Memory, Screen, Serial, clock, provoke};
 use crate::terminal::Terminal;
-use crate::{Boot, program, welcome};
+use crate::{Boot, program, session, welcome};
 
 /// Fait l'essai `name`. Une panne volontaire ne revient pas ici.
 pub fn run(name: &[u8], mut boot: Boot, serial: &mut Serial) -> Result {
@@ -32,9 +32,22 @@ pub fn run(name: &[u8], mut boot: Boot, serial: &mut Serial) -> Result {
             return writeln!(serial, "ORIGIN memoire {pages} pages pretees puis rendues");
         }
         b"temps" => return program::report(boot.program, serial, program::Limit::Seconds(2)),
+        b"etroit" => {
+            // De quoi lancer deux tâches de trois pages, pas une troisième.
+            leave_only(&mut boot.memory, 7);
+            return session::run(boot, serial);
+        }
         _ => return writeln!(serial, "ORIGIN essai inconnu"),
     }
     writeln!(serial, "ORIGIN essai sans effet")
+}
+
+/// Prend toute la mémoire libre, sauf ces pages.
+fn leave_only(memory: &mut Memory, pages: usize) {
+    let block = memory.lend(memory.largest()).expect("mémoire vide");
+    let (left, _) = block.split_at_mut(pages);
+    while memory.lend(memory.largest()).is_some() {}
+    memory.give_back(left).expect("ces pages étaient prêtées");
 }
 
 fn measure_clock(serial: &mut Serial) -> Result {

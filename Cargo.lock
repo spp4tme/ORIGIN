@@ -24,3 +24,7 @@ dependencies = [
 [[package]]
 name = "origin-system"
 version = "0.1.0"
+dependencies = [
+ "nova",
+ "nova-vm",
+]

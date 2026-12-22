@@ -1,8 +1,9 @@
 //! Ce que voit l'utilisateur : l'écran, et sa copie sur le port série.
 
-use core::fmt::{Result, Write};
+use core::fmt::{Arguments, Result, Write};
+use core::mem::replace;
 
-use origin_system::Console;
+use origin_system::{Column, Console, ERASE_REST};
 
 use crate::machine::{Reserved, Screen, Serial};
 
@@ -14,6 +15,8 @@ pub struct Terminal {
     serial: Serial,
     /// Absent, le port série suffit.
     screen: Option<(&'static mut Console, Screen)>,
+    /// L'utilisateur tape sur la dernière ligne.
+    pub typing: bool,
 }
 
 impl Terminal {
@@ -27,12 +30,22 @@ impl Terminal {
         Terminal {
             serial: Serial::open(),
             screen,
+            typing: false,
         }
     }
 
     /// Signes d'une ligne de l'écran, s'il y en a un.
     pub fn columns(&self) -> Option<usize> {
         self.screen.as_ref().map(|(console, _)| console.size().0)
+    }
+
+    /// Écrit une ligne entière. Celle que tape l'utilisateur lui laisse la place, et `typing`
+    /// devient faux : il faudra la récrire.
+    pub fn insert(&mut self, line: Arguments) -> Result {
+        if replace(&mut self.typing, false) {
+            write!(self, "{}{ERASE_REST}", Column(0))?;
+        }
+        writeln!(self, "{line}")
     }
 
     /// Montre à l'écran ce qui a été écrit, avec le curseur s'il est demandé.

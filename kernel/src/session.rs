@@ -1,14 +1,17 @@
 //! Mode interactif : l'écran de démarrage, puis un terminal qui répond aux commandes
 //! jusqu'à l'extinction.
 
-use core::fmt::{Result, Write};
+use core::fmt::{self, Result, Write};
+use core::iter;
 
-use nova_vm::Machine;
+use nova_vm::{Machine, Program, Progress};
 use origin_system::Ink::{Accent, Error, Quiet, Text};
-use origin_system::command::{Command, HELP, parse};
-use origin_system::{CLEAR, Column, Duration, ERASE_REST, Edit, Editor, Size};
+use origin_system::command::{Command, HELP, Word, parse};
+use origin_system::{CLEAR, Column, Duration, ERASE_REST, Edit, Editor, End, Key, Size};
 
+use crate::jobs::Jobs;
 use crate::machine::{self, Keyboard, Leave, Memory, Serial, clock};
+use crate::program::{Conclusion, SLICE};
 use crate::terminal::Terminal;
 use crate::{Boot, Programs, program, welcome};
 
@@ -29,9 +32,12 @@ pub fn run(mut boot: Boot, serial: &mut Serial) -> Result {
         // La dernière colonne reste libre pour le curseur.
         editor: Editor::new(columns.saturating_sub(PROMPT.len() + 1)),
         terminal,
+        free_before_jobs: boot.memory.free_kib(),
         memory: boot.memory,
         programs: boot.programs,
         machine: program::machine(),
+        jobs: Jobs::new(),
+        next_image: 0,
     };
     session.greet()?;
     match boot.keyboard {
@@ -47,8 +53,14 @@ struct Session {
     editor: Editor,
     terminal: Terminal,
     memory: Memory,
+    /// Ce que les tâches occupent se mesure par rapport à cette quantité, en Kio.
+    free_before_jobs: u64,
     programs: Programs,
+    /// Celle du programme que l'utilisateur attend.
     machine: &'static mut Machine,
+    jobs: Jobs,
+    /// Top d'horloge de la prochaine image, quand des programmes avancent.
+    next_image: u64,
 }
 
 impl Session {
@@ -78,8 +90,7 @@ impl Session {
         self.prompt()?;
         loop {
             let Some(key) = keyboard.read() else {
-                self.terminal.refresh(true);
-                clock::wait();
+                self.wait_for_key()?;
                 continue;
             };
             let end = Column(PROMPT.len() + self.editor.text().len());
@@ -87,7 +98,10 @@ impl Session {
                 Edit::Nothing => {}
                 Edit::Added(sign) => self.terminal.write_char(sign)?,
                 Edit::Changed => self.show_line()?,
-                Edit::Entered => return writeln!(self.terminal),
+                Edit::Entered => {
+                    self.terminal.typing = false;
+                    return writeln!(self.terminal);
+                }
                 Edit::Abandoned => {
                     writeln!(self.terminal, "{end}{Quiet}^C{Text}")?;
                     self.prompt()?;
@@ -101,7 +115,39 @@ impl Session {
         }
     }
 
+    /// Emploie le temps avant la prochaine touche : les tâches avancent, l'écran suit. S'il
+    /// n'y a rien à faire, le processeur se repose.
+    fn wait_for_key(&mut self) -> Result {
+        let image = self.image_is_due();
+        self.jobs.round(&mut self.memory, &mut self.terminal)?;
+        if !self.terminal.typing {
+            self.prompt()?;
+            self.show_line()?;
+        }
+        let rest = !self.jobs.are_ready();
+        if image || rest {
+            self.terminal.refresh(true);
+        }
+        if rest {
+            clock::wait();
+        }
+        Ok(())
+    }
+
+    /// Vrai au début de chaque image. Une tâche qui attendait l'écran peut alors y écrire.
+    fn image_is_due(&mut self) -> bool {
+        const TICKS: u64 = 4; // laissés aux programmes entre deux images
+        let now = clock::ticks();
+        let due = now >= self.next_image;
+        if due {
+            self.next_image = now + TICKS;
+            self.jobs.wake();
+        }
+        due
+    }
+
     fn prompt(&mut self) -> Result {
+        self.terminal.typing = true;
         write!(self.terminal, "{Accent}{PROMPT}{Text}")
     }
 
@@ -129,23 +175,29 @@ impl Session {
         match command {
             Command::Help => {
                 for (usage, role) in HELP {
-                    writeln!(terminal, "  {Accent}{usage:<10}{Text}{role}")?;
+                    writeln!(terminal, "  {Accent}{usage:<13}{Text}{role}")?;
                 }
                 writeln!(
                     terminal,
-                    "{Quiet}Flèches haut et bas : lignes précédentes. Ctrl+C : abandonner la ligne. Ctrl+L : vider l'écran.{Text}"
+                    "{Quiet}Flèches haut et bas : lignes précédentes. Ctrl+L : vider l'écran."
+                )?;
+                writeln!(
+                    terminal,
+                    "Ctrl+C : interrompre un programme lancé avec run, ou abandonner la ligne. Les tâches continuent.{Text}"
                 )
             }
             Command::Clear => terminal.write_str(CLEAR),
             Command::Programs => list(terminal, self.programs),
-            Command::Run(name) => match self.programs.map(|library| library.find(name)) {
-                Ok(Some(file)) => program::run(file, self.machine, terminal, keyboard),
-                Ok(None) => writeln!(
-                    terminal,
-                    "{Error}Programme inconnu : « {name} ».{Text} Tapez programs pour voir les programmes."
-                ),
-                Err(status) => report_unreadable(terminal, status),
+            Command::Run(name) => match find(terminal, self.programs, name)? {
+                Some((_, file)) => self.run_in_front(file, keyboard),
+                None => Ok(()),
             },
+            Command::Start(name) => match find(terminal, self.programs, name)? {
+                Some((name, file)) => self.jobs.start(name, file, &mut self.memory, terminal),
+                None => Ok(()),
+            },
+            Command::Jobs => self.jobs.list(terminal),
+            Command::Stop(id) => self.jobs.stop(id, &mut self.memory, terminal),
             Command::Version => {
                 let bytecode = nova_vm::format::VERSION;
                 writeln!(terminal, "ORIGIN OS {VERSION}, noyau x86-64")?;
@@ -153,8 +205,10 @@ impl Session {
             }
             Command::Memory => {
                 let (free, total) = (self.memory.free_kib(), self.memory.total_kib());
+                let jobs = self.free_before_jobs - free;
                 writeln!(terminal, "Libre    {} sur {}", Size(free), Size(total))?;
-                writeln!(terminal, "Occupée  {}", Size(total - free))
+                writeln!(terminal, "Occupée  {}", Size(total - free))?;
+                writeln!(terminal, "Tâches   {jobs} Kio")
             }
             Command::Uptime => {
                 let seconds = clock::ticks() / clock::TICKS_PER_SECOND;
@@ -165,11 +219,63 @@ impl Session {
         }
     }
 
+    /// Exécute un programme devant l'utilisateur, jusqu'à sa fin ou jusqu'à Ctrl+C. Les
+    /// tâches avancent autant que lui.
+    fn run_in_front(&mut self, file: &[u8], keyboard: &mut Keyboard) -> Result {
+        let program = match Program::load(file) {
+            Ok(program) => program,
+            Err(refusal) => return writeln!(self.terminal, "{Error}{refusal}{Text}"),
+        };
+        self.machine.restart();
+        let end = loop {
+            let progress = self.machine.advance(&program, &mut self.terminal, SLICE);
+            match progress {
+                Ok(Progress::Paused) => {}
+                Ok(Progress::Finished) => break End::Finished,
+                Err(stop) => break End::Failed(stop),
+            }
+            let image = self.image_is_due();
+            self.jobs.round(&mut self.memory, &mut self.terminal)?;
+            if image {
+                self.terminal.refresh(false);
+            }
+            // Les autres touches tapées pendant un programme sont perdues.
+            if iter::from_fn(|| keyboard.read()).any(|key| key == Key::Control('c')) {
+                writeln!(self.terminal, "{Quiet}^C{Text}")?;
+                break End::Stopped;
+            }
+        };
+        let conclusion = Conclusion(end, self.machine.steps());
+        writeln!(self.terminal, "{conclusion}")
+    }
+
     fn leave(&mut self, farewell: &str, how: Leave) -> Result {
         writeln!(self.terminal, "{farewell}")?;
         self.terminal.refresh(false);
         machine::leave(how)
     }
+}
+
+/// Cherche un programme, ou dit qu'il n'existe pas.
+fn find(
+    terminal: &mut Terminal,
+    programs: Programs,
+    name: Word,
+) -> core::result::Result<Option<(Word<'static>, &'static [u8])>, fmt::Error> {
+    let found = match programs {
+        Ok(library) => library.find(name),
+        Err(status) => {
+            report_unreadable(terminal, status)?;
+            return Ok(None);
+        }
+    };
+    if found.is_none() {
+        writeln!(
+            terminal,
+            "{Error}Programme inconnu : « {name} ».{Text} Tapez programs pour voir les programmes."
+        )?;
+    }
+    Ok(found)
 }
 
 /// Montre le nom et la taille de chaque programme.
@@ -198,7 +304,7 @@ fn list(terminal: &mut Terminal, programs: Programs) -> Result {
     }
     writeln!(
         terminal,
-        "{Quiet}Pour en exécuter un : run, puis son nom.{Text}"
+        "{Quiet}Pour en exécuter un : run, puis son nom. En arrière-plan : start, puis son nom.{Text}"
     )
 }
 

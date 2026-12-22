@@ -17,12 +17,19 @@ Sous Windows, double-cliquer sur `ORIGIN.cmd`. ORIGIN OS s'ouvre dans une fenêt
 origin> programs
   compte-a-rebours       96 octets
   premiers              298 octets
+  somme                 130 octets
   tours                  59 octets
-Pour en exécuter un : run, puis son nom.
+Pour en exécuter un : run, puis son nom. En arrière-plan : start, puis son nom.
+origin> start somme
+[1 somme] Lancé.
 origin> run tours
 42
 Terminé. Étapes : 6.
+[1 somme] 50005000
+[1 somme] Terminé. Étapes : 130 010.
 ```
+
+Huit programmes peuvent avancer en arrière-plan pendant que l'on tape. `.\ORIGIN.cmd --demo` ouvre une démonstration, avec des boucles sans fin et une erreur qui n'arrête que son programme.
 
 Il faut Python, Rust et QEMU. S'il en manque un, le lanceur donne la commande qui l'installe. La suite est dans [le mode d'emploi](docs/ORIGIN-OS.md).
 
@@ -102,7 +109,7 @@ Un exemple plus long, `examples/premiers.nova`, cherche les nombres premiers. Le
 | Contrats NOVA-0 et NOVA-1, corpus et témoins Python | oui | sans objet | oui | oui | Acquis |
 | Interpréteur NOVA et commande `nova` | oui | oui | oui | oui | Acquis pour NOVA-1 |
 | Format `.nvc`, compilateur et machine virtuelle | oui | oui | oui | oui | Acquis pour NOVA-1 |
-| Noyau ORIGIN OS, démarré dans QEMU | oui | oui | oui | oui | Acquis : terminal interactif, programmes NOVA et lanceur Windows |
+| Noyau ORIGIN OS, démarré dans QEMU | oui | oui | oui | oui | Acquis : terminal interactif, plusieurs programmes NOVA à la fois et lanceur Windows |
 | Programme NOVA dans le noyau | oui | oui | oui | oui | Acquis pour NOVA-1 |
 | Correcteur EVE | oui | sans objet | oui | oui | Acquis, aucune IA branchée |
 

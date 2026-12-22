@@ -250,3 +250,15 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Écarté.** Un exécutable : la protection de Windows le bloquerait. L'accélération matérielle WHPX de QEMU : il faudrait activer une fonction de Windows, et le noyau est assez rapide sans elle.
 - **Conséquences.** Python, Rust et QEMU sont nécessaires pour ouvrir ORIGIN OS.
 - **À revoir** pour donner ORIGIN OS à quelqu'un qui ne développe pas : une image toute prête suffirait alors.
+
+## D-029 | Adopté le 2026-12-22 | Des tâches à tour de rôle, une ligne par image
+
+- **Problème.** Faire avancer plusieurs programmes sur un seul cœur, garder un terminal réactif, et qu'un programme n'en gêne jamais un autre.
+- **Partage.** Une file. La première tâche prête avance de 1 000 étapes, puis passe derrière les autres. Avec huit tâches, aucune n'attend donc plus de sept tours. C'est une équité en tours, pas en durée : un tour qui affiche une ligne dure plus longtemps qu'un tour de calcul. Rien n'est interrompu de force, la machine virtuelle compte ses étapes et rend la main.
+- **Affichage.** Une tâche écrit une ligne par image au plus, soit 25 par seconde, puis attend la suivante. Rien ne se perd, il n'y a donc aucune ligne omise à compter, et le dernier message d'une tâche s'affiche toujours. La ligne que tape l'utilisateur s'efface, puis revient avec son curseur.
+- **Numéros.** De 1 à 4 294 967 295, jamais donnés deux fois. Ensuite, `start` refuse. L'indice d'une place dans le tableau ne sort pas du noyau.
+- **Mémoire.** Une machine NOVA occupe 10 264 octets. Chaque tâche emprunte trois pages, rendues dès qu'elle finit.
+- **Budget.** Aucun en arrière-plan, comme avec `run` : une fin de tour n'est pas une limite. La commande `nova` et la validation automatique gardent leurs dix millions d'étapes.
+- **Écarté.** Un tableau de huit machines dans le noyau : plus simple et sans code `unsafe`, mais 80 Kio pris en permanence, et à défaire pour SYS-08, qui donnera à chaque tâche ses propres pages. Jeter les lignes d'une tâche trop bavarde : ses résultats seraient incomplets. Choisir selon l'ordre des numéros : des tâches lancées sans cesse pourraient passer devant une ancienne.
+- **Limites.** Une tâche garde les droits du noyau. Huit au plus. Une tâche très bavarde devient lente.
+- **À revoir** avec SYS-08, puis avec un second cœur.

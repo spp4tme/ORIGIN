@@ -11,6 +11,12 @@ pub trait Output {
 
     /// Affiche un entier ou un booléen, puis passe à la ligne.
     fn print(&mut self, value: impl fmt::Display) -> Result<(), Self::Error>;
+
+    /// Vrai si la machine doit rendre la main après cet affichage. Une sortie lente freine
+    /// ainsi un programme bavard sans perdre une seule valeur.
+    fn is_full(&self) -> bool {
+        false
+    }
 }
 
 /// Arrêt avant la fin du programme. Les affichages déjà faits restent acquis.
@@ -25,6 +31,19 @@ pub enum Stop<E> {
     /// Situation impossible après le contrôle du fichier. C'est un défaut de la
     /// machine, signalé au lieu de provoquer une panique.
     Broken,
+}
+
+impl<E> fmt::Display for Stop<E> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Stop::Failed { place, failure } => {
+                let code = failure.code();
+                write!(formatter, "{place}: erreur[{code}]: {failure}")
+            }
+            Stop::Output(_) => formatter.write_str("affichage refusé par la sortie"),
+            Stop::Broken => formatter.write_str("défaut interne de la machine virtuelle"),
+        }
+    }
 }
 
 /// Endroit signalé par un échec.
@@ -88,13 +107,16 @@ impl Machine {
         budget: u64,
     ) -> Result<(), Stop<O::Error>> {
         self.restart();
-        match self.advance(program, output, budget)? {
-            Progress::Finished => Ok(()),
-            Progress::Paused => Err(Stop::Failed {
-                place: Place::File(HEADER_BYTES + self.place),
-                failure: Failure::BudgetExhausted { budget },
-            }),
+        while self.advance(program, output, budget - self.steps)? == Progress::Paused {
+            // Une sortie pleine rend aussi la main : seul un budget dépensé arrête tout.
+            if self.steps == budget {
+                return Err(Stop::Failed {
+                    place: Place::File(HEADER_BYTES + self.place),
+                    failure: Failure::BudgetExhausted { budget },
+                });
+            }
         }
+        Ok(())
     }
 
     /// Prépare la machine à exécuter un programme depuis son début.
@@ -105,9 +127,10 @@ impl Machine {
         self.steps = 0;
     }
 
-    /// Avance d'au plus `steps` étapes dans `program`, puis rend la main. Plusieurs
-    /// tranches donnent le même résultat qu'une seule. Le programme reste le même
-    /// depuis `restart`, et ne reprend pas après une erreur.
+    /// Avance d'au plus `steps` étapes dans `program`, puis rend la main. Elle la rend
+    /// plus tôt si la sortie est pleine. Plusieurs tranches donnent le même résultat
+    /// qu'une seule. Le programme reste le même depuis `restart`, et ne reprend pas après
+    /// une erreur.
     pub fn advance<O: Output>(
         &mut self,
         program: &Program,
@@ -163,9 +186,17 @@ impl Machine {
                     let value = self.pop()?;
                     self.push(i64::from(value == 0))?;
                 }
-                Instruction::Print => output.print(self.pop()?).map_err(Stop::Output)?,
-                Instruction::PrintBoolean => {
-                    output.print(self.pop()? != 0).map_err(Stop::Output)?;
+                Instruction::Print | Instruction::PrintBoolean => {
+                    let value = self.pop()?;
+                    let printed = match instruction {
+                        Instruction::Print => output.print(value),
+                        _ => output.print(value != 0),
+                    };
+                    printed.map_err(Stop::Output)?;
+                    if output.is_full() {
+                        self.place = next;
+                        return Ok(Progress::Paused);
+                    }
                 }
                 Instruction::Jump(number) => next = target(number)?,
                 Instruction::JumpIfZero(number) => {

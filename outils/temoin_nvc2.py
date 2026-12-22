@@ -260,8 +260,8 @@ def calculer(nom, a, b):
             GT: a > b, GE: a >= b}[nom] + 0
 
 
-def executer(octets, budget=nova1.BUDGET):
-    """Renvoie (résultat, position ou octet, sortie, étapes)."""
+def executer(octets, budget=nova1.BUDGET, instants=None):
+    """Renvoie (résultat, position ou octet, sortie, étapes). `instants` reçoit l'étape de chaque affichage."""
     if version_1(octets):
         return nvc1.executer(octets, budget)
     try:
@@ -284,10 +284,11 @@ def executer(octets, budget=nova1.BUDGET):
             pile.append(variables[operande])
         elif nom == STORE:
             variables[operande] = pile.pop()
-        elif nom == PRINT:
-            sortie.append("%d\n" % pile.pop())
-        elif nom == PRINTB:
-            sortie.append("true\n" if pile.pop() else "false\n")
+        elif nom in (PRINT, PRINTB):
+            valeur = pile.pop()
+            sortie.append("%d\n" % valeur if nom == PRINT else "true\n" if valeur else "false\n")
+            if instants is not None:
+                instants.append(etapes)
         elif nom == NOT:
             pile.append(int(pile.pop() == 0))
         elif nom == JUMP:

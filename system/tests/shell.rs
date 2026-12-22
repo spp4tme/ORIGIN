@@ -167,18 +167,18 @@ fn commands_are_understood() {
         let line: Vec<char> = line.chars().collect();
         match parse(&line) {
             Ok(Some(Command::Run(name))) => Ok(format!("run {name}")),
+            Ok(Some(Command::Start(name))) => Ok(format!("start {name}")),
+            Ok(Some(Command::Stop(id))) => Ok(format!("stop {id}")),
             Ok(Some(command)) => Ok(format!("{command:?}").to_lowercase()),
             Ok(None) => Ok(String::new()),
             Err(refusal) => Err(refusal.to_string()),
         }
     }
     for (usage, _) in HELP {
-        assert_eq!(read(usage).as_deref(), Ok(usage));
+        let usage = &usage.replace("numéro", "7");
+        assert_eq!(read(usage).as_ref(), Ok(usage));
         let shouted = read(&format!("  {}  ", usage.to_uppercase()));
-        assert_eq!(
-            shouted.map(|line| line.to_lowercase()).as_deref(),
-            Ok(usage)
-        );
+        assert_eq!(shouted.map(|line| line.to_lowercase()).as_ref(), Ok(usage));
     }
     for blank in ["", "    "] {
         assert_eq!(read(blank).as_deref(), Ok(""));
@@ -191,8 +191,41 @@ fn commands_are_understood() {
         ("Reboot vite svp", "« vite » est de trop."),
         ("run tours deux", "« deux » est de trop."),
         ("run ", "run attend le nom d'un programme."),
+        ("start", "start attend le nom d'un programme."),
+        ("start tours 2", "« 2 » est de trop."),
+        ("jobs 1", "« 1 » est de trop."),
+        ("stop", "stop attend le numéro d'une tâche."),
+        ("stop 1 2", "« 2 » est de trop."),
+        ("stop tours", "« tours » n'est pas un numéro de tâche."),
+        ("stop 1x", "« 1x » n'est pas un numéro de tâche."),
+        ("stop 1.5", "« 1.5 » n'est pas un numéro de tâche."),
+        ("stop ٣", "« ٣ » n'est pas un numéro de tâche."),
+        ("stop +1", "« +1 » n'est pas un numéro de tâche."),
+        ("stop -", "« - » n'est pas un numéro de tâche."),
+        ("stop --1", "« --1 » n'est pas un numéro de tâche."),
+        ("stop 0", "« 0 » : les numéros de tâche commencent à 1."),
+        ("stop -1", "« -1 » : les numéros de tâche commencent à 1."),
+        (
+            "stop -99999999999999999999",
+            "« -99999999999999999999 » : les numéros de tâche commencent à 1.",
+        ),
+        (
+            "stop 4294967296",
+            "« 4294967296 » est trop grand pour un numéro de tâche.",
+        ),
+        (
+            "stop 99999999999999999999x",
+            "« 99999999999999999999x » n'est pas un numéro de tâche.",
+        ),
     ] {
         assert_eq!(read(line), Err(message.to_string()));
+    }
+    for (line, understood) in [
+        ("stop 007", "stop 7"),
+        ("STOP 4294967295", "stop 4294967295"),
+        ("Start Été", "start Été"),
+    ] {
+        assert_eq!(read(line).as_deref(), Ok(understood));
     }
 }
 
@@ -231,8 +264,9 @@ fn quantities_are_written_for_people() {
 
 #[test]
 fn programs_are_found_by_name() {
-    fn find(library: &Library, name: &str) -> Option<&'static [u8]> {
-        library.find(Word(&name.chars().collect::<Vec<_>>()))
+    fn find(library: &Library, name: &str) -> Option<(String, &'static [u8])> {
+        let found = library.find(Word(&name.chars().collect::<Vec<_>>()));
+        found.map(|(name, file)| (name.to_string(), file))
     }
     let long = "un-nom-vraiment-beaucoup-trop-long-pour-la-liste";
     let mut library = Library::new();
@@ -252,10 +286,15 @@ fn programs_are_found_by_name() {
     let names: Vec<String> = names.collect();
     assert_eq!(library.left_out(), 0);
     assert_eq!(names, ["tours", "PREMIERS", "été", &long[..32]]);
-    assert_eq!(find(&library, "tours"), Some(b"1".as_slice()));
-    assert_eq!(find(&library, "Premiers"), Some(b"2".as_slice()));
-    assert_eq!(find(&library, "été"), Some(b"6".as_slice()));
-    assert_eq!(find(&library, &long[..32]), Some(b"7".as_slice()));
+    for (typed, name, file) in [
+        ("tours", "tours", b"1"),
+        ("Premiers", "PREMIERS", b"2"),
+        ("été", "été", b"6"),
+        (&long[..32], &long[..32], b"7"),
+    ] {
+        let expected = Some((name.to_string(), file.as_slice()));
+        assert_eq!(find(&library, typed), expected);
+    }
     for absent in ["", "tour", "tours.nvc", "lisez-moi", long] {
         assert_eq!(find(&library, absent), None, "{absent}");
     }

@@ -72,11 +72,10 @@ impl Library {
         self.left_out
     }
 
-    /// Fichier du programme de ce nom.
-    pub fn find(&self, name: Word) -> Option<&'static [u8]> {
+    /// Vrai nom et fichier du programme que l'utilisateur appelle ainsi.
+    pub fn find(&self, name: Word) -> Option<(Word<'_>, &'static [u8])> {
         self.programs()
             .find(|(known, _)| name.is(known.0.iter().copied()))
-            .map(|(_, file)| file)
     }
 
     /// Nom et fichier de chaque programme, dans l'ordre de l'image.

@@ -4,12 +4,12 @@ GitHub exécute V-01 à V-09 à chaque envoi de code (D-018). Cette page sert de
 
 | Validation | GitHub, Windows | GitHub, Linux | PC-A | PC-B |
 | --- | --- | --- | --- | --- |
-| V-01 à V-04, langage et machine virtuelle | Réussi | Réussi, tests Rust seulement | Bloqué | À faire |
-| V-05, correcteur d'EVE | Réussi | - | Réussi avec les témoins | À faire |
-| V-06, image du noyau | Réussi | Réussi | Réussi | À faire |
-| V-07, démarrages et essais du noyau | - | Réussi, QEMU 8.2.2 | Réussi, QEMU 11.2.0 | À faire |
-| V-08, NOVA dans le noyau | - | Réussi | Réussi avec le témoin | À faire |
-| V-09, ORIGIN OS dans une fenêtre | Outils absents nommés | Réussi, sans fenêtre | Réussi, sauf un vrai clavier | À faire |
+| V-01 à V-04, langage et machine virtuelle | Réussi | Réussi, tests Rust seulement | Bloqué | Réussi |
+| V-05, correcteur d'EVE | Réussi | - | Réussi avec les témoins | Réussi |
+| V-06, image du noyau | Réussi | Réussi | Réussi | Réussi |
+| V-07, démarrages et essais du noyau | - | Réussi, QEMU 8.2.2 | Réussi, QEMU 11.2.0 | Réussi, QEMU 11.2.0 |
+| V-08, NOVA dans le noyau | - | Réussi | Réussi avec le témoin | Réussi |
+| V-09, ORIGIN OS dans une fenêtre | Outils absents nommés | Réussi, sans fenêtre | Réussi, sauf un vrai clavier | Réussi, sauf un vrai clavier |
 
 Dernier résultat lu : [exécution n°19](https://github.com/spp4tme/ORIGIN/actions/runs/51091815505), 2026-12-22. Pour connaître le plus récent :
 
@@ -17,7 +17,7 @@ Dernier résultat lu : [exécution n°19](https://github.com/spp4tme/ORIGIN/acti
 py -3 outils/validation.py
 ```
 
-**Reste à faire à domicile.** Rejouer le parcours rapide sur PC-B, puis V-09, la seule fiche qui demande un vrai clavier. Rien d'autre n'en dépend : le développement continue sans attendre.
+**Reste à faire à domicile.** V-09, la seule fiche qui demande un vrai clavier. Rien d'autre n'en dépend : le développement continue sans attendre.
 
 ## Comment s'en servir
 
@@ -51,7 +51,7 @@ py -3 outils/temoin_nvc2.py --comparer target/release/nova.exe
 py -3 eve/banc.py --moteur target/release/nova.exe
 ```
 
-**Attendu.** 101 tests réussis en tout, aucun `FAILED`, puis `0 écart(s)` à la fin de chacune des trois autres commandes. Il reste alors les démonstrations à la main de V-02, V-03 et V-04. En cas d'échec, reprendre les fiches une par une, elles vont du plus simple au plus complexe.
+**Attendu.** 111 tests réussis en tout, aucun `FAILED`, puis `0 écart(s)` à la fin de chacune des trois autres commandes. Il reste alors les démonstrations à la main de V-02, V-03 et V-04. En cas d'échec, reprendre les fiches une par une, elles vont du plus simple au plus complexe.
 
 Le noyau demande deux installations de plus, voir plus bas. Ensuite, trois commandes couvrent V-06, V-07 et V-08 :
 
@@ -330,7 +330,7 @@ py -3 outils/image.py --construire
 
 **Attendu.**
 
-- Logique du noyau, 41 tests : 5 pour les tables de pages, 6 pour la grille de texte, 12 pour le clavier, 5 pour la mémoire libre, 2 pour le bandeau de panne, 8 pour les commandes et 3 pour l'écran de démarrage. Chaque ligne finit par `0 failed`.
+- Logique du noyau, 46 tests : 5 pour les tables de pages, 6 pour la grille de texte, 12 pour le clavier, 5 pour la mémoire libre, 2 pour le bandeau de panne, 8 pour les commandes, 3 pour l'écran de démarrage et 5 pour les tâches. Chaque ligne finit par `0 failed`.
 - `Constructeur d'image : 8 volumes relus, 0 écart(s).`
 - Chaque image et son empreinte, puis `Images : deux constructions comparées, 0 écart(s).` Celle de `vide.img` est la même sur toutes les machines : `5db84269068294b75b9f68273465b74964a6a2a17237fb38ce71e1f5ad385f32`.
 - Une empreinte de noyau, à noter au journal. Avec la même version de Rust, une autre machine du même système retrouve la même. Avec Rust 1.100.1 et le code de SYS-04 : `e11c110b…` sous Windows, `074fffc6…` sous Linux.
@@ -363,7 +363,7 @@ py -3 outils/demarrer.py --demarrer
 **Attendu.**
 
 - `Lanceur :` suivi du nombre de situations, puis `0 écart(s).`
-- `origin : RÉUSSI` avec ses quatre lignes, `panique : PANIQUE` avec le fichier et la ligne de la panique, FAUTE avec le nom de la faute pour chaque accès interdit, `visible` : FAUTE, `horloge`, `ecran`, `accueil`, `clavier`, `interactif`, `programmes`, `memoire` et `temps` : RÉUSSI, `vide : DÉLAI DÉPASSÉ` au bout de 10 secondes.
+- `origin : RÉUSSI` avec ses quatre lignes, `panique : PANIQUE` avec le fichier et la ligne de la panique, FAUTE avec le nom de la faute pour chaque accès interdit, `visible` : FAUTE, `horloge`, `ecran`, `accueil`, `clavier`, `interactif`, `programmes`, `catalogue`, `taches`, `etroit`, `memoire` et `temps` : RÉUSSI, `vide : DÉLAI DÉPASSÉ` au bout de 10 secondes.
 - `Démarrage :` suivi du nombre d'images, puis `0 écart(s).`
 - Noter au journal la version de QEMU, la durée d'`origin` et la mémoire annoncée.
 
@@ -381,6 +381,7 @@ py -3 outils/demarrer.py --demarrer
 | PANIQUE sur `origin` | La ligne de panique donne le fichier et la ligne du noyau |
 | ÉCART sur `ecran`, avec des lignes marquées d'un « ! » | Chaque ligne donne la case fautive. La capture est dans le dossier de l'essai, `ecran.ppm`. Voir `system/src/console.rs` |
 | ÉCART sur `accueil`, avec des lignes marquées d'un « ! » | L'étape et le premier point faux sont donnés. Captures `accueil-85.ppm` à `accueil-256.ppm` du dossier. Voir `system/src/splash.rs` |
+| ÉCART sur `taches` ou `etroit` | Le premier « ! » dit ce qui ne va pas, le plus souvent avec les lignes attendues et obtenues d'une tâche. `trace.txt` garde l'ordre exact. Voir `kernel/src/jobs.rs`, puis `outils/taches.py` |
 | ÉCART sur `interactif` ou `programmes` | « Écran attendu » et « écran obtenu » donnent la première ligne différente. Les captures `ecran-NN.ppm` du dossier montrent chaque étape. Voir `outils/session.py` |
 | TRACE INCORRECTE sur `clavier` | Comparer `trace.txt` aux lignes attendues, marquées d'un « ? ». La première différence donne la touche. Voir `system/src/keyboard.rs` et `outils/clavier.py` |
 | TRACE INCORRECTE sur `horloge` | Moins de 90 tops : machine trop chargée, relancer cet essai seul. Aucun top : voir `kernel/src/machine/interrupts.rs` |
@@ -445,17 +446,19 @@ Si Windows refuse de lancer `nova.exe`, `py -3 outils/integration.py --moteur te
 
 | À taper | Attendu |
 | --- | --- |
-| `help` | Neuf commandes et une ligne d'aide |
-| `programs` | `compte-a-rebours`, `premiers`, `tours` et leur taille |
+| `help` | Douze commandes et deux lignes d'aide |
+| `programs` | `compte-a-rebours`, `premiers`, `somme`, `tours` et leur taille |
 | `run tours` | `42`, puis `Terminé. Étapes : 6.` |
 | `éàçù @#{[ €` | `Commande inconnue : « éàçù ».`, tous les signes justes à l'écran |
 | Flèche haut deux fois, puis Entrée | `42` à nouveau |
-| `memory`, puis `uptime` | Deux lignes de mémoire, puis un temps plausible |
+| `start somme`, puis des lettres sans attendre | `[1 somme] 50005000` au-dessus de la ligne en cours, qui ne change pas |
+| `memory`, puis `uptime` | Trois lignes de mémoire, dont `Tâches   0 Kio`, puis un temps plausible |
 | Ctrl+Alt+F, puis de nouveau | Plein écran, puis retour |
 | `reboot` | Le logo revient, puis le terminal |
 | `shutdown` | Les deux fenêtres se ferment |
 
 3. Faire glisser un fichier `.nova` sur `ORIGIN.cmd`, puis le lancer avec `run`.
+4. Lancer `.\ORIGIN.cmd --demo` et suivre les six lignes de la fenêtre de commandes. L'invite reste utilisable tout du long.
 
 **En dépendent.** Rien d'autre que l'usage quotidien d'ORIGIN OS.
 
@@ -539,11 +542,12 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
 
 ### Sur PC-B, à domicile
 
-- [ ] **Machine prête.** Projet cloné ou à jour, versions de Rust et de Python notées dans [COMMANDES](COMMANDES.md)
-- [ ] **V-01 à V-05.** Parcours rapide : tous les tests réussis, 0 écart pour chaque témoin
-- [ ] **V-06.** Empreinte du noyau identique à celle de GitHub sous Windows, à version de Rust égale
-- [ ] **V-07.** Tous les verdicts prévus, version de QEMU et durée notées au journal
-- [ ] **V-08.** Neuf programmes identiques sur le PC et dans le noyau
+- [x] **Machine prête.** Projet cloné ou à jour, versions de Rust et de Python notées dans [COMMANDES](COMMANDES.md)
+- [x] **V-01 à V-05.** Parcours rapide : tous les tests réussis, 0 écart pour chaque témoin
+- [x] **V-06.** Deux constructions identiques
+  - [ ] Empreinte du noyau identique à celle de GitHub sous Windows. Demande la même version de Rust : 1.100.0 ici, 1.100.1 là-bas
+- [x] **V-07.** Tous les verdicts prévus, version de QEMU et durée notées au journal
+- [x] **V-08.** Neuf programmes identiques sur le PC et dans le noyau
 - [ ] **V-09.** ORIGIN OS ouvert d'un double-clic, session tapée au clavier
 
 ## Consigner un résultat

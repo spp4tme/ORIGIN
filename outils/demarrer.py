@@ -26,6 +26,7 @@ import ecran
 import image
 import pilote
 import session
+import taches
 
 REUSSI, PANIQUE, FAUTE, DELAI = "RÉUSSI", "PANIQUE", "FAUTE", "DÉLAI DÉPASSÉ"
 IMPOSSIBLE, INCORRECTE = "LANCEMENT IMPOSSIBLE", "TRACE INCORRECTE"
@@ -87,6 +88,8 @@ IMAGES = {
     "interactif": Attente((REUSSI,), None, scenario=session.verifier_commandes),
     "programmes": Attente((REUSSI,), None, scenario=session.verifier_programmes),
     "catalogue": Attente((REUSSI,), None, scenario=session.verifier_catalogue),
+    "taches": Attente((REUSSI,), None, scenario=taches.verifier_taches),
+    "etroit": Attente((REUSSI,), None, scenario=taches.verifier_etroit),
     "memoire": Attente((REUSSI,), (*DEBUT, r"ORIGIN memoire [1-9]\d* pages pretees puis rendues", *FIN)),
     "temps": Attente((REUSSI,), (*DEBUT, "ORIGIN programme [0-9A-F]{8}",
                                  "ORIGIN programme interrompu apres 2 s", *FIN)),
@@ -166,7 +169,8 @@ class Essai(NamedTuple):
     verdict: str
     dossier: Path
     duree: float
-    ecarts: list  # relevés par le scénario
+    ecarts: list = ()  # relevés par le scénario
+    mesures: list = ()  # de même, à titre d'information
 
 
 def essayer(qemu, micrologiciel, source, delai, parent, attendu=SANS_PROGRAMME, scenario=None):
@@ -187,7 +191,7 @@ def essayer(qemu, micrologiciel, source, delai, parent, attendu=SANS_PROGRAMME, 
                                          stdin=subprocess.DEVNULL, stdout=messages, stderr=messages)
         except OSError as erreur:
             messages.write(str(erreur).encode("utf-8"))
-            return Essai(IMPOSSIBLE, dossier, 0.0, ecarts)
+            return Essai(IMPOSSIBLE, dossier, 0.0)
         try:
             if scenario:
                 try:
@@ -203,7 +207,8 @@ def essayer(qemu, micrologiciel, source, delai, parent, attendu=SANS_PROGRAMME, 
                 processus.wait()
     trace = dossier / "trace.txt"
     octets = trace.read_bytes() if trace.is_file() else b""
-    return Essai(juger(octets, code, attendu), dossier, time.monotonic() - debut, ecarts)
+    return Essai(juger(octets, code, attendu), dossier, time.monotonic() - debut, ecarts,
+                 conduite.mesures if scenario else ())
 
 
 def alleger(dossier):
@@ -347,7 +352,7 @@ def demarrer(noms, choix, delai, garder):
     # Des machines trop serrées fausseraient les mesures d'horloge.
     with ThreadPoolExecutor(max(3, min(6, (os.cpu_count() or 1) // 2))) as ensemble:
         essais = list(ensemble.map(jouer, noms))
-    for nom, (verdict, dossier, duree, releves) in zip(noms, essais):
+    for nom, (verdict, dossier, duree, releves, mesures) in zip(noms, essais):
         trace = dossier / "trace.txt"
         octets = trace.read_bytes() if trace.is_file() else b""
         attendu = repond(IMAGES[nom], verdict, octets) and not releves
@@ -356,6 +361,8 @@ def demarrer(noms, choix, delai, garder):
             " ou ".join(IMAGES[nom].verdicts) + "".join("\n  ? " + ligne for ligne in IMAGES[nom].trace or ()))))
         for ligne in releves[:10]:
             print("  ! " + ligne)
+        for ligne in mesures:
+            print("  = " + ligne)
         lignes = lignes_noyau(octets)
         if attendu:  # l'essentiel suffit : ce que cette image a de particulier
             lignes = [ligne for ligne in lignes[len(DEBUT):] if ligne and ligne not in FIN][-2:]
@@ -377,7 +384,7 @@ def main():
     options.add_argument("--demarrer", nargs="*", choices=list(IMAGES), metavar="IMAGE",
                          help="démarre ces images, toutes par défaut : " + ", ".join(IMAGES))
     options.add_argument("--qemu", help="chemin de qemu-system-x86_64, s'il n'est pas trouvé seul")
-    options.add_argument("--delai", type=int, default=30, help="secondes laissées à chaque machine")
+    options.add_argument("--delai", type=int, default=90, help="secondes laissées à chaque machine")
     options.add_argument("--garder", action="store_true", help="garde aussi les captures des essais réussis")
     choix = options.parse_args()
     if choix.demarrer is not None:

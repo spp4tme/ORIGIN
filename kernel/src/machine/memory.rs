@@ -1,6 +1,7 @@
 //! Mémoire libre, droits de chaque page et pile du noyau.
 
-use core::ops::Range;
+use core::marker::PhantomData;
+use core::ops::{Deref, DerefMut, Range};
 use core::sync::atomic::{AtomicU64, Ordering};
 use core::{ptr, slice};
 
@@ -62,6 +63,51 @@ impl Memory {
     pub fn give_back(&mut self, pages: &'static mut [Page]) -> Result<(), Refused> {
         self.free
             .add(addresses(pages).start / PAGE_BYTES, pages.len() as u64)
+    }
+
+    /// Prête des pages à une valeur, qui s'y construit. Rend `None` s'il n'en reste pas assez.
+    pub fn keep<T>(&mut self, make: impl FnOnce() -> T) -> Option<Lent<T>> {
+        const { assert!(align_of::<T>() <= align_of::<Page>()) };
+        let pages = self.lend(size_of::<T>().div_ceil(size_of::<Page>()))?;
+        // SAFETY: ces pages viennent d'être prêtées ici. Elles sont assez grandes et assez
+        // alignées pour cette valeur.
+        unsafe { pages.as_mut_ptr().cast::<T>().write(make()) };
+        Some(Lent {
+            pages,
+            value: PhantomData,
+        })
+    }
+
+    /// Détruit une valeur et reprend ses pages.
+    pub fn take_back<T>(&mut self, mut lent: Lent<T>) -> Result<(), Refused> {
+        let value: *mut T = &mut *lent;
+        // SAFETY: `lent` appartient à cette fonction : personne ne reverra cette valeur.
+        unsafe { value.drop_in_place() };
+        self.give_back(lent.pages)
+    }
+}
+
+/// Valeur rangée dans ses propres pages. `Memory::take_back` les reprend, sinon elles sont
+/// perdues.
+#[must_use]
+pub struct Lent<T> {
+    pages: &'static mut [Page],
+    value: PhantomData<T>,
+}
+
+impl<T> Deref for Lent<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        // SAFETY: `keep` a écrit cette valeur au début des pages, que rien d'autre ne connaît.
+        unsafe { &*self.pages.as_ptr().cast() }
+    }
+}
+
+impl<T> DerefMut for Lent<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        // SAFETY: comme ci-dessus.
+        unsafe { &mut *self.pages.as_mut_ptr().cast() }
     }
 }
 

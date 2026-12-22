@@ -381,3 +381,28 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - `py -3 outils/ouvrir.py --essai` : 0 écart. Témoins de l'écran, de l'image et du lanceur : 0 écart. Aucun fichier Rust modifié, même noyau `d35a9747…`.
 - Raccordé à la CI : `session` et `ouvrir --outil` sous Windows, l'image `catalogue` et `ouvrir --essai` sous Linux. NON LU sur GitHub.
 - **Prochain geste.** La politique de partage entre programmes, dans `system`.
+
+### 2026-12-22 21:03 UTC | S02 | SYS-07, les tâches vivent dans le noyau
+
+- [Exécution n°20](https://github.com/spp4tme/ORIGIN/actions/runs/51162714343), commit `ba692a1` : RÉUSSI. Vingt-deux images, dont `catalogue`, ouverture, neuf programmes, banc EVE : 0 écart.
+- **Écrit.** `system/src/tasks.rs` : une file de huit tâches au plus, un tour de 1 000 étapes chacune, un numéro qui ne sert qu'une fois. `start`, `jobs` et `stop` dans `system/src/command.rs`. `kernel/src/jobs.rs` : trois pages prêtées par tâche, rendues dès sa fin.
+- **Une tâche bavarde attend.** La sortie peut dire qu'elle est pleine : la VM rend la main juste après l'affichage. Une ligne par tâche et par image, vingt-cinq par seconde au plus, aucune perdue.
+- `examples/somme.nova` donne 50005000 en 130 010 étapes. Avec 130 009, B301 en `+88` sans rien afficher.
+- **Preuves sur l'hôte.** `cargo test -p nova --test machine` : 22 réussis. `cargo test -p origin-system` : RÉUSSI, dont cinq pour les tâches : modèle par ancienneté, attente bornée, saturation, dernier numéro, 10 000 opérations avec pages rendues, vrais programmes à tour de rôle comparés à leur exécution seule. Clippy hôte et noyau : aucun avertissement.
+- **Essais uniques dans QEMU, à la main.** Deux boucles sans fin avancent sans frappe, `somme` et `division` finissent à côté, deux `bavard` écrivent pendant une saisie corrigée au milieu, l'invite revient avec son curseur.
+- Reste à écrire : la démonstration vérifiée, ses contrôles négatifs, le mode démonstration du lanceur.
+- **Prochain geste.** `outils/taches.py`.
+
+### 2026-12-22 21:21 UTC | S02 | SYS-07, démonstration des tâches réussie sur PC-B
+
+- **Écrit.** `outils/taches.py`, images `taches` et `etroit`, `ORIGIN.cmd --demo`, décision D-029, mode d'emploi et architecture à jour. Délai par défaut du lanceur porté de 30 à 90 secondes : la démonstration en prend 25.
+- **Preuve, un seul démarrage de `taches`, 0 écart.** Deux boucles sans fin gagnent le même nombre d'étapes sans aucune frappe. À côté d'elles : `somme` donne 50005000 en 130 010 étapes, `tours` 42 en 6, `division` 3 puis 6 puis N502 en 3:13. Pendant un calcul de 2 700 008 étapes au premier plan, chaque boucle en gagne au moins 2,7 millions.
+- Un bavard écrit pendant qu'une ligne se corrige au milieu : texte et curseur identiques avant et après chacune de ses lignes. Ctrl+C, Ctrl+L, Échap, flèche haut et `programs` répondent comme avant. Ctrl+C n'arrête que le premier plan.
+- Onze demandes refusées sans effet, numéro périmé compris. Huit tâches : 96 Kio, neuvième refusée. Après leur arrêt, 0 Kio. Un redémarrage oublie les tâches en cours.
+- **Preuve de `etroit`, sept pages libres.** La troisième tâche est refusée sans user de numéro. Une place libérée resert quatre fois de suite.
+- **Le témoin est éprouvé.** Vingt-sept noyaux de papier : deux justes acceptés, vingt-cinq fautifs refusés, chacun pour sa vraie raison.
+- **Mesures, une exécution, QEMU 11.2.0 sans accélération.** 3,0 à 3,7 millions d'étapes par seconde pour chacune des deux boucles. Invite revenue en 32 à 44 ms avec trois tâches. `Machine` : 10 264 octets. Noyau : 272 384 octets, `ba34ae0d…`.
+- **Dans une vraie fenêtre, PC-B.** `.\ORIGIN.cmd --demo`, commandes tapées par messages à cette seule fenêtre : deux tâches lancées, arrêtées une par une, `shutdown`, code 0. Vrai clavier : NON TESTÉ.
+- `cargo test --no-fail-fast` : 111 réussis, 0 échec. `cargo fmt --check`, Clippy hôte et noyau : RÉUSSI. Vingt-quatre images, `ouvrir.py --essai` avec quatre programmes, neuf programmes INT-01 avec `nova`, comparaisons à `nova.exe`, banc EVE, onze témoins et outils : 0 écart.
+- **Deux attentes corrigées dans les outils.** `stop -1` répond que les numéros commencent à 1. Deux commandes de plus dans l'historique du scénario `interactif`.
+- **Prochain geste.** Envoyer, lire l'exécution de GitHub, clore SYS-07, puis écrire la fiche SYS-08.

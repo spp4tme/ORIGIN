@@ -41,12 +41,13 @@ Trois façons d'exécuter, à ne pas confondre :
 | Témoins du format | Corpus, programmes au hasard ou fichiers abîmés | Écarts avec le format ou avec `nova` | `outils/temoin_nvc.py`, `outils/temoin_nvc2.py` | Testés (NOVA-04, NOVA-09) |
 | Correcteur EVE | Fragment candidat, exercice, moteur au choix | Verdict motivé | `eve/banc.py`, [contrat](BANC-EVE.md) | Testé avec les témoins et avec `nova` (EVE-01) |
 | Générateur EVE | Consigne publique | Fragment candidat | À définir | Prévu, EVE-02 |
-| Noyau ORIGIN OS | Un ordre et des programmes `.nvc`, lus sur le volume de démarrage, puis le clavier | Port série et écran | `kernel`, voir le [plan](DEMARRAGE-OS.md) et le [mode d'emploi](ORIGIN-OS.md) | Démarré dans QEMU, terminal interactif, exécute NOVA (OS-02, INT-01, SYS-04 à SYS-14) |
-| Logique du noyau | Carte de la mémoire, demandes de pages, texte à montrer, codes du clavier | Pages prêtées, tables de pages, points à peindre, touches, commandes | `system` | Testée (SYS-06, SYS-09 à SYS-13) |
+| Noyau ORIGIN OS | Un ordre et des programmes `.nvc`, lus sur le volume de démarrage, puis le clavier | Port série et écran | `kernel`, voir le [plan](DEMARRAGE-OS.md) et le [mode d'emploi](ORIGIN-OS.md) | Démarré dans QEMU, terminal interactif, exécute plusieurs programmes NOVA (OS-02, INT-01, SYS-04 à SYS-14) |
+| Logique du noyau | Carte de la mémoire, demandes de pages, texte à montrer, codes du clavier, tâches à partager | Pages prêtées, tables de pages, points à peindre, touches, commandes, tâche suivante | `system` | Testée (SYS-06, SYS-07, SYS-09 à SYS-13) |
 | Constructeur d'image | Noyau compilé et fichiers à embarquer | Volume FAT16 reproductible | `outils/image.py` | Testé (OS-01) |
 | Dessin et témoin de l'écran | Tracés de la police, captures de QEMU | Fichier de la police, écarts point par point | `outils/dessin.py`, `outils/ecran.py` | Testés (SYS-09) |
 | Pilote de QEMU et table du clavier | Trace en cours, texte à taper | Touches pressées, captures | `outils/pilote.py`, `outils/clavier.py` | Testés (SYS-11) |
 | Témoin de session | Commandes et réponses attendues | Écarts entre l'écran et le texte prévu | `outils/session.py` | Testé (SYS-12) |
+| Témoin des tâches | Copie du terminal, programmes | Écarts entre les lignes de chaque tâche et celles du témoin NVC-2 | `outils/taches.py` | Testé (SYS-07) |
 | Ouverture dans une fenêtre | Programmes `.nova`, Rust, QEMU | ORIGIN OS dans une fenêtre, ou le nom des outils absents | `ORIGIN.cmd`, `outils/ouvrir.py` | Testée (SYS-14) |
 | Lanceur du noyau | Images, QEMU et son micrologiciel | Verdict et trace série | `outils/demarrer.py` | Testé avec QEMU sous Linux et sous Windows (OS-02) |
 | Épreuve d'intégration | Programmes, `nova`, noyau et QEMU | Écarts entre hôte et noyau | `outils/integration.py` | Testée avec le vrai noyau (INT-01) |
@@ -65,6 +66,16 @@ Trois façons d'exécuter, à ne pas confondre :
 8. Seul le dossier `kernel/src/machine` contient du code `unsafe`.
 9. `system` ne touche jamais au matériel. Il doit pouvoir s'éprouver sur le PC.
 
+## Partage du temps dans le noyau
+
+Un seul cœur, une seule pile. Le terminal, le programme lancé avec `run` et les tâches avancent dans la même boucle, `kernel/src/session.rs` :
+
+1. Chaque programme reçoit un tour de 1 000 étapes, compté par la machine virtuelle. Il rend la main de lui-même, le noyau n'a personne à interrompre.
+2. Entre deux séries de tours, le noyau lit le clavier. Tous les 40 millisecondes au plus, il met l'écran à jour et laisse chaque tâche écrire une ligne de plus.
+3. Si aucune tâche ne peut avancer, le processeur s'arrête jusqu'à la prochaine interruption.
+
+Le choix de la tâche suivante, les états et les motifs de fin sont dans `system/src/tasks.rs`, sans matériel, comparés à un modèle naïf. `kernel/src/jobs.rs` y ajoute la machine NOVA de chaque tâche, rangée dans trois pages prêtées (D-029). Ces programmes gardent les droits du noyau jusqu'à SYS-08.
+
 ## Entrées non fiables
 
-Un source `.nova`, un fichier `.nvc` et un fragment d'EVE peuvent contenir n'importe quoi. Ils doivent produire un résultat ou une erreur décrite, jamais une panique interne ni une exécution sans borne. NOVA sait boucler sans fin : c'est le budget d'étapes, compté de la même façon par les deux moteurs, qui garantit l'arrêt. Le terminal d'ORIGIN OS fait seul exception : l'utilisateur y interrompt un programme avec Ctrl+C (D-027).
+Un source `.nova`, un fichier `.nvc` et un fragment d'EVE peuvent contenir n'importe quoi. Ils doivent produire un résultat ou une erreur décrite, jamais une panique interne ni une exécution sans borne. NOVA sait boucler sans fin : c'est le budget d'étapes, compté de la même façon par les deux moteurs, qui garantit l'arrêt. Le terminal d'ORIGIN OS fait seul exception : l'utilisateur y interrompt un programme avec Ctrl+C, une tâche avec `stop` (D-027, D-029).

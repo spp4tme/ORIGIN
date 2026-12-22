@@ -2,15 +2,14 @@
 //! isolation.
 
 use core::fmt::{self, Display, Write};
-use core::iter;
 
 use nova_vm::{DEFAULT_BUDGET, Machine, Output, Program, Progress, Stop};
 use origin_system::Ink::{Error, Quiet, Text};
-use origin_system::{Count, Key};
+use origin_system::{Count, End};
 
 use crate::File;
 use crate::machine::clock::{self, TICKS_PER_SECOND};
-use crate::machine::{Keyboard, Reserved, Serial};
+use crate::machine::{Reserved, Serial};
 use crate::terminal::Terminal;
 
 /// Programme de la validation automatique.
@@ -18,15 +17,14 @@ pub const PATH: &str = "\\ORIGIN\\INIT.NVC";
 /// Dossier des programmes que l'utilisateur peut lancer.
 pub const FOLDER: &str = "\\ORIGIN\\PROGRAMS";
 
-/// Étapes entre deux regards sur l'horloge et le clavier. Une fraction de milliseconde sous
-/// QEMU, un peu plus si le programme écrit beaucoup.
-const SLICE: u64 = 1_000;
-
-const BROKEN: &str = "défaut de la machine virtuelle sur un fichier accepté";
+/// Étapes d'un tour. Entre deux, le noyau regarde l'horloge et le clavier. Une fraction de
+/// milliseconde sous QEMU, un peu plus si le programme écrit beaucoup.
+pub const SLICE: u64 = 1_000;
 
 static MACHINE: Reserved<Machine> = Reserved::new(Machine::new());
 
-/// Machine qui exécute les programmes l'un après l'autre. Elle ne se prête qu'une fois.
+/// Machine des programmes que l'utilisateur attend, l'un après l'autre. Elle ne se prête
+/// qu'une fois.
 pub fn machine() -> &'static mut Machine {
     MACHINE.take().expect("machine NOVA déjà prêtée")
 }
@@ -47,56 +45,19 @@ impl Output for Terminal {
     }
 }
 
-/// Exécute un programme tant que `go_on`, appelée après chaque tranche, le permet.
-fn follow<O: Output>(
-    machine: &mut Machine,
-    program: &Program,
-    output: &mut O,
-    mut go_on: impl FnMut(&mut O) -> bool,
-) -> Result<Progress, Stop<O::Error>> {
-    machine.restart();
-    while machine.advance(program, output, SLICE)? == Progress::Paused {
-        if !go_on(output) {
-            return Ok(Progress::Paused);
-        }
-    }
-    Ok(Progress::Finished)
-}
+/// Dernière ligne d'un programme : comment il a fini, après combien d'étapes. Les erreurs ont
+/// le même texte que celles de `nova exec`.
+pub struct Conclusion(pub End<Stop<fmt::Error>>, pub u64);
 
-/// Exécute un programme devant l'utilisateur, jusqu'à sa fin ou jusqu'à Ctrl+C. Les erreurs
-/// ont le même texte que celles de `nova exec`.
-pub fn run(
-    file: &[u8],
-    machine: &mut Machine,
-    terminal: &mut Terminal,
-    keyboard: &mut Keyboard,
-) -> fmt::Result {
-    const REFRESH: u64 = 4; // tops d'horloge laissés au programme entre deux images
-    let program = match Program::load(file) {
-        Ok(program) => program,
-        Err(refusal) => return writeln!(terminal, "{Error}{refusal}{Text}"),
-    };
-    let mut next = clock::ticks() + REFRESH;
-    let result = follow(machine, &program, terminal, |terminal| {
-        if clock::ticks() >= next {
-            terminal.refresh(false);
-            next = clock::ticks() + REFRESH;
+impl Display for Conclusion {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Conclusion(end, steps) = self;
+        let steps = Count(*steps);
+        match end {
+            End::Finished => write!(formatter, "{Quiet}Terminé. Étapes : {steps}.{Text}"),
+            End::Stopped => write!(formatter, "{Quiet}Interrompu. Étapes : {steps}.{Text}"),
+            End::Failed(stop) => write!(formatter, "{Error}{stop}{Text}"),
         }
-        // Les autres touches tapées pendant un programme sont perdues.
-        !iter::from_fn(|| keyboard.read()).any(|key| key == Key::Control('c'))
-    });
-    let steps = Count(machine.steps());
-    match result {
-        Ok(Progress::Finished) => writeln!(terminal, "{Quiet}Terminé. Étapes : {steps}.{Text}"),
-        Ok(Progress::Paused) => {
-            writeln!(terminal, "{Quiet}^C\nInterrompu. Étapes : {steps}.{Text}")
-        }
-        Err(Stop::Failed { place, failure }) => {
-            let code = failure.code();
-            writeln!(terminal, "{Error}{place}: erreur[{code}]: {failure}{Text}")
-        }
-        Err(Stop::Output(error)) => Err(error),
-        Err(Stop::Broken) => panic!("{BROKEN}"),
     }
 }
 
@@ -124,24 +85,23 @@ pub fn report(file: File, serial: &mut Serial, limit: Limit) -> fmt::Result {
         Limit::Steps => machine.run(&program, serial, DEFAULT_BUDGET),
         Limit::Seconds(seconds) => {
             let end = clock::ticks() + seconds * TICKS_PER_SECOND;
-            match follow(machine, &program, serial, |_| clock::ticks() < end) {
-                Ok(Progress::Paused) => {
-                    return writeln!(serial, "ORIGIN programme interrompu apres {seconds} s");
+            machine.restart();
+            loop {
+                match machine.advance(&program, serial, SLICE) {
+                    Ok(Progress::Paused) if clock::ticks() < end => {}
+                    Ok(Progress::Paused) => {
+                        return writeln!(serial, "ORIGIN programme interrompu apres {seconds} s");
+                    }
+                    Ok(Progress::Finished) => break Ok(()),
+                    Err(stop) => break Err(stop),
                 }
-                result => result.map(|_| ()),
             }
         }
     };
     match result {
         Ok(()) => writeln!(serial, "ORIGIN programme fini {} etapes", machine.steps()),
-        Err(Stop::Failed { place, failure }) => {
-            let code = failure.code();
-            writeln!(
-                serial,
-                "ORIGIN programme arrete {place}: erreur[{code}]: {failure}"
-            )
-        }
+        Err(stop @ Stop::Failed { .. }) => writeln!(serial, "ORIGIN programme arrete {stop}"),
         Err(Stop::Output(error)) => Err(error),
-        Err(Stop::Broken) => panic!("{BROKEN}"),
+        Err(Stop::Broken) => panic!("défaut de la machine virtuelle sur un fichier accepté"),
     }
 }

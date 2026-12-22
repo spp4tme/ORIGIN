@@ -2,7 +2,7 @@
 
 ORIGIN OS s'ouvre dans une fenêtre de Windows, comme un ordinateur à part. Il ne touche ni au disque, ni au démarrage du PC. Fermer la fenêtre suffit pour tout arrêter.
 
-Il montre un écran de démarrage, puis un terminal qui exécute des programmes NOVA. C'est un système expérimental : il n'a encore ni fichiers modifiables, ni réseau, ni souris.
+Il montre un écran de démarrage, puis un terminal qui exécute des programmes NOVA, plusieurs à la fois si l'on veut. C'est un système expérimental : il n'a encore ni fichiers modifiables, ni réseau, ni souris.
 
 ## Préparer le PC, une seule fois
 
@@ -28,9 +28,12 @@ Une touche abrège l'écran de démarrage. Pour finir, taper `shutdown`.
 | `help` | Montre la liste des commandes |
 | `clear` | Vide l'écran |
 | `programs` | Montre les programmes NOVA de l'image |
-| `run <nom>` | Exécute un programme |
+| `run <nom>` | Exécute un programme et attend sa fin |
+| `start <nom>` | Lance une tâche : le même programme, mais en arrière-plan. L'invite revient aussitôt |
+| `jobs` | Montre les tâches en cours, avec leur numéro et leurs étapes |
+| `stop <numéro>` | Arrête une tâche, et elle seule |
 | `version` | Donne les versions du système et de NOVA |
-| `memory` | Donne la mémoire libre et la mémoire occupée |
+| `memory` | Donne la mémoire libre, la mémoire occupée et la part des tâches |
 | `uptime` | Donne le temps écoulé depuis le démarrage |
 | `reboot` | Redémarre la machine virtuelle |
 | `shutdown` | L'éteint et ferme la fenêtre |
@@ -40,10 +43,37 @@ Une touche abrège l'écran de démarrage. Pour finir, taper `shutdown`.
 | Flèches haut et bas | Retrouver les seize dernières lignes |
 | Flèches gauche et droite, Début, Fin | Se déplacer dans la ligne |
 | Échap | Effacer la ligne |
-| Ctrl+C | Abandonner la ligne, ou interrompre un programme |
+| Ctrl+C | Abandonner la ligne, ou interrompre un programme lancé avec `run`. Les tâches continuent |
 | Ctrl+L | Vider l'écran sans perdre la ligne |
 
 Le clavier est français, accents compris. Dans la fenêtre, Ctrl+Alt+F passe en plein écran et en revient.
+
+## Faire tourner plusieurs programmes
+
+```text
+origin> start somme
+[1 somme] Lancé.
+[1 somme] 50005000
+[1 somme] Terminé. Étapes : 130 010.
+```
+
+Chaque ligne d'une tâche commence par son numéro et son nom. Elle peut arriver pendant que vous tapez : votre ligne descend, avec son curseur.
+
+- **Huit tâches au plus.** Le même programme peut en occuper plusieurs, chacune avec ses propres variables. Un numéro ne sert qu'une fois, jusqu'au prochain démarrage.
+- **Le temps se partage.** Chaque tâche avance de 1 000 étapes, puis laisse sa place à la suivante. Un programme lancé avec `run` avance de la même façon, donc moins vite quand des tâches tournent.
+- **Une tâche écrit 25 lignes par seconde au plus.** Au-delà, elle attend l'écran, et `jobs` le dit. Aucune ligne n'est perdue. Pour un long résultat, `run` va beaucoup plus vite.
+- **Une erreur n'arrête que sa tâche.** Le message donne la ligne et la colonne. La mémoire de la tâche est rendue aussitôt.
+- **Une tâche n'a pas de durée limite.** `stop` y met fin, `reboot` et `shutdown` aussi.
+
+Ces programmes ne sont pas encore isolés par le processeur. C'est la machine virtuelle NOVA qui les tient à l'écart les uns des autres et du système.
+
+Pour une démonstration, avec deux boucles sans fin, un programme bavard et un autre qui échoue :
+
+```powershell
+.\ORIGIN.cmd --demo
+```
+
+La fenêtre de commandes montre ce qu'il faut taper.
 
 ## Exécuter son propre programme
 

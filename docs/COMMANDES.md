@@ -94,6 +94,12 @@ py -3 outils/session.py
 Résultat de référence : `Témoin de session : 18 listes, 0 écart(s).`, code 0. Un terminal de papier donne des listes de programmes justes, puis fausses. Un écart signifie que l'outil qui conduit ORIGIN OS dans QEMU laisserait passer une erreur.
 
 ```powershell
+py -3 outils/taches.py
+```
+
+Résultat de référence : `Témoin des tâches : 27 noyaux de papier, 0 écart(s).`, code 0, en dix secondes environ. Deux noyaux de papier font tourner des tâches correctement, vingt-cinq ont chacun un défaut. Un écart nomme le défaut que l'outil laisserait passer.
+
+```powershell
 py -3 outils/integration.py
 ```
 
@@ -107,7 +113,8 @@ Double-cliquer sur `ORIGIN.cmd`, ou depuis un terminal :
 | --- | --- |
 | `.\ORIGIN.cmd` | ORIGIN OS dans une fenêtre. Code 0 après `shutdown` |
 | `.\ORIGIN.cmd mon-programme.nova` | De même, avec ce programme en plus |
-| `py -3 outils/ouvrir.py --essai` | `Ouverture : image de 3 programmes démarrée`, 0 écart, sans fenêtre |
+| `.\ORIGIN.cmd --demo` | De même, avec les programmes de la démonstration des tâches. Essayé sur PC-B |
+| `py -3 outils/ouvrir.py --essai` | `Ouverture : image de 4 programmes démarrée`, 0 écart, sans fenêtre |
 | `py -3 outils/ouvrir.py --outil` | `Lanceur de fenêtre : 0 écart(s).`, sans Rust ni QEMU |
 
 Le mode d'emploi est dans [ORIGIN-OS](ORIGIN-OS.md).
@@ -116,7 +123,8 @@ Le mode d'emploi est dans [ORIGIN-OS](ORIGIN-OS.md).
 
 | Commande | Résultat de référence sur PC-A |
 | --- | --- |
-| `py -3 outils/demarrer.py --demarrer` | Un verdict par image, tous comme prévu, 0 écart, en 30 secondes environ |
+| `py -3 outils/demarrer.py --demarrer` | Un verdict par image, tous comme prévu, 0 écart, en 45 secondes environ |
+| `py -3 outils/demarrer.py --demarrer taches etroit` | Les deux essais des tâches seulement, avec la vitesse mesurée |
 | `py -3 outils/demarrer.py --demarrer horloge` | `ORIGIN horloge 100 tops par seconde`, à 10 près |
 | `py -3 outils/integration.py --moteur temoin` | `Intégration : 9 programmes, hôte témoin Python, 0 écart(s).` |
 
@@ -152,7 +160,7 @@ Sur une machine qui en a le droit, donc pas PC-A. Les commandes complètes sont 
 
 | Commande | Résultat de référence sur GitHub |
 | --- | --- |
-| `cargo test` | 101 tests réussis, sous Windows et sous Linux |
+| `cargo test` | 111 tests réussis, sous Windows et sous Linux |
 | `cargo run -q -p nova -- run examples/tours.nova` | `42` |
 | `cargo run -q -p nova -- run examples/premiers.nova` | Les nombres premiers de `2` à `29`, puis `10` |
 | `cargo run -q -p nova -- run --budget 38 examples/compte-a-rebours.nova` | `3`, `2`, `1`, puis `erreur[B301]` en `2:1`, code 4. Avec 39 étapes, aucune erreur |
@@ -187,9 +195,3 @@ git pull --ff-only
 ```
 
 Un refus signifie que les deux copies ont divergé. Ne rien forcer : lire `git log --oneline --graph --all -20` et décider.
-
-## Propositions non testées
-
-| Commande | But | Pourquoi elle attend |
-| --- | --- | --- |
-| Le parcours rapide de [la validation](VALIDATION_MAISON.md) sur PC-B | Vérifier la machine d'Anthony | Demande d'être devant PC-B |

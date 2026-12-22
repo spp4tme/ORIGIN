@@ -20,6 +20,8 @@ class Pilote:
         self.options = ("-qmp", "tcp:127.0.0.1:%d" % self.accueil.getsockname()[1])
         self.lignes = None
         self.lu = 0  # signes de la trace déjà parcourus par attendre
+        self.figee = ""  # trace au moment de la dernière capture
+        self.mesures = []  # phrases que le lanceur affichera
 
     def __enter__(self):
         return self
@@ -36,6 +38,15 @@ class Pilote:
         if secondes <= 0:
             raise TimeoutError("délai dépassé")
         return secondes
+
+    @staticmethod
+    def heure():
+        """Secondes, pour mesurer une durée."""
+        return time.monotonic()
+
+    @staticmethod
+    def patienter(secondes):
+        time.sleep(secondes)
 
     def ordonner(self, commande, **arguments):
         """Envoie une commande QMP et rend sa réponse. Lève OSError si QEMU la refuse ou s'arrête."""
@@ -80,7 +91,7 @@ class Pilote:
                 self.reste()
             except TimeoutError:
                 raise TimeoutError("« %s » n'est jamais apparu" % motif.strip()) from None
-            time.sleep(0.02)
+            self.patienter(0.02)
 
     def presser(self, *touches):
         """Presse ces touches l'une après l'autre, puis les relâche. Noms de QEMU."""
@@ -92,8 +103,12 @@ class Pilote:
             self.presser(*touches)
 
     def capturer(self, nom):
-        """Fige la machine le temps de photographier son écran. Rend l'image PPM."""
+        """Fige la machine le temps de photographier son écran. Rend l'image PPM.
+
+        `figee` garde la trace de cet instant : la machine a pu écrire autre chose depuis.
+        """
         self.ordonner("stop")
         self.ordonner("screendump", filename=nom)
+        self.figee = self.trace()
         self.ordonner("cont")
         return (self.dossier / nom).read_bytes()

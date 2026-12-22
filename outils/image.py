@@ -28,9 +28,10 @@ PROGRAMMES = "ORIGIN/PROGRAMS/"  # programmes que l'utilisateur peut lancer depu
 ORDRE = "ORIGIN/BOOT.TXT"  # ce que le noyau doit faire, voir kernel/src/main.rs
 # Essais de kernel/src/trial.rs, avec le programme NOVA de ceux qui en ont un.
 ESSAIS = {**dict.fromkeys(("panique", "instruction", "division", "page", "zero", "code", "constante", "donnee",
-                           "pile", "recursion", "visible", "horloge", "ecran", "accueil", "clavier", "memoire")), "temps": b"while true {}\n"}
+                           "pile", "recursion", "visible", "horloge", "ecran", "accueil", "clavier", "memoire",
+                           "etroit")), "temps": b"while true {}\n"}
 
-# Programmes de l'image « programmes », en plus des exemples du dépôt. Les premiers ne finissent jamais.
+# Programmes des images d'essai, en plus des exemples du dépôt. Les premiers ne finissent jamais.
 SANS_FIN = {
     "sans-fin": b"while true {}\n",
     "bavard": b"let mut n = 0;\nwhile true {\n    print(n);\n    n = n + 1;\n}\n",
@@ -39,6 +40,9 @@ EPREUVES = {
     "division": b"let mut n = 2;\nwhile true {\n    print(6 / n);\n    n = n - 1;\n}\n",
     "été": b"print(21 > 20);\n",
 }
+# Démonstration des tâches : deux programmes sans fin, un fautif, un long de 2,7 millions d'étapes.
+TACHES = {**SANS_FIN, "division": EPREUVES["division"],
+          "patience": b"let mut n = 0;\nwhile n < 300000 {\n    n = n + 1;\n}\nprint(n);\n"}
 
 # Absences normales du noyau de contrôle. La cible UEFI fournit les premières et n'a pas
 # besoin des deux dernières. Toute autre absence serait un défaut du noyau.
@@ -376,12 +380,22 @@ def eprouver():
     return ecarts, len(essais)
 
 
-def programmes():
-    """Programmes de l'image du même nom, dans l'ordre de son dossier. Les deux derniers ajoutés sont refusés."""
+def assembler(autres):
+    """Exemples du dépôt et autres programmes, compilés, dans l'ordre du dossier de l'image."""
     exemples = {chemin.stem: chemin.read_bytes() for chemin in (RACINE / "examples").glob("*.nova")}
-    fichiers = {nom: nvc.compiler(source) for nom, source in {**exemples, **SANS_FIN, **EPREUVES}.items()}
+    return {nom: nvc.compiler(source) for nom, source in sorted({**exemples, **autres}.items())}
+
+
+def programmes():
+    """Programmes de l'image du même nom. Les deux derniers ajoutés sont refusés."""
+    fichiers = assembler({**SANS_FIN, **EPREUVES})
     fichiers.update({"abime": fichiers["tours"][:-1] + bytes([fichiers["tours"][-1] ^ 1]), "vide": b""})
     return dict(sorted(fichiers.items()))
+
+
+def taches():
+    """Programmes de la démonstration des tâches."""
+    return assembler(TACHES)
 
 
 def catalogue():
@@ -438,13 +452,15 @@ def construire(controle):
     if any(str(chemin).encode("utf-8") in premier for chemin in (RACINE, Path.home())):
         defauts.append("le noyau contient un chemin de cette machine")
     contenus = {"origin": {CHARGEUR: premier}, "vide": {}, "interactif": {CHARGEUR: premier, ORDRE: b"interactif"}}
-    for nom, fichiers in ("programmes", programmes()), ("catalogue", catalogue()):
+    for nom, fichiers in ("programmes", programmes()), ("catalogue", catalogue()), ("taches", taches()):
         contenus[nom] = {**contenus["interactif"], **{
             PROGRAMMES + programme + ".nvc": fichier for programme, fichier in fichiers.items()}}
     # Ni ce texte, ni ce dossier ne sont des programmes.
     contenus["programmes"].update({PROGRAMMES + "lisez-moi.txt": b"rien", PROGRAMMES + "vieux.nvc/tours.nvc": b"rien"})
     for essai, programme in ESSAIS.items():
         contenus[essai] = {CHARGEUR: premier, ORDRE: b"essai " + essai.encode()}
+        if essai == "etroit":  # une session ordinaire, presque sans mémoire libre
+            contenus[essai] = {**contenus["taches"], **contenus[essai]}
         if programme:
             contenus[essai][PROGRAMME] = nvc.compiler(programme)
     sortie = RACINE / "target" / "image"

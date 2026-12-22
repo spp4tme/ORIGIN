@@ -6,11 +6,11 @@ Cible : SYS-07
 
 - Demande d'Anthony : enchaîner seul les lots suivants, en commençant par « Plusieurs programmes ».
 - Ordre retenu : SYS-07, SYS-08, SYS-01, NOVA-10, NOVA-11, puis NOVA utilisable hors du système, EVE-04, consolidation, NOVA-12 et NOVA-13.
-- PC-B exécute les tests Rust, `nova.exe` et le noyau dans QEMU. Tout ce qui existait y réussit, voir le [journal](JOURNAL.md).
+- PC-B exécute les tests Rust, `nova.exe` et le noyau dans QEMU.
 
-**Fait.** Les deux défauts des outils : noms en double dans `outils/ouvrir.py`, image sans programme dans `outils/session.py`. Cas de régression en place.
+**Fait.** SYS-07 est écrit et réussit sur PC-B : 111 tests, vingt-quatre images, démonstration `taches`, `ORIGIN.cmd --demo`. Preuves au [journal](JOURNAL.md).
 
-**Prochain geste.** Écrire dans `system` la table des tâches et leur tour de rôle, testées face à un modèle naïf, puis les commandes `start`, `jobs` et `stop`. Le noyau vient après.
+**Prochain geste.** Lire l'exécution de GitHub pour cet envoi, `py -3 outils/validation.py --attendre --detail`. Si elle réussit, passer SYS-07 à `VALIDE` et ouvrir SYS-08 : sa fiche, puis les droits « utilisateur » dans `system/src/address_space.rs`.
 
 ## Situation
 

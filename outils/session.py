@@ -6,9 +6,9 @@ point. Python 3.8+, bibliothèque standard. Utilisé par outils/demarrer.py.
 
   py -3 outils/session.py    éprouve le témoin avec un terminal de papier, juste puis fautif
 """
+import functools
 import re
 import sys
-import time
 
 import clavier
 import ecran
@@ -19,16 +19,33 @@ import temoin_nvc2 as nvc
 ACCUEIL = (r"ORIGIN OS \d+\.\d+\.\d+", r"\d+,\d Mio de mémoire libre\. Tapez help pour voir les commandes\.", "")
 INVITE = "origin>"
 AIDE = (
-    "  help      montre cette liste", "  clear     vide l'écran", "  programs  programmes NOVA de l'image",
-    r"  run nom   exécute un programme, Ctrl\+C l'interrompt", "  version   versions du système et de NOVA",
-    "  memory    mémoire libre et mémoire occupée", "  uptime    temps écoulé depuis le démarrage",
-    "  reboot    redémarre la machine", "  shutdown  éteint la machine",
-    r"Flèches haut et bas : lignes précédentes\. Ctrl\+C : abandonner la ligne\. Ctrl\+L : vider l'écran\.",
+    "  help         montre cette liste", "  clear        vide l'écran", "  programs     programmes NOVA de l'image",
+    r"  run nom      exécute un programme, Ctrl\+C l'interrompt",
+    "  start nom    lance une tâche : un programme en arrière-plan", "  jobs         tâches en cours, avec leur numéro",
+    "  stop numéro  arrête une tâche", "  version      versions du système et de NOVA",
+    "  memory       mémoire libre et mémoire occupée", "  uptime       temps écoulé depuis le démarrage",
+    "  reboot       redémarre la machine", "  shutdown     éteint la machine",
+    r"Flèches haut et bas : lignes précédentes\. Ctrl\+L : vider l'écran\.",
+    r"Ctrl\+C : interrompre un programme lancé avec run, ou abandonner la ligne\. Les tâches continuent\.",
 )
 VERSION = r"ORIGIN OS \d+\.\d+\.\d+, noyau x86-64", "NOVA, bytecode NVC de version 1 à 2"
 INCONNU = r"Programme inconnu : « %s »\. Tapez programs pour voir les programmes\."
-MEMOIRE = r"Libre    (\d+),(\d) Mio sur (\d+),(\d) Mio", r"Occupée  (\d+),(\d) Mio"
+MEMOIRE = r"Libre    (\d+),(\d) Mio sur (\d+),(\d) Mio", r"Occupée  (\d+),(\d) Mio", r"Tâches   (\d+) Kio"
+AUCUNE_TACHE = r"Aucune tâche en cours\. Pour en lancer une : start, puis le nom d'un programme\."
+SANS_NOM = r"%s attend le nom d'un programme\. Tapez programs pour voir les programmes\."
+DE_TROP = r"« %s » est de trop\. Tapez help pour voir les commandes\."
+CONSEIL = r"Pour en exécuter un : run, puis son nom\. En arrière-plan : start, puis son nom\."
+# Une tâche écrit quand elle veut, sauf ce qui répond à start ou à stop : cette place-là est fixe.
+SPONTANEE = re.compile(r"\[\d+ [^\]]+\] (?!Lancé\.$|Interrompu\. ).+")
 CATALOGUE = 64  # programmes que le noyau garde, sans rapport avec le nombre de ceux qu'il exécute
+
+
+@functools.lru_cache(maxsize=None)  # les mêmes programmes reviennent souvent
+def temoigner(fichier, *budget):
+    """Résultat, position, lignes et étapes d'un programme selon le témoin NVC-2, et l'étape de chaque ligne."""
+    instants = []
+    code, position, sortie, etapes = nvc.executer(fichier, *(budget or (nvc.nova1.BUDGET,)), instants)
+    return code, position, tuple(sortie.splitlines()), etapes, tuple(instants)
 
 
 class Session:
@@ -36,7 +53,10 @@ class Session:
 
     def __init__(self, pilote, taille=(1280, 800)):
         self.pilote, self.taille, self.police = pilote, taille, ecran.lire_police()
-        self.lignes, self.sures, self.captures, self.ecarts = [], 0, 0, []  # sures : lignes déjà vérifiées
+        self.captures, self.ecarts = 0, []
+        self.lignes = []  # celles de l'utilisateur et des réponses, sans les lignes spontanées des tâches
+        self.sures = self.lues = 0  # lignes déjà vérifiées, parmi celles-ci puis parmi celles du terminal
+        self.colonne = None  # place exigée du curseur sur la dernière ligne
 
     def demarrer(self, abreger):
         """Suit un démarrage jusqu'à l'invite."""
@@ -45,12 +65,13 @@ class Session:
             self.pilote.attendre("ORIGIN accueil 85 .*\n")
             self.pilote.presser("spc")
         self.pilote.attendre(r"\nORIGIN accueil %s\n" % ("abrege" if abreger else r"256 Horloge : \d+ tops par seconde"))
-        self.debut, self.finies = self.pilote.lu, ecran.Grille(*self.taille)
+        self.debut = self.ouverture = self.pilote.lu  # signe suivant à dessiner, et premier de ce terminal
+        self.finies = ecran.Grille(*self.taille)
         self.remplacer(*ACCUEIL, INVITE)
 
     def remplacer(self, *lignes):
         """Vérifie un écran qui repart de zéro."""
-        self.lignes, self.sures = list(lignes), 0
+        self.lignes, self.sures, self.lues = list(lignes), 0, 0
         self.voir()
 
     def presser(self, *touches, fois=1):
@@ -62,9 +83,9 @@ class Session:
             self.pilote.presser(*touches)
 
     def dire(self, commande, *reponse):
-        """Valide une commande et vérifie la réponse, donnée sous forme de motifs."""
+        """Valide une commande et vérifie la réponse, donnée sous forme de motifs. Rend les lignes de la réponse."""
         self.taper(commande + "\n")
-        self.repondre(commande, *reponse)
+        return self.repondre(commande, *reponse)
 
     def eteindre(self):
         self.taper("shutdown")
@@ -73,7 +94,7 @@ class Session:
 
     def repondre(self, ligne, *reponse):
         self.lignes[-1:] = [re.escape((INVITE + " " + ligne).rstrip()), *reponse, INVITE]
-        self.voir()
+        return self.voir()[1:-1]
 
     def lister(self, fichiers):
         """Vérifie la liste des programmes de l'image, dans l'ordre de son dossier."""
@@ -84,56 +105,73 @@ class Session:
         lignes = [re.escape("  %s%9d octets" % (nom.ljust(largeur), len(fichiers[nom]))) for nom in noms]
         if reste > 0:
             lignes.append(r"Programmes de plus, sans place : %d\." % reste)
-        self.dire("programs", *lignes, r"Pour en exécuter un : run, puis son nom\.")
+        self.dire("programs", *lignes, CONSEIL)
 
-    def executer(self, nom, fichier):
-        """Exécute un programme qui finit. Le témoin NVC-2 donne le résultat attendu."""
-        code, position, sortie, etapes = nvc.executer(fichier)
+    @staticmethod
+    def prevoir(fichier):
+        """Lignes d'un programme qui finit, sous forme de motifs. Le témoin NVC-2 donne le résultat attendu."""
+        code, position, lignes, etapes, _ = temoigner(fichier)
         fin = (r"Terminé\. Étapes : %s\." % grouper(etapes) if code == "ok"
                else r"%s: erreur\[%s\]: .+" % (re.escape(position), code))
-        self.dire("run " + nom, *sortie.splitlines(), fin)
+        return [*lignes, fin]
+
+    def executer(self, nom, fichier):
+        self.dire("run " + nom, *self.prevoir(fichier))
 
     def interrompre(self, nom, fichier):
         """Lance un programme sans fin, puis l'arrête. Le témoin doit afficher la même chose en autant d'étapes."""
         self.taper("run %s\n" % nom)
-        time.sleep(0.5)
+        self.pilote.patienter(0.5)
         self.presser("spc")  # cette touche ne fait rien
         self.presser("ctrl", "c")
-        sortie, etapes = self.pilote.attendre(
-            r"run %s\n((?:\d+\n)*)\x1b\[90m\^C\nInterrompu\. Étapes : ([\d ]+)\." % nom).groups()
-        etapes = int(etapes.replace(" ", ""))
-        if sortie and nvc.executer(fichier, etapes)[::2] != ("B301", sortie):
+        texte, etapes = self.pilote.attendre(
+            r"run %s\n((?:.*\n)*?)\x1b\[90m\^C\x1b\[0m\n\x1b\[90mInterrompu\. Étapes : ([\d ]+)\." % nom).groups()
+        sortie, etapes = "".join(re.findall(r"^\d+\n", texte, re.M)), int(etapes.replace(" ", ""))
+        if sortie and nvc.executer(fichier, etapes)[::2] != ("B301", sortie):  # muet, il n'a rien à comparer
             self.ecarts.append("%s : %d étapes n'affichent pas cela" % (nom, etapes))
         self.repondre("run " + nom, *sortie.splitlines(), r"\^C", r"Interrompu\. Étapes : %s\." % grouper(etapes))
 
-    def grille(self):
+    def relever_memoire(self):
+        """Mémoire libre, totale et occupée, en dixièmes de Mio, puis part des tâches, en Kio."""
+        lignes = self.dire("memory", *MEMOIRE)
+        libre, occupee, (taches,) = (re.fullmatch(motif, ligne).groups() for motif, ligne in zip(MEMOIRE, lignes))
+        return (*(int(entiers + dixieme) for entiers, dixieme in (libre[:2], libre[2:], occupee)), int(taches))
+
+    def grille(self, trace=None):
         """Écran d'après toute la copie reçue. Les lignes finies n'y sont écrites qu'une fois."""
-        trace = self.pilote.trace()
+        trace = trace or self.pilote.trace()
         fin = trace.rfind("\n") + 1
         if fin > self.debut:
             self.finies.ecrire(trace[self.debut:fin])
             self.debut = fin
         grille = self.finies.copie()
         grille.ecrire(trace[self.debut:])
+        grille.curseur = True
         return grille
 
+    def nouvelles(self, grille):
+        """Lignes pas encore vérifiées, sauf celles que les tâches ont écrites d'elles-mêmes."""
+        return [ligne for ligne in grille.tout()[self.lues:] if not SPONTANEE.fullmatch(ligne)]
+
     def voir(self):
-        """Attend le texte prévu, puis vérifie l'écran. Rend les lignes montrées.
+        """Attend le texte prévu, puis vérifie l'écran. Rend les lignes que rien n'avait encore vérifiées.
 
         Les lignes sorties de l'écran comptent aussi. Celles déjà vérifiées ne changent plus.
         """
         prevues, grille = self.lignes[self.sures:], self.grille()
-        while not self.conforme(grille.tout()[self.sures:], prevues):
+        while not (self.conforme(self.nouvelles(grille), prevues) and self.colonne in (None, grille.colonne)):
             try:
                 self.pilote.reste()
             except TimeoutError:
-                raise TimeoutError(self.expliquer(grille.tout()[self.sures:], prevues)) from None
-            time.sleep(0.02)
+                place = "" if self.colonne is None else "\ncurseur en %d au lieu de %d" % (grille.colonne, self.colonne)
+                raise TimeoutError(self.expliquer(self.nouvelles(grille), prevues) + place) from None
+            self.pilote.patienter(0.02)
             grille = self.grille()
-        self.sures = len(self.lignes) - 1  # la dernière ligne, celle de l'invite, changera encore
-        grille.curseur = True
-        self.photographier(grille)
-        return grille.texte()
+        lignes = self.nouvelles(grille)
+        # La dernière ligne, celle de l'invite, changera encore.
+        self.sures, self.lues = len(self.lignes) - 1, len(grille.passees)
+        self.photographier()
+        return lignes
 
     @staticmethod
     def conforme(lignes, prevues):
@@ -148,15 +186,19 @@ class Session:
         return "écran attendu :\n%s\nécran obtenu :\n%s" % tuple(
             "\n".join(textes[debut:rang + autour + 1]) or "(rien de plus)" for textes in (prevues, lignes))
 
-    def photographier(self, grille):
+    def photographier(self):
         """L'écran suit la copie de quelques instants : seul un écart qui dure compte."""
         self.captures += 1
         for essai in range(5):
-            time.sleep(0.05 + 0.2 * essai)
-            ecarts = ecran.comparer(self.pilote.capturer("ecran-%02d.ppm" % self.captures), grille, self.police)
+            self.pilote.patienter(0.05 + 0.2 * essai)
+            capture = self.pilote.capturer("ecran-%02d.ppm" % self.captures)
+            ecarts = self.comparer(capture, self.grille(self.pilote.figee))
             if not ecarts:
                 return
         self.ecarts += ["capture %d, %s" % (self.captures, ecart) for ecart in ecarts]
+
+    def comparer(self, capture, grille):
+        return ecran.comparer(capture, grille, self.police)
 
 
 def grouper(nombre):
@@ -173,8 +215,12 @@ def verifier_programmes(pilote):
         (session.interrompre if nom in image.SANS_FIN else session.executer)(nom, fichier)
     for nom in ("absent", "tours.nvc", "lisez-moi", "vieux"):
         session.dire("run " + nom, INCONNU % re.escape(nom))
-    session.dire("run", r"run attend le nom d'un programme\. Tapez programs pour voir les programmes\.")
-    session.dire("run tours tours", r"« tours » est de trop\. Tapez help pour voir les commandes\.")
+    session.dire("run", SANS_NOM % "run")
+    session.dire("run tours tours", DE_TROP % "tours")
+    for nom in ("abime", "vide"):  # refusés avant la première instruction, sans créer de tâche
+        code, position, _, _ = nvc.executer(fichiers[nom])
+        session.dire("start " + nom, r"%s: erreur\[%s\]: .+" % (re.escape(position), code))
+    session.dire("jobs", AUCUNE_TACHE)
     session.dire("Run Tours", "42", r"Terminé\. Étapes : 6\.")
     session.eteindre()
     return session.ecarts
@@ -200,17 +246,17 @@ def verifier_commandes(pilote):
     session.demarrer(abreger=False)
     session.dire("help", *AIDE)
     session.dire("version", *VERSION)
-    session.dire("memory", *MEMOIRE)
-    libre, occupee = (re.fullmatch(motif, ligne).groups() for motif, ligne in zip(MEMOIRE, session.voir()[-3:-1]))
-    dixiemes = [int(a + b) for a, b in (libre[:2], libre[2:], occupee)]
-    if abs(dixiemes[1] - dixiemes[0] - dixiemes[2]) > 1 or not 2400 < dixiemes[1] <= 2560:
-        session.ecarts.append("mémoire incohérente : %s" % dixiemes)
+    libre, total, occupee, taches = session.relever_memoire()
+    if abs(total - libre - occupee) > 1 or not 2400 < total <= 2560 or taches:
+        session.ecarts.append("mémoire incohérente : %s" % [libre, total, occupee, taches])
     session.dire("uptime", r"Démarré depuis \d+ s")
     session.dire("  UPTIME ", r"Démarré depuis \d+ s")
     session.dire("bonjour", r"Commande inconnue : « bonjour »\. Tapez help pour voir les commandes\.")
-    session.dire("clear tout", r"« tout » est de trop\. Tapez help pour voir les commandes\.")
+    session.dire("clear tout", DE_TROP % "tout")
     session.lister({})
     session.dire("run tours", INCONNU % "tours")
+    session.dire("start tours", INCONNU % "tours")
+    session.dire("jobs", AUCUNE_TACHE)
     session.dire("")
 
     # Une ligne corrigée au milieu, une autre retrouvée puis abandonnée.
@@ -224,7 +270,7 @@ def verifier_commandes(pilote):
     session.voir()
     session.presser("ret")
     session.repondre("version", *VERSION)
-    session.presser("up", fois=5)
+    session.presser("up", fois=7)
     session.lignes[-1] = "origin> bonjour"
     session.voir()
     session.presser("home")
@@ -268,7 +314,7 @@ class Papier(machine.Pilote):
     PROMPT = "\x1b[96morigin> \x1b[0m"
     SIGNES = {touches: signe for signe, touches in clavier.FRAPPES.items()}
 
-    def __init__(self, *reponses, taille=(700, 420)):
+    def __init__(self, *reponses, taille=(900, 420)):
         self.texte, self.reponses, self.taille, self.lu = self.OUVERTURE, [self.SALUT, *reponses], taille, 0
 
     def trace(self):
@@ -285,7 +331,7 @@ class Papier(machine.Pilote):
             self.texte += signe
 
     def capturer(self, nom):
-        grille = ecran.Grille(*self.taille)
+        self.figee, grille = self.texte, ecran.Grille(*self.taille)
         grille.ecrire(self.texte[len(self.OUVERTURE):])
         grille.curseur = True
         return ecran.ecrire_ppm(ecran.dessiner(grille, ecran.lire_police()))
@@ -293,7 +339,8 @@ class Papier(machine.Pilote):
 
 def eprouver():
     """Listes de programmes justes, puis fausses : le témoin doit les distinguer. Renvoie les écarts."""
-    vide, conseil = "Aucun programme dans cette image.\n", "Pour en exécuter un : run, puis son nom.\n"
+    vide = "Aucun programme dans cette image.\n"
+    conseil = "Pour en exécuter un : run, puis son nom. En arrière-plan : start, puis son nom.\n"
     un, deux = {"tours": bytes(59)}, {"a.b": bytes(7), "compte-a-rebours": bytes(1234)}
     nombreux = {"p%02d" % n: bytes(n) for n in range(CATALOGUE + 2)}
     plein = dict(list(nombreux.items())[:CATALOGUE])

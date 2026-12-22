@@ -4,6 +4,7 @@
 #![no_main]
 
 mod fault;
+mod jobs;
 mod machine;
 mod program;
 mod session;

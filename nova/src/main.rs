@@ -131,13 +131,7 @@ fn exec(path: &Path, budget: u64) -> Result<(), Failed> {
     output.0.flush().map_err(output_failed)?;
     let path = path.display();
     result.map_err(|stop| match stop {
-        Stop::Failed { place, failure } => {
-            let code = failure.code();
-            fail(
-                exit::RUNTIME,
-                &format!("{path}:{place}: erreur[{code}]: {failure}\n"),
-            )
-        }
+        Stop::Failed { .. } => fail(exit::RUNTIME, &format!("{path}:{stop}\n")),
         Stop::Output(error) => output_failed(error),
         Stop::Broken => unreachable!("défaut de la machine virtuelle sur un fichier accepté"),
     })

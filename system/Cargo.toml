@@ -6,5 +6,10 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+# Pour les essais sur le PC seulement : de vrais programmes, exécutés à tour de rôle.
+[dev-dependencies]
+nova = { path = "../nova" }
+nova-vm = { path = "../nova-vm" }
+
 [lints]
 workspace = true

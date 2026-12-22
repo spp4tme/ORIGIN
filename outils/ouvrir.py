@@ -6,6 +6,7 @@ bibliothèque standard.
 
   py -3 outils/ouvrir.py              construit l'image, puis l'ouvre dans QEMU
   py -3 outils/ouvrir.py FICHIER...   de même, avec ces programmes .nova en plus
+  py -3 outils/ouvrir.py --demo       de même, avec les programmes de la démonstration des tâches
   py -3 outils/ouvrir.py --essai      éprouve l'outil, puis l'image dans une machine sans fenêtre
   py -3 outils/ouvrir.py --outil      éprouve l'outil seul, sans Rust ni QEMU
 """
@@ -33,6 +34,14 @@ EXEMPLES = image.RACINE / "examples"
 FENETRE = ("-name", "ORIGIN OS", "-display", "gtk,show-menubar=off")
 CONTRATS = ("NOVA-0.md", "NOVA-1.md")  # leurs tables expliquent chaque code d'erreur
 REGLE_DES_NOMS = "Majuscules, signes spéciaux et suite du 32e signe ne comptent pas."
+GUIDE = """Démonstration des tâches. À taper dans le terminal, une ligne après l'autre :
+  start sans-fin    une boucle infinie part en arrière-plan, l'invite revient aussitôt
+  start bavard      une autre écrit pendant que vous tapez
+  jobs              leurs étapes augmentent d'une fois à l'autre
+  run patience      un long calcul au premier plan, les tâches continuent
+  start division    une erreur n'arrête que son programme
+  stop 2            le bavard se tait, la première boucle continue
+Sources de ces programmes : %s"""
 
 CIBLE = "Cible UEFI de Rust", "rustup target add " + image.CIBLE_UEFI
 RUST = "Rust", "winget install Rustlang.Rustup, puis dans une nouvelle fenêtre " + CIBLE[1]
@@ -99,6 +108,14 @@ def traduire(chemins):
             refus.append("nom « %s » demandé par plusieurs fichiers, à renommer : %s. %s" % (
                 demande[0][0], ", ".join(chemin for _, chemin in demande), REGLE_DES_NOMS))
     return programmes, refus
+
+
+def ecrire_demonstration(dossier):
+    """Sources des programmes de la démonstration, dans un dossier où les lire et les modifier."""
+    dossier.mkdir(parents=True, exist_ok=True)
+    for nom, source in image.TACHES.items():
+        (dossier / (nom + ".nova")).write_bytes(source)
+    return [dossier / (nom + ".nova") for nom in image.TACHES]
 
 
 def preparer(programmes, micrologiciel, dossier):
@@ -236,6 +253,8 @@ def eprouver():
                ["absent.nova", "faux.nova", "octets.nova"])
         exiger("explication", refus[1].endswith("faux.nova:2:7: erreur[N401]: " + expliquer("N401")), True)
         exiger("contrat", expliquer("N401") != expliquer("N999"), True)
+        demonstration = traduire([*EXEMPLES.glob("*.nova"), *ecrire_demonstration(base / "demo")])
+        exiger("démonstration", demonstration, (image.taches(), []))
         eprouver_noms(base / "noms", exiger)
     chercher, trouver, cible = shutil.which, demarrer.trouver_qemu, image.exiger_cible
 
@@ -284,6 +303,7 @@ def essayer():
 def main():
     options = argparse.ArgumentParser(description="Ouvre ORIGIN OS dans une fenêtre.")
     options.add_argument("programmes", nargs="*", type=Path, metavar="FICHIER", help="programme .nova à ajouter")
+    options.add_argument("--demo", action="store_true", help="ajoute les programmes de la démonstration des tâches")
     options.add_argument("--essai", action="store_true", help="éprouve l'outil, puis l'image, sans fenêtre")
     options.add_argument("--outil", action="store_true", help="éprouve l'outil seul, sans Rust ni QEMU")
     choix = options.parse_args()
@@ -294,7 +314,13 @@ def main():
         print("Lanceur de fenêtre : %d écart(s)." % len(ecarts))
         return 1 if ecarts else 0
     try:
-        return essayer() if choix.essai else ouvrir([*sorted(EXEMPLES.glob("*.nova")), *choix.programmes])
+        if choix.essai:
+            return essayer()
+        chemins = [*sorted(EXEMPLES.glob("*.nova")), *choix.programmes]
+        if choix.demo:
+            chemins += ecrire_demonstration(DOSSIER / "demo")
+            print(GUIDE % (DOSSIER / "demo").relative_to(image.RACINE))
+        return ouvrir(chemins)
     except image.ECHECS as erreur:
         print("Ouverture impossible : %s." % erreur)
         return 1

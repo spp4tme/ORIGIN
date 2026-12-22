@@ -19,6 +19,7 @@ mod quantity;
 mod queue;
 pub mod splash;
 mod surface;
+mod tasks;
 
 pub use address_space::{AddressSpace, OutOfTables, Rights};
 pub use console::{CLEAR, Column, Console, ERASE_REST, Ink};
@@ -31,6 +32,7 @@ pub use memory_map::{Kind, MemoryMap, Region};
 pub use quantity::{Count, Duration, Size};
 pub use queue::Queue;
 pub use surface::{BACKGROUND, Color, Surface};
+pub use tasks::{End, Ended, Missing, NoRoom, State, TaskId, Tasks, Vacancy};
 
 /// Plus petite quantité de mémoire que le processeur sait protéger.
 pub const PAGE_BYTES: u64 = 4096;

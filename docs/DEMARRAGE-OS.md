@@ -46,7 +46,10 @@ La commande compile le noyau deux fois depuis un dossier vide, compare les deux 
 | `accueil.img` | Le noyau et l'ordre de montrer l'écran de démarrage | Comparer le logo à son dessin, à chaque étape |
 | `clavier.img` | Le noyau et l'ordre de nommer chaque touche | Comparer à la table d'un clavier français |
 | `interactif.img` | Le noyau et l'ordre d'ouvrir le terminal | Taper chaque commande et vérifier l'écran |
-| `programmes.img` | Le noyau, l'ordre d'ouvrir le terminal et neuf programmes | Lancer chacun d'eux, interrompre ceux qui ne finissent pas |
+| `programmes.img` | Le noyau, l'ordre d'ouvrir le terminal et dix programmes | Lancer chacun d'eux, interrompre ceux qui ne finissent pas |
+| `catalogue.img` | De même, avec 66 programmes | Vérifier que les 64 premiers sont gardés et les autres comptés |
+| `taches.img` | De même, avec deux programmes sans fin, un fautif et un long | Faire tourner plusieurs programmes à la fois |
+| `etroit.img` | De même, avec sept pages libres | Vérifier le refus d'une tâche faute de mémoire, et que chaque page revient |
 | `visible.img` | Le noyau et l'ordre d'échouer, terminal ouvert | Vérifier que la cause reste à l'écran |
 | `horloge.img` | Le noyau et l'ordre de mesurer son horloge | Comparer deux sources de temps du PC |
 | `temps.img` | Le noyau et une boucle sans fin | Vérifier qu'il l'arrête après 2 secondes |
@@ -88,7 +91,7 @@ QEMU enregistre le port série dans `trace.txt`. Le lanceur lit ce fichier et n'
 | RÉUSSI | Les lignes attendues, dans l'ordre et une seule fois, puis une extinction dans le délai |
 | TRACE INCORRECTE | La VM s'éteint sans cette trace exacte : ligne absente, répétée ou imprévue |
 
-Verdicts attendus : RÉUSSI pour `origin.img`, `ecran.img`, `accueil.img`, `clavier.img`, `interactif.img`, `programmes.img`, `memoire.img`, `horloge.img` et `temps.img`, PANIQUE pour `panique.img`, FAUTE pour les images de fautes, DÉLAI DÉPASSÉ pour `vide.img`, où le micrologiciel attend en vain de quoi démarrer. Après une panique ou une faute, la dernière ligne de la trace doit aussi être celle prévue.
+Verdicts attendus : RÉUSSI pour `origin.img`, `ecran.img`, `accueil.img`, `clavier.img`, `interactif.img`, `programmes.img`, `catalogue.img`, `taches.img`, `etroit.img`, `memoire.img`, `horloge.img` et `temps.img`, PANIQUE pour `panique.img`, FAUTE pour les images de fautes, DÉLAI DÉPASSÉ pour `vide.img`, où le micrologiciel attend en vain de quoi démarrer. Après une panique ou une faute, la dernière ligne de la trace doit aussi être celle prévue.
 
 `py -3 outils/demarrer.py` éprouve le lanceur sans QEMU, avec un faux processus qui joue une trentaine de situations : trace vide, trace d'un essai précédent, marqueur répété ou cité dans une autre ligne, panique, blocage, erreur, fichier manquant.
 
@@ -176,7 +179,15 @@ Si le noyau échoue, la cause s'affiche dans un bandeau rouge, et une touche red
 
 Les programmes sont les fichiers `.nvc` du dossier `ORIGIN\PROGRAMS`, lus avant de quitter le micrologiciel (D-027). Ils s'exécutent sans limite d'étapes, avec les mêmes messages d'erreur que `nova exec`.
 
-`programmes.img` lance neuf programmes et compare chaque résultat à celui du témoin NVC-2. `interactif.img` joue une session entière. QEMU tape, et `outils/session.py` vérifie tout le texte de l'écran à chaque étape, puis compare une capture à son propre dessin.
+Avec `start`, un programme devient une tâche. Huit tâches au plus se partagent le temps avec le terminal et le programme lancé par `run`, à tour de rôle (D-029). Chacune a sa propre machine NOVA, dans trois pages prêtées puis rendues.
+
+`programmes.img` lance dix programmes et compare chaque résultat à celui du témoin NVC-2. `interactif.img` joue une session entière. QEMU tape, et `outils/session.py` vérifie tout le texte de l'écran à chaque étape, puis compare une capture à son propre dessin.
+
+`taches.img` montre en un seul démarrage qu'un calcul finit juste pendant que deux boucles sans fin tournent, qu'une division par zéro n'arrête que son programme, et qu'une tâche bavarde laisse la ligne en cours intacte. `outils/taches.py` range les lignes par numéro de tâche. Il ne fixe pas l'ordre entre deux tâches, mais celui de chacune doit être exactement celui du témoin, pour le même nombre d'étapes. Sans QEMU, il s'éprouve sur un noyau de papier auquel on donne vingt-quatre défauts, un par un :
+
+```powershell
+py -3 outils/taches.py
+```
 
 ## Programme embarqué
 
@@ -234,7 +245,7 @@ Relevé sur GitHub avec QEMU 8.2.2, son émulation logicielle et le micrologicie
 - QEMU accepte toutes les options du lanceur.
 - Le micrologiciel lit un volume FAT sans table de partitions.
 - L'extinction par `ResetSystem` fonctionne.
-- Un démarrage complet prend 1,5 à 2,4 secondes selon les exécutions. Le délai par défaut est de 30 secondes.
+- Un démarrage complet prend 1,5 à 2,4 secondes selon les exécutions. Le délai par défaut est maintenant de 90 secondes, la démonstration des tâches en demande 25.
 - Une boucle sans fin, arrêtée à dix millions d'étapes, prend 3,5 secondes de l'allumage à l'extinction.
 - Le micrologiciel laisse environ 212 400 Kio libres sur les 256 Mio de la machine.
 

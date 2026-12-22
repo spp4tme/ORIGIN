@@ -19,7 +19,7 @@ mod volume;
 
 pub use firmware::{Leave, leave};
 pub use keyboard::{Keyboard, wait_for_any_key};
-pub use memory::Memory;
+pub use memory::{Lent, Memory};
 pub use processor::provoke;
 pub use reserved::Reserved;
 pub use screen::Screen;
