@@ -1,0 +1,23 @@
+// Nombres premiers jumeaux jusqu'à 200 : n et n + 2 sont tous deux premiers.
+fn divise(diviseur: int, nombre: int) -> bool {
+    return nombre % diviseur == 0;
+}
+
+fn premier(nombre: int) -> bool {
+    let mut diviseur = 2;
+    while diviseur * diviseur <= nombre {
+        if divise(diviseur, nombre) {
+            return false;
+        }
+        diviseur = diviseur + 1;
+    }
+    return nombre > 1;
+}
+
+let mut n = 1;
+while n <= 200 {
+    if premier(n) && premier(n + 2) {
+        print(n);
+    }
+    n = n + 1;
+}

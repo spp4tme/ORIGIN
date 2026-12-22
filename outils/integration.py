@@ -20,12 +20,30 @@ from typing import Callable, NamedTuple
 import demarrer
 import image
 import temoin_nova0 as nova0
-import temoin_nvc2 as nvc
+import temoin_nvc3 as nvc
 
 EXEMPLES = image.RACINE / "examples"
 TOURS = (EXEMPLES / "tours.nova").read_bytes()
 # Même affichage et même nombre d'étapes que « tours-6 » : seule l'empreinte change.
 SOSIE = b"let tours = 7;\nprint(tours * 6);\n"
+# Le même nom dans trois fonctions, un appel dans un appel, une division par zéro évitée par &&.
+FONCTIONS = b"""fn part(n: int) -> int {
+    return 100 / n;
+}
+
+fn grande(n: int) -> bool {
+    return n != 0 && part(n) > 10;
+}
+
+fn somme(a: int, b: int) -> int {
+    let n = a + b;
+    return n;
+}
+
+print(grande(0));
+print(grande(5));
+print(somme(somme(1, 2), part(4)));
+"""
 
 
 def abimer(fichier):
@@ -62,6 +80,8 @@ CAS = (
     Cas("deborde", b"print(7);\nprint(9223372036854775807 + 1);\n", "N501", "2:27", "7\n"),
     Cas("divise-par-zero", b"let mut n = 2;\nwhile true {\n    print(6 / n);\n    n = n - 1;\n}\n", "N502", "3:13",
         "3\n6\n"),
+    Cas("fonctions", FONCTIONS, "ok", "-", "false\ntrue\n28\n"),
+    Cas("echec-profond", image.EPREUVES["profond"], "N502", "2:16", "45\n"),
     # Trois instructions par tour, un budget qui est une puissance de dix : l'arrêt tombe
     # avant la deuxième, JUMPZ.
     Cas("sans-fin", b"while true {}\n", "B301", "+25", ""),

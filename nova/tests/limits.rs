@@ -5,16 +5,22 @@
 
 mod common;
 
+use common::engines::{compile, execute, interpret};
 use common::{nova, stderr, temporary, write_temporary};
 use nova::diagnostic::{Diagnostic, Position};
-use nova::{MAX_NESTING, MAX_SOURCE_BYTES, MAX_VARIABLES, analyze, interpret};
-use nova_vm::DEFAULT_BUDGET;
+use nova::{MAX_NESTING, MAX_SOURCE_BYTES, MAX_VARIABLES, analyze};
+use nova_vm::format::{MAX_CALLS, MAX_STACK};
+use nova_vm::{DEFAULT_BUDGET, Machine, Program};
 
+/// Affichage d'un programme sans erreur, le même avec les deux moteurs.
 fn run(source: &str) -> String {
-    let program = analyze(source.as_bytes()).expect("programme valide");
-    let mut output = Vec::new();
-    interpret(&program, &mut output, DEFAULT_BUDGET).expect("exécution sans erreur");
-    String::from_utf8(output).expect("sortie en UTF-8")
+    let reference = interpret(source.as_bytes(), DEFAULT_BUDGET);
+    let file = compile(source);
+    let program = Program::load(&file).expect("fichier accepté");
+    let observed = execute(&mut Machine::new(), &program, DEFAULT_BUDGET);
+    assert_eq!(observed, reference);
+    assert_eq!(observed.result, "ok", "{}", observed.message);
+    observed.output
 }
 
 fn refusal(source: &str) -> Diagnostic {
@@ -72,6 +78,58 @@ fn declarations_count_even_when_their_block_is_closed() {
     assert_eq!((error.code.as_str(), error.position), ("N403", position));
 }
 
+/// Les fonctions n'en font pas partie, leurs paramètres si.
+#[test]
+fn parameters_count_as_declarations() {
+    let function = |index| format!("fn f{index}(a: int) -> int {{return a;}}\n");
+    let functions = |count| (0..count).map(function).collect::<String>();
+    assert_eq!(
+        run(&format!("{}print(f0(7));", functions(MAX_VARIABLES))),
+        "7\n"
+    );
+    let error = refusal(&functions(MAX_VARIABLES + 1));
+    let position = Position {
+        line: MAX_VARIABLES as u32 + 1,
+        column: 10,
+    };
+    assert_eq!((error.code.as_str(), error.position), ("N403", position));
+}
+
+/// Chaque fonction appelle la suivante, la dernière rend 1.
+#[test]
+fn calls_in_progress_are_bounded() {
+    let chain = |count: usize| {
+        let function = |index| format!("fn f{index}() -> int {{return f{}();}}\n", index + 1);
+        let callers: String = (1..count).map(function).collect();
+        format!("{callers}fn f{count}() -> int {{return 1;}}\nprint(f1());")
+    };
+    assert_eq!(run(&chain(MAX_CALLS)), "1\n");
+    let error = refusal(&chain(MAX_CALLS + 1));
+    let position = Position {
+        line: 1,
+        column: 24,
+    };
+    assert_eq!((error.code.as_str(), error.position), ("N410", position));
+}
+
+/// Un argument attend que les suivants soient calculés.
+#[test]
+fn waiting_values_are_bounded() {
+    let call = |count: usize| {
+        let parameters: Vec<_> = (0..count).map(|index| format!("v{index}: int")).collect();
+        let (parameters, arguments) = (parameters.join(", "), vec!["7"; count].join(","));
+        let last = count - 1;
+        format!("fn f({parameters}) -> int {{return v{last};}}\nprint(f({arguments}));")
+    };
+    assert_eq!(run(&call(MAX_STACK)), "7\n");
+    let error = refusal(&call(MAX_STACK + 1));
+    let position = Position {
+        line: 2,
+        column: 9 + 2 * MAX_STACK as u32,
+    };
+    assert_eq!((error.code.as_str(), error.position), ("N410", position));
+}
+
 /// Répète `text` autant que la taille d'un source le permet.
 fn filled(before: &str, text: &str, after: &str) -> (String, usize) {
     let count = (MAX_SOURCE_BYTES - before.len() - after.len()) / text.len();
@@ -89,16 +147,28 @@ fn long_lists_do_not_exhaust_the_stack() {
     assert_eq!(run(&source), "false\n");
 }
 
-/// Les deux imbrications au maximum, avec la pile dont dispose le vrai exécutable.
-/// Chaque parenthèse inverse la valeur qu'elle contient.
+/// Blocs, parenthèses et fonctions en cours au maximum, avec la pile dont dispose le vrai
+/// exécutable. Chaque parenthèse inverse la valeur qu'elle contient, et rien n'est évité.
 #[test]
 fn the_deepest_program_runs_in_both_engines() {
-    let mut value = String::from("true");
-    for _ in 0..MAX_NESTING {
-        value = format!("false || true && true == !({value})");
-    }
-    let (opened, closed) = ("if true {\n".repeat(MAX_NESTING), "}\n".repeat(MAX_NESTING));
-    let content = format!("{opened}print({value});\n{closed}");
+    let blocks =
+        |body: String, count| format!("{}{body}{}", "if a{".repeat(count), "}".repeat(count));
+    let inversions =
+        |inner: String, count| format!("{}{inner}{}", "b||a&&!(".repeat(count), ")".repeat(count));
+    let function = |index| {
+        // L'appel occupe une parenthèse, et le corps de la fonction un bloc.
+        let inner = if index == MAX_CALLS {
+            "a".to_string()
+        } else {
+            format!("f{}(a,b)", index + 1)
+        };
+        let value = inversions(inner, MAX_NESTING - 1);
+        let body = blocks(format!("return {value};"), MAX_NESTING - 1);
+        format!("fn f{index}(a:bool,b:bool)->bool{{{body}return a;}}")
+    };
+    let functions: String = (1..=MAX_CALLS).map(function).collect();
+    let program = blocks("print(f1(a,b));".to_string(), MAX_NESTING);
+    let content = format!("{functions}let a=true;let b=false;{program}");
     let source = write_temporary("profond.nova", content.as_bytes());
     let target = temporary("profond.nvc");
     let run = nova(&["run".as_ref(), source.as_os_str()]);

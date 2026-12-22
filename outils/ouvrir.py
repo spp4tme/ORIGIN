@@ -26,13 +26,13 @@ from unittest import mock
 import demarrer
 import image
 import session
-import temoin_nova1 as nova1
-import temoin_nvc2 as nvc
+import temoin_nova2 as nova2
+import temoin_nvc3 as nvc
 
 DOSSIER = image.RACINE / "target" / "origin"  # garde la trace de la dernière fenêtre fermée
 EXEMPLES = image.RACINE / "examples"
 FENETRE = ("-name", "ORIGIN OS", "-display", "gtk,show-menubar=off")
-CONTRATS = ("NOVA-0.md", "NOVA-1.md")  # leurs tables expliquent chaque code d'erreur
+CONTRATS = ("NOVA-2.md", "NOVA-1.md", "NOVA-0.md")  # leurs tables expliquent chaque code d'erreur
 REGLE_DES_NOMS = "Majuscules, signes spéciaux et suite du 32e signe ne comptent pas."
 GUIDE = """Démonstration des tâches. À taper dans le terminal, une ligne après l'autre :
   start sans-fin    une boucle infinie part en arrière-plan, l'invite revient aussitôt
@@ -66,12 +66,12 @@ def manques():
 
 
 def expliquer(code):
-    """Sens d'un code d'erreur, d'après les contrats du langage."""
+    """Sens d'un code d'erreur, d'après le contrat le plus récent qui en parle."""
     for contrat in CONTRATS:
         trouve = re.search(r"^\| %s \| (.+?) \|" % code, (image.RACINE / "docs" / contrat).read_text("utf-8"), re.M)
         if trouve:
             return trouve.group(1)[:1].lower() + trouve.group(1)[1:]
-    return "voir docs/NOVA-1.md"
+    return "voir docs/NOVA-2.md"
 
 
 def nommer(chemin):
@@ -96,7 +96,7 @@ def traduire(chemins):
             refus.append("%s : illisible, %s" % (chemin, erreur.strerror))
             continue
         demandes.setdefault(nom.upper(), []).append((nom, str(chemin)))  # le volume ignore les majuscules
-        code, position, _ = nova1.evaluer(source, 0)
+        code, position, *_ = nova2.evaluer(source, 0)
         if code in ("ok", "B301"):  # contrôlé en entier, sans l'exécuter
             programmes[nom] = nvc.compiler(source)
         else:

@@ -39,7 +39,7 @@ jobs:
 
       - name: Témoins et outils Python
         run: |
-          for outil in temoin_nova0 temoin_nova1 temoin_nova2 temoin_nvc temoin_nvc2 dessin ecran separation session taches image demarrer integration; do
+          for outil in temoin_nova0 temoin_nova1 temoin_nova2 temoin_nvc temoin_nvc2 temoin_nvc3 dessin ecran separation session taches image demarrer integration; do
             py -3 "outils/$outil.py" 2>&1 | tee -a target/resultats/V-00-outils.txt
           done
           py -3 outils/ouvrir.py --outil 2>&1 | tee -a target/resultats/V-00-outils.txt
@@ -52,13 +52,13 @@ jobs:
       - name: V-01 à V-04, tests Rust
         run: cargo test --no-fail-fast 2>&1 | tee target/resultats/V-01-tests.txt
 
-      - name: V-02, comparaison au témoin NOVA-1
+      - name: V-02, comparaison au témoin NOVA-2
         run: |
           cargo build --release
-          py -3 outils/temoin_nova1.py --comparer target/release/nova.exe 2>&1 | tee target/resultats/V-02-langage.txt
+          py -3 outils/temoin_nova2.py --comparer target/release/nova.exe 2>&1 | tee target/resultats/V-02-langage.txt
 
-      - name: V-03 et V-04, comparaison au témoin NVC-2
-        run: py -3 outils/temoin_nvc2.py --comparer target/release/nova.exe 2>&1 | tee target/resultats/V-04-machine.txt
+      - name: V-03 et V-04, comparaison au témoin NVC-3
+        run: py -3 outils/temoin_nvc3.py --comparer target/release/nova.exe 2>&1 | tee target/resultats/V-04-machine.txt
 
       - name: V-05, correcteur d'EVE
         run: py -3 eve/banc.py --moteur target/release/nova.exe 2>&1 | tee target/resultats/V-05-eve.txt
@@ -83,6 +83,7 @@ jobs:
 
           $primes = "2 3 5 7 11 13 17 19 23 29 10"
           Assert-Equal "run, nombres premiers" $primes (cargo run -q -p nova -- run examples/premiers.nova)
+          Assert-Equal "run, fonctions" "42 true" (cargo run -q -p nova -- run examples/fonctions.nova)
           'while true {}' | Set-Content -Encoding ascii target/sans-fin.nova
           $endless = @(cmd /c "cargo run -q -p nova -- run target/sans-fin.nova 2>&1")
           Assert-Equal "boucle sans fin, code de retour" 4 $LASTEXITCODE

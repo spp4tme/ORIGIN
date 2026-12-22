@@ -8,9 +8,9 @@ Cible : NOVA-11
 - Ordre retenu : NOVA-11, puis NOVA utilisable hors du système, EVE-04, consolidation, NOVA-12 et NOVA-13. SYS-07, SYS-08, SYS-01 et NOVA-10 sont faits.
 - PC-B exécute les tests Rust, `nova.exe` et le noyau dans QEMU.
 
-**Fait.** Contrat des fonctions ([NOVA-2](NOVA-2.md)), corpus et témoin. Format proposé dans [NVC-3](NVC-3.md). Aucun moteur Rust ne les exécute encore.
+**Fait.** Les fonctions de [NOVA-2](NOVA-2.md) s'exécutent partout : interpréteur, compilateur, machine virtuelle, commande et noyau. 125 tests Rust, 28 images et 11 programmes INT-01 réussis sur PC-B, 0 écart face aux deux témoins.
 
-**Prochain geste.** Lire l'exécution de GitHub de NOVA-10. Écrire `outils/temoin_nvc3.py`, puis les fonctions dans `nova/src/lexer.rs`, `parser.rs`, `checker.rs` et `interpreter.rs`. Preuve attendue : `py -3 outils/temoin_nova2.py --comparer target/release/nova.exe`, 0 écart.
+**Prochain geste.** Lire GitHub, exécution n°25 : `py -3 outils/validation.py --attendre --detail`. Verte : NOVA-11 passe à `VALIDE`. Ensuite, `nova call` et `examples/deploiement.nova` (lot NOVA-14, à écrire au registre).
 
 ## Situation
 

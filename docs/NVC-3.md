@@ -1,6 +1,6 @@
 # NVC-3 | Contrat du fichier `.nvc`, version 3
 
-**Statut : proposé par NOVA-10**, à réaliser par NOVA-11. Les raisons de ces choix sont dans D-031, au registre des [décisions](DECISIONS.md).
+**Statut : en vigueur depuis NOVA-11.** Les raisons de ces choix sont dans D-031, au registre des [décisions](DECISIONS.md).
 
 NVC-3 ajoute au bytecode les fonctions de [NOVA-2](NOVA-2.md). Tout ce que dit [NVC-2](NVC-2.md) reste vrai, sauf ce que ce document remplace.
 
@@ -45,6 +45,8 @@ Un morceau ne lit et n'écrit que ses propres variables. Toutes valent 0 au dép
 
 Chacune compte pour une étape. `HALT` termine le programme, où qu'il soit atteint. Dans une fonction, le compilateur ne le rend jamais atteignable.
 
+Le format ne reprend pas toutes les règles du langage. Un fichier dont une fonction affiche une valeur est accepté : il ne met rien en danger.
+
 ## Traduction de NOVA-2
 
 Les règles de NVC-2 restent valables. S'y ajoutent :
@@ -58,12 +60,17 @@ Les règles de NVC-2 restent valables. S'y ajoutent :
 Ils complètent la liste de NVC-2. Un seul parcours du code suffit encore, sans mémoire supplémentaire : la table annonce ce que chaque fonction demande, et le parcours vérifie chaque annonce en arrivant à cette fonction.
 
 - **Taille.** Le nombre F doit être présent (B104) et ne pas dépasser sa borne (B106), puis la taille du fichier doit être exacte.
-- **Début d'une fonction.** Son entrée désigne cet endroit du code et la première variable encore libre. Ses paramètres tiennent dans les 1 024 variables (B211).
-- **Appel.** Dans le programme, toute fonction de la table est permise. Dans une fonction, seulement celles qui la suivent : aucun cycle n'est donc possible (B210). Ce contrôle suit celui de l'opérande.
-- **Hauteurs.** Un appel ajoute à la pile ce que la fonction annonce, et à la chaîne sa propre chaîne. 256 valeurs et 64 fonctions au plus (B204).
-- **Retour.** `RETURN` n'existe que dans une fonction (B210), avec une seule valeur sur la pile (B203 si elle est vide, B206 s'il en reste).
+- **Appel.** Dans le programme, toute fonction de la table est permise. Dans une fonction, seulement celles qui la suivent : aucun cycle n'est donc possible (B210). Ce contrôle suit celui de l'opérande et précède celui de la pile.
+- **Hauteurs.** Un appel retire ses arguments, puis ajoute à la pile ce que la fonction annonce, et à la chaîne sa propre chaîne. 256 valeurs et 64 fonctions au plus (B204). Il laisse ensuite une valeur.
+- **Retour.** `RETURN` n'existe que dans une fonction (B210), avec une seule valeur sur la pile (B203 si elle est vide, B206 s'il en reste). Le parcours continue ensuite avec une pile vide.
 - **Saut.** L'arrivée est dans le même morceau (B208).
-- **Fin d'une fonction.** La pile est vide (B206), la chaîne et la pile annoncées sont exactement celles trouvées (B211).
+
+Un `HALT` termine un morceau. Sont alors contrôlés, dans cet ordre :
+
+1. la pile, qui doit être vide (B206) ;
+2. si c'est une fonction, la chaîne et la pile de son entrée, qui doivent être exactement celles trouvées (B211) ;
+3. s'il reste une fonction, son entrée : elle désigne l'octet qui suit et la première variable encore libre, et ses paramètres tiennent dans les 1 024 variables (B211) ;
+4. sinon, la fin du code (B206), des positions (B207), puis des arrivées (B209).
 
 Une fonction peut servir avant d'avoir été lue. C'est sans danger : si son annonce est fausse, le parcours refuse le fichier en y arrivant, donc avant toute exécution.
 
@@ -130,6 +137,8 @@ Il affiche `42` en 7 étapes.
 
 Ils restent acceptés, avec les mêmes contrôles et le même résultat. `CALL` et `RETURN` y sont des instructions inconnues (B201).
 
+Le corpus `nvc-2` reste valable, sauf son cas `version-3` : ce numéro est maintenant connu. Le fichier est refusé pour son nombre de fonctions (B106, octet 92).
+
 ## Corpus de référence
 
-`corpus/nvc-3/` aura la même forme que `corpus/nvc-2/`, avec le témoin indépendant `outils/temoin_nvc3.py`. Ils sont écrits avant la machine virtuelle, au début de NOVA-11.
+`corpus/nvc-3/` a la même forme que `corpus/nvc-2/`. Son fichier `valides.tsv` contient les programmes valides du corpus `nova-2`. Le témoin indépendant est `outils/temoin_nvc3.py`.

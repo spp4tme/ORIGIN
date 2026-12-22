@@ -1,5 +1,5 @@
-//! Erreurs du langage. Codes et positions sont fixés par `docs/NOVA-0.md` et
-//! `docs/NOVA-1.md`, le texte des messages est libre.
+//! Erreurs du langage. Codes et positions sont fixés par `docs/NOVA-0.md`,
+//! `docs/NOVA-1.md` et `docs/NOVA-2.md`, le texte des messages est libre.
 
 use nova_vm::Failure;
 pub use nova_vm::Position;
@@ -18,12 +18,18 @@ pub enum Code {
     ExpectedName,
     NestingTooDeep,
     TooManyBlocks,
-    OutsideLoop,
+    MisplacedWord,
+    ExpectedType,
     UnknownName,
     DuplicateName,
     TooManyVariables,
     ImmutableVariable,
     WrongType,
+    WrongKindOfName,
+    WrongArgumentCount,
+    MissingReturn,
+    CyclicCall,
+    TooManyCalls,
     /// Erreur survenue pendant l'exécution.
     Execution(Failure),
 }
@@ -43,12 +49,18 @@ impl Code {
             Code::ExpectedName => "N304",
             Code::NestingTooDeep => "N305",
             Code::TooManyBlocks => "N306",
-            Code::OutsideLoop => "N307",
+            Code::MisplacedWord => "N307",
+            Code::ExpectedType => "N308",
             Code::UnknownName => "N401",
             Code::DuplicateName => "N402",
             Code::TooManyVariables => "N403",
             Code::ImmutableVariable => "N404",
             Code::WrongType => "N405",
+            Code::WrongKindOfName => "N406",
+            Code::WrongArgumentCount => "N407",
+            Code::MissingReturn => "N408",
+            Code::CyclicCall => "N409",
+            Code::TooManyCalls => "N410",
             Code::Execution(failure) => failure.code(),
         }
     }

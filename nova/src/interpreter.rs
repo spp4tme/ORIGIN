@@ -6,7 +6,9 @@ use std::mem;
 
 use nova_vm::{Failure, negate};
 
-use crate::ast::{Binary, Expression, Guarded, Operation, Program, Sign, Statement};
+use crate::ast::{
+    Argument, Binary, Expression, Function, Guarded, Name, Operation, Program, Sign, Statement,
+};
 use crate::diagnostic::{Diagnostic, Position};
 
 #[derive(Debug)]
@@ -22,7 +24,9 @@ type Run<T> = Result<T, RunError>;
 /// Exécute un programme en `budget` étapes au plus.
 pub fn interpret(program: &Program, output: &mut impl Write, budget: u64) -> Run<()> {
     let mut interpreter = Interpreter {
+        functions: &program.functions,
         variables: vec![0; program.variables],
+        first_variable: 0,
         output,
         budget,
         steps: 0,
@@ -32,14 +36,18 @@ pub fn interpret(program: &Program, output: &mut impl Write, budget: u64) -> Run
     Ok(())
 }
 
-struct Interpreter<'o, W> {
-    /// Valeurs rangées par numéro. `false` vaut 0 et `true` vaut 1, comme dans la
-    /// machine virtuelle : les types ont déjà été contrôlés.
+struct Interpreter<'p, 'o, W> {
+    functions: &'p [Function],
+    /// Variables du programme, puis de chaque appel en cours. `false` vaut 0 et `true` vaut 1,
+    /// comme dans la machine virtuelle : les types ont déjà été contrôlés.
     variables: Vec<i64>,
+    /// Où commencent celles de l'appel en cours, les seules qu'il puisse atteindre.
+    first_variable: usize,
     output: &'o mut W,
     budget: u64,
     steps: u64,
-    /// Boucle la plus intérieure, là où un budget épuisé est signalé.
+    /// Boucle la plus intérieure, là où un budget épuisé est signalé. Une fonction garde celle
+    /// de l'endroit où elle est appelée, tant qu'elle n'en commence pas une.
     current_loop: Position,
 }
 
@@ -49,9 +57,10 @@ enum Flow {
     Normal,
     Break,
     Continue,
+    Return(i64),
 }
 
-impl<W: Write> Interpreter<'_, W> {
+impl<W: Write> Interpreter<'_, '_, W> {
     /// Compte une étape, avant de faire ce qu'elle représente.
     fn step(&mut self) -> Run<()> {
         if self.steps == self.budget {
@@ -79,7 +88,7 @@ impl<W: Write> Interpreter<'_, W> {
             Statement::Let { name, value, .. } | Statement::Assign { name, value } => {
                 let value = self.evaluate(value)?;
                 self.step()?;
-                self.variables[usize::from(name.number)] = value;
+                *self.variable(name) = value;
             }
             Statement::Print { value, is_boolean } => {
                 let value = self.evaluate(value)?;
@@ -95,7 +104,7 @@ impl<W: Write> Interpreter<'_, W> {
                 branches,
                 otherwise,
             } => return self.choose(branches, otherwise.as_deref()),
-            Statement::While(guarded) => self.repeat(guarded)?,
+            Statement::While(guarded) => return self.repeat(guarded),
             Statement::Break => {
                 self.step()?;
                 return Ok(Flow::Break);
@@ -104,8 +113,17 @@ impl<W: Write> Interpreter<'_, W> {
                 self.step()?;
                 return Ok(Flow::Continue);
             }
+            Statement::Return { value, .. } => {
+                let value = self.evaluate(value)?;
+                self.step()?;
+                return Ok(Flow::Return(value));
+            }
         }
         Ok(Flow::Normal)
+    }
+
+    fn variable(&mut self, name: &Name) -> &mut i64 {
+        &mut self.variables[self.first_variable + usize::from(name.number)]
     }
 
     fn choose(&mut self, branches: &[Guarded], otherwise: Option<&[Statement]>) -> Run<Flow> {
@@ -123,17 +141,44 @@ impl<W: Write> Interpreter<'_, W> {
         self.block(otherwise.unwrap_or_default())
     }
 
-    fn repeat(&mut self, guarded: &Guarded) -> Run<()> {
+    fn repeat(&mut self, guarded: &Guarded) -> Run<Flow> {
         let outer = mem::replace(&mut self.current_loop, guarded.position);
+        let mut result = Flow::Normal;
         while self.condition(&guarded.condition)? {
             match self.block(&guarded.body)? {
                 Flow::Normal => self.step()?, // revient à la condition
                 Flow::Continue => {}
                 Flow::Break => break,
+                returned @ Flow::Return(_) => {
+                    result = returned;
+                    break;
+                }
             }
         }
         self.current_loop = outer;
-        Ok(())
+        Ok(result)
+    }
+
+    /// Les variables d'un appel suivent celles de l'appelant, paramètres d'abord. Un argument
+    /// y prend sa place dès qu'il est calculé, même si le suivant contient d'autres appels.
+    fn call(&mut self, name: &Name, arguments: &[Argument]) -> Run<i64> {
+        let first_variable = self.variables.len();
+        for argument in arguments {
+            let value = self.evaluate(&argument.value)?;
+            self.variables.push(value);
+        }
+        self.step()?;
+        let function = &self.functions[usize::from(name.number)];
+        let end = first_variable + function.variables;
+        self.variables.resize(end, 0);
+        let caller = mem::replace(&mut self.first_variable, first_variable);
+        let flow = self.block(&function.body)?;
+        self.first_variable = caller;
+        self.variables.truncate(first_variable);
+        match flow {
+            Flow::Return(value) => Ok(value),
+            _ => unreachable!("fonction finie sans return, malgré le contrôle"),
+        }
     }
 
     fn condition(&mut self, condition: &Expression) -> Run<bool> {
@@ -144,18 +189,18 @@ impl<W: Write> Interpreter<'_, W> {
 
     fn evaluate(&mut self, expression: &Expression) -> Run<i64> {
         match expression {
-            Expression::Integer(value) => {
+            Expression::Constant { value, .. } => {
                 self.step()?;
                 Ok(*value)
             }
-            Expression::Boolean(value) => {
-                self.step()?;
-                Ok(i64::from(*value))
-            }
             Expression::Variable(name) => {
                 self.step()?;
-                Ok(self.variables[usize::from(name.number)])
+                Ok(*self.variable(name))
             }
+            Expression::Call {
+                function,
+                arguments,
+            } => self.call(function, arguments),
             Expression::Signed {
                 sign,
                 position,

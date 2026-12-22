@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import separation
-import temoin_nvc2 as nvc
+import temoin_nvc3 as nvc
 
 RACINE = Path(__file__).resolve().parents[1]
 CIBLE_UEFI, CIBLE_CONTROLE = "x86_64-unknown-uefi", "x86_64-pc-windows-msvc"
@@ -42,6 +42,8 @@ SANS_FIN = {
 EPREUVES = {
     "division": b"let mut n = 2;\nwhile true {\n    print(6 / n);\n    n = n - 1;\n}\n",
     "été": b"print(21 > 20);\n",
+    "profond": b"fn part(n: int) -> int {\n    return 100 / n;\n}\n\nfn total(a: int, b: int) -> int {\n"
+               b"    return part(a) + part(b);\n}\n\nprint(total(5, 4));\nprint(total(5, 0));\n",
 }
 # Démonstration des tâches : deux programmes sans fin, un fautif, un long de 2,7 millions d'étapes.
 TACHES = {**SANS_FIN, "division": EPREUVES["division"],

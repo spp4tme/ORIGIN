@@ -1,11 +1,13 @@
-//! Compare le compilateur à `corpus/nvc-2/valides.tsv`, produit par un second
+//! Compare le compilateur aux fichiers `corpus/nvc-*/valides.tsv`, produits par un second
 //! compilateur, indépendant.
 
 mod common;
 
 use std::fs;
 
-use common::{assert_no_gap, nova, program, project, stderr, table, temporary, write_temporary};
+use common::{
+    assert_no_gap, nova, program, project, stderr, temporary, valid_files, write_temporary,
+};
 use nova_vm::format::{CHECKSUM_BYTES, checksum};
 
 fn hexadecimal(bytes: &[u8]) -> String {
@@ -17,9 +19,10 @@ fn compiled(name: &str) -> Vec<u8> {
     nova::compile(&nova::analyze(&source).expect("programme valide"))
 }
 
+/// Un source sans fonction donne la version 2, sinon la version 3.
 #[test]
 fn compiled_programs_have_exactly_the_expected_bytes() {
-    let rows = table::<4>("corpus/nvc-2/valides.tsv");
+    let rows = [valid_files(2), valid_files(3)].concat();
     let mut gaps = Vec::new();
     for [name, _, _, expected] in &rows {
         let file = hexadecimal(&compiled(name));
@@ -34,10 +37,10 @@ fn compiled_programs_have_exactly_the_expected_bytes() {
 /// traduction d'origine.
 #[test]
 fn a_nova_0_program_keeps_its_code() {
-    let rows = table::<4>("corpus/nvc-1/valides.tsv");
+    let rows = valid_files(1);
     let mut gaps = Vec::new();
     for [name, _, _, expected] in &rows {
-        let mut file = compiled(&format!("nova-0/{name}"));
+        let mut file = compiled(name);
         file[4] = 1;
         let end = file.len() - CHECKSUM_BYTES;
         let sum = checksum(&file[..end]);
@@ -52,7 +55,7 @@ fn a_nova_0_program_keeps_its_code() {
 #[test]
 fn command_writes_the_same_file_each_time() {
     let example = project("examples/tours.nova");
-    let rows = table::<4>("corpus/nvc-2/valides.tsv");
+    let rows = valid_files(2);
     let [.., expected] = rows
         .iter()
         .find(|[name, ..]| name == "nova-0/tours-6")

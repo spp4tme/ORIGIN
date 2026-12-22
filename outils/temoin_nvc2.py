@@ -1,21 +1,17 @@
 """Témoin NVC-2 : seconde implémentation du format .nvc avec sauts, écrite depuis docs/NVC-2.md.
 
-Elle vérifie l'exemple du contrat et le corpus sans le moteur Rust, puis peut comparer
-la commande « nova » à elle-même. Les fichiers de version 1 sont confiés à l'ancien
-témoin, temoin_nvc.py. Python 3.8+, bibliothèque standard.
+Elle vérifie l'exemple du contrat et le corpus sans le moteur Rust. Les fichiers de
+version 1 sont confiés à l'ancien témoin, temoin_nvc.py. Le témoin NVC-3 la prolonge et se
+compare à la commande « nova ». Python 3.8+, bibliothèque standard.
 
   py -3 outils/temoin_nvc2.py
-  py -3 outils/temoin_nvc2.py --comparer target/release/nova.exe --essais 500
 """
 import argparse
 import random
 import re
 import struct
 import sys
-import tempfile
 import zlib
-from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import temoin_nova0 as nova0
 import temoin_nova1 as nova1
@@ -144,6 +140,9 @@ class Traduction:
                 numero, type_ = self.variables[valeur]
                 self.code += ins(LOAD, numero)
                 hauteur += 1
+            elif genre == "appel":  # NVC-3
+                type_ = self.appeler(valeur, *droite, hauteur)
+                hauteur += 1
             elif genre == "logique":
                 fin = self.etiquette()
                 self.sauter(AND if valeur == "&&" else OR, fin)
@@ -161,11 +160,16 @@ class Traduction:
 
     def fichier(self):
         self.code += ins(HALT)
-        utiles = {self.etiquettes[etiquette] for _, etiquette in self.sauts}
-        arrivees = sorted(utiles)
-        for place, etiquette in self.sauts:
-            struct.pack_into("<H", self.code, place, arrivees.index(self.etiquettes[etiquette]))
+        arrivees = self.relier()
         return assembler(bytes(self.code), self.positions, arrivees)
+
+    def relier(self):
+        """Numérote les arrivées, complète les sauts et renvoie la table des arrivées."""
+        arrivees = sorted({self.etiquettes[etiquette] for _, etiquette in self.sauts})
+        numeros = {arrivee: numero for numero, arrivee in enumerate(arrivees)}
+        for place, etiquette in self.sauts:
+            struct.pack_into("<H", self.code, place, numeros[self.etiquettes[etiquette]])
+        return arrivees
 
 
 def compiler(source):
@@ -268,6 +272,11 @@ def executer(octets, budget=nova1.BUDGET, instants=None):
         programme, arrivees = controler(octets)
     except Refus as refus:
         return refus.code, "+%d" % refus.octet, "", 0
+    return derouler(programme, arrivees, budget, instants)
+
+
+def derouler(programme, arrivees, budget, instants=None, ajoutee=None):
+    """`ajoutee` exécute les instructions d'une version suivante et renvoie la place où continuer."""
     index = {place: i for i, (place, *_) in enumerate(programme)}
     cibles = [index[place] for place, _ in arrivees]
     pile, variables, sortie, i, etapes = [], [0] * VARIABLES_MAX, [], 0, 0
@@ -300,6 +309,8 @@ def executer(octets, budget=nova1.BUDGET, instants=None):
                 i = cibles[operande]
             else:
                 pile.pop()
+        elif nom not in NOMS:
+            i = index[ajoutee(nom, operande, place, pile, variables)]
         else:
             droite = pile.pop()
             resultat = -droite if nom == NEG else calculer(nom, pile.pop(), droite)
@@ -312,16 +323,17 @@ def montrer(octets):
     """Texte de « nova dump » pour un fichier accepté."""
     if version_1(octets):
         return nvc1.montrer(octets)
-    programme, arrivees = controler(octets)
-    lignes = []
+    return "".join(ligne + "\n" for ligne in lignes(*controler(octets), NOMS))
+
+
+def lignes(programme, arrivees, noms):
     for place, nom, operande, position in programme:
-        ligne = "+%d\t%s" % (16 + place, NOMS[nom])
+        ligne = "+%d\t%s" % (16 + place, noms[nom])
         if nom in SAUTS:
             ligne += " +%d" % (16 + arrivees[operande][0])
         elif operande is not None:
             ligne += " %d" % operande
-        lignes.append(ligne + ("\t%d:%d" % tuple(position) if position else ""))
-    return "\n".join(lignes) + "\n"
+        yield ligne + ("\t%d:%d" % tuple(position) if position else "")
 
 
 def cas_invalides():
@@ -500,6 +512,13 @@ def tables():
     return {"valides.tsv": valides, "invalides.tsv": invalides, "fabriques.tsv": fabriques}
 
 
+def ecrire_tables(dossier, tables):
+    dossier.mkdir(parents=True, exist_ok=True)
+    for nom, lignes in tables.items():
+        with open(dossier / nom, "w", encoding="utf-8", newline="\n") as table:
+            table.write("\n".join(lignes) + "\n")
+
+
 def memes_etapes(source, budget=nova1.BUDGET):
     """Vrai si le bytecode et l'arbre donnent le même résultat et s'arrêtent à la même étape."""
     code, position, sortie, etapes = executer(compiler(source), budget)
@@ -594,114 +613,12 @@ def verifier():
     return len(ecarts)
 
 
-def muter(alea, octets):
-    """Abîme un fichier valide. Le plus souvent, la somme est recalculée pour que le
-    défaut arrive jusqu'au contrôle du code."""
-    programme, arrivees = (nvc1.controler(octets), []) if version_1(octets) else controler(octets)
-    abime, choix = bytearray(octets), alea.random()
-    if arrivees and choix < 0.2:
-        # Une arrivée déplacée, ou qui annonce une autre hauteur.
-        champ = len(octets) - 4 - 6 * alea.randint(1, len(arrivees)) + alea.choice([0, 4])
-        valeur = struct.unpack_from("<H", octets, champ)[0] + alea.choice([-9, -1, 1, 3])
-        struct.pack_into("<H", abime, champ, max(0, valeur))
-        return resceller(bytes(abime))
-    if programme and choix < 0.6:
-        # Un autre numéro, ou une autre instruction de même taille.
-        place, nom, operande, _ = alea.choice(programme)
-        semblables = [autre for autre in NOMS if format_operande(autre) == format_operande(nom)]
-        if operande is not None:
-            operande = alea.randint(-2, 9) if nom == PUSH else max(0, operande + alea.choice([-1, 0, 1]))
-        neuve = ins(alea.choice(semblables), operande)
-        abime[16 + place:16 + place + len(neuve)] = neuve
-        return resceller(bytes(abime))
-    for _ in range(alea.randint(1, 3)):
-        i, action = alea.randrange(len(abime)), alea.random()
-        if action < 0.6 or len(abime) < 2:
-            abime[i] = alea.choice([0, 1, 2, 3, 0xFF, alea.randrange(256), *NOMS])
-        elif action < 0.8:
-            del abime[i]
-        else:
-            abime.insert(i, alea.randrange(256))
-    if alea.random() < 0.85 and len(abime) >= 20:
-        # Remet aussi une taille de code cohérente, une fois sur deux.
-        if alea.random() < 0.5:
-            version, nombre_arrivees, _, nombre_positions = struct.unpack_from("<HHII", abime, 4)
-            reste = len(abime) - 20 - 12 * nombre_positions - (6 * nombre_arrivees if version == 2 else 0)
-            struct.pack_into("<I", abime, 8, max(0, reste) & 0xFFFFFFFF)
-        abime = resceller(bytes(abime))
-    return bytes(abime)
-
-
-def comparer(binaire, essais, graine, budget):
-    """Compare « nova compile », « exec » et « dump » au témoin, fichiers abîmés compris."""
-    alea, plans = random.Random(graine), []
-    for _ in range(essais):
-        ancien = alea.random() < 0.3
-        source = (nova0 if ancien else nova1).programme_au_hasard(alea)
-        juge = nova1.evaluer(source, budget)
-        plan = [("compile", source, juge[:2] + ("",), None)]
-        if juge[0][:2] in ("ok", "N5", "B3"):
-            bytecode = compiler(source)
-            plan = [("compile", source, ("ok", "-", ""), bytecode)]
-            valide = nova0.evaluer(source)[0] in ("ok", "N501") and alea.random() < 0.5
-            base = nvc1.compiler(source) if ancien and valide else bytecode
-            for candidat in (base, muter(alea, base)):
-                verdict = executer(candidat, budget)
-                refuse = verdict[0][0] == "B" and verdict[0] != "B301"
-                plan.append(("exec", candidat, verdict[:3], None))
-                plan.append(("dump", candidat, verdict[:3] if refuse else ("ok", "-", montrer(candidat)), None))
-        plans.append(plan)
-
-    def essayer(numero):
-        source, fichier = (Path(dossier, "essai-%d.%s" % (numero, fin)) for fin in ("nova", "nvc"))
-        observes = []
-        for action, contenu, attendu, produit in plans[numero]:
-            if action == "compile":
-                source.write_bytes(contenu)
-                obtenu = nova0.lancer(binaire, action, source, fichier)
-                memes_octets = (fichier.read_bytes() if fichier.exists() else None) == produit
-            else:
-                fichier.write_bytes(contenu)
-                options = ("--budget", budget) if action == "exec" else ()
-                obtenu, memes_octets = nova0.lancer(binaire, action, *options, fichier), True
-            retour = {"o": 0, "B": 5}.get(attendu[0][0], 1)
-            retour = 4 if attendu[0] in ("N501", "N502", "B301") else retour
-            observes.append((action, contenu, attendu + (retour,), obtenu, memes_octets))
-        return observes
-
-    ecarts, comptes = 0, {}
-    with tempfile.TemporaryDirectory() as dossier, ThreadPoolExecutor(4) as ensemble:
-        for numero, observes in enumerate(ensemble.map(essayer, range(essais))):
-            for action, contenu, attendu, obtenu, memes_octets in observes:
-                comptes[attendu[0]] = comptes.get(attendu[0], 0) + 1
-                if obtenu != attendu or not memes_octets:
-                    ecarts += 1
-                    if ecarts <= 5:
-                        print("ÉCART essai %d, graine %d, nova %s" % (numero, graine, action))
-                        print("  donné   %s" % (contenu if action == "compile" else contenu.hex()))
-                        print("  témoin  %r\n  moteur  %r, mêmes octets : %s" % (attendu, obtenu, memes_octets))
-    print("Comparaison : %d programmes, graine %d, budget %d, %d écart(s)." % (essais, graine, budget, ecarts))
-    print("Répartition :", ", ".join("%s %d" % c for c in sorted(comptes.items())))
-    return ecarts
-
-
 def main():
     options = argparse.ArgumentParser(description="Témoin indépendant du format NVC-2.")
     options.add_argument("--ecrire-corpus", action="store_true", help="recrée les tables du corpus")
-    options.add_argument("--comparer", metavar="BINAIRE", help="exécutable nova à éprouver")
-    options.add_argument("--essais", type=int, default=500)
-    options.add_argument("--graine", type=int, default=1)
-    options.add_argument("--budget", type=int, default=2000)
-    choix = options.parse_args()
-    if choix.ecrire_corpus:
-        CORPUS.mkdir(parents=True, exist_ok=True)
-        for nom, lignes in tables().items():
-            with open(CORPUS / nom, "w", encoding="utf-8", newline="\n") as table:
-                table.write("\n".join(lignes) + "\n")
-    ecarts = verifier()
-    if choix.comparer:
-        ecarts += comparer(choix.comparer, choix.essais, choix.graine, choix.budget)
-    return 1 if ecarts else 0
+    if options.parse_args().ecrire_corpus:
+        ecrire_tables(CORPUS, tables())
+    return 1 if verifier() else 0
 
 
 if __name__ == "__main__":

@@ -1,0 +1,14 @@
+fn maximum(a: int, b: int) -> int {
+    if a > b {
+        return a;
+    }
+    return b;
+}
+
+fn depasse(valeur: int, plafond: int) -> bool {
+    return valeur > plafond;
+}
+
+let charge = maximum(42, 17);
+print(charge);
+print(depasse(charge, 40));

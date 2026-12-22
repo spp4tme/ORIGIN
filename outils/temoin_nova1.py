@@ -1,19 +1,14 @@
 """Témoin NOVA-1 : seconde implémentation du langage, écrite depuis docs/NOVA-1.md seul.
 
 Il vérifie les attentes du corpus, les bornes, puis la compatibilité avec NOVA-0 :
-un programme valide doit garder exactement son résultat. Il peut ensuite comparer
-le moteur Rust à lui-même. Le témoin NOVA-2 le prolonge. Python 3.8+, bibliothèque standard.
+un programme valide doit garder exactement son résultat. Il reste figé sur NOVA-1 : le
+témoin NOVA-2 le prolonge et se compare au moteur Rust. Python 3.8+, bibliothèque standard.
 
   py -3 outils/temoin_nova1.py
-  py -3 outils/temoin_nova1.py --executer mon-programme.nova
-  py -3 outils/temoin_nova1.py --comparer target/release/nova.exe --essais 2000
 """
-import argparse
 import random
 import re
 import sys
-import tempfile
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import temoin_nova0 as nova0
@@ -569,56 +564,12 @@ def programme_au_hasard(alea):
     return Hasard(alea).programme()
 
 
-def comparer_moteur(binaire, essais, graine, budget, tirages=(nova0.programme_au_hasard, programme_au_hasard),
-                    temoin=evaluer):
-    """Compare « nova run » au témoin, sur autant d'anciens programmes que de nouveaux."""
-    alea = random.Random(graine)
-    programmes = [alea.choice(tirages)(alea) for _ in range(essais)]
-
-    def essayer(numero):
-        octets, fichier = programmes[numero], Path(dossier, "essai-%d.nova" % numero)
-        fichier.write_bytes(octets)
-        attendu = temoin(octets, budget)[:3]
-        attendu += (0 if attendu[0] == "ok" else 4 if attendu[0][:2] in ("N5", "B3") else 1,)
-        return attendu, nova0.lancer(binaire, "run", "--budget", budget, fichier)
-
-    ecarts, comptes = 0, {}
-    with tempfile.TemporaryDirectory() as dossier, ThreadPoolExecutor(4) as ensemble:
-        for numero, (attendu, obtenu) in enumerate(ensemble.map(essayer, range(essais))):
-            comptes[attendu[0]] = comptes.get(attendu[0], 0) + 1
-            if obtenu != attendu:
-                ecarts += 1
-                if ecarts <= 5:
-                    print("ÉCART essai %d, graine %d\n  source  %r\n  témoin  %r\n  moteur  %r"
-                          % (numero, graine, programmes[numero], attendu, obtenu))
-    print("Comparaison : %d programmes, graine %d, budget %d, %d écart(s)." % (essais, graine, budget, ecarts))
-    print("Répartition :", ", ".join("%s %d" % c for c in sorted(comptes.items())))
-    return ecarts
-
-
 def main():
-    options = argparse.ArgumentParser(description="Témoin indépendant de NOVA-1.")
-    options.add_argument("--executer", metavar="FICHIER", help="programme NOVA-1 à essayer")
-    options.add_argument("--comparer", metavar="BINAIRE", help="exécutable nova à éprouver")
-    options.add_argument("--budget", type=int, help="nombre d'étapes accordées")
-    options.add_argument("--essais", type=int, default=2000)
-    options.add_argument("--graine", type=int, default=1)
-    choix = options.parse_args()
-    if choix.executer:
-        budget = BUDGET if choix.budget is None else choix.budget
-        code, position, sortie = evaluer(Path(choix.executer).read_bytes(), budget)
-        print(sortie, end="")
-        if code != "ok":
-            print("%s:%s: erreur[%s]" % (choix.executer, position, code), file=sys.stderr)
-        return 0 if code == "ok" else 4 if code[:2] in ("N5", "B3") else 1
-    ecarts = verifier_corpus() + verifier_bornes() + verifier_compatibilite(choix.essais, choix.graine)
-    if choix.comparer:
-        ecarts += comparer_moteur(choix.comparer, choix.essais, choix.graine, choix.budget or 2000)
+    ecarts = verifier_corpus() + verifier_bornes() + verifier_compatibilite(2000, 1)
     return 1 if ecarts else 0
 
 
 if __name__ == "__main__":
-    for flux in (sys.stdout, sys.stderr):
-        if hasattr(flux, "reconfigure"):
-            flux.reconfigure(errors="replace")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
     raise SystemExit(main())

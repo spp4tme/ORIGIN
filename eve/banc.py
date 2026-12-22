@@ -22,8 +22,8 @@ RACINE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RACINE / "outils"))
 
 import temoin_nova0 as nova0  # noqa: E402
-import temoin_nova1 as nova1  # noqa: E402
-import temoin_nvc2 as nvc  # noqa: E402
+import temoin_nova2 as nova2  # noqa: E402
+import temoin_nvc3 as nvc  # noqa: E402
 from corriges import REGLES  # noqa: E402
 
 TIRAGES = 8
@@ -60,9 +60,9 @@ class Bilan(NamedTuple):
 
 def moteur_temoin(source, budget):
     """Moteur Python. Renvoie (code, position, sortie)."""
-    analyse = nova1.evaluer(source, budget=0)  # sans étape, seul un source refusé donne une erreur N
+    analyse = nova2.evaluer(source, budget=0)  # sans étape, seul un source refusé donne une erreur N
     if analyse[0].startswith("N"):
-        return analyse
+        return analyse[:3]
     return nvc.executer(nvc.compiler(source), budget)[:3]
 
 

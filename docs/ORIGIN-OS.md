@@ -103,7 +103,7 @@ Refusé : table.nova:2:7: erreur[N401]: nom utilisé sans déclaration antérieu
 
 Une faute qui n'apparaît qu'à l'exécution, comme une division par zéro, s'affiche dans le terminal avec sa ligne et sa colonne. Un programme n'a pas de durée limite : Ctrl+C l'interrompt.
 
-Les règles du langage sont dans [le contrat NOVA-0](NOVA-0.md), complété par [NOVA-1](NOVA-1.md).
+Les règles du langage sont dans [le contrat NOVA-0](NOVA-0.md), complété par [NOVA-1](NOVA-1.md), puis par [NOVA-2](NOVA-2.md) pour les fonctions. `examples/jumeaux.nova` en montre l'usage.
 
 ## Si quelque chose ne va pas
 

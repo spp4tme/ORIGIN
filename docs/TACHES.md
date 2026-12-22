@@ -21,8 +21,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | INT-02 | ATTENTE | INT-01, EVE-02 | Candidat réellement généré puis exécuté et contrôlé dans la VM | non | non | non | non |
 | NOVA-08 | VALIDE | NOVA-01 | Proposition de contrat NOVA-1 (types, conditions, boucles) éprouvée par un témoin | oui | - | oui | oui |
 | NOVA-09 | VALIDE | NOVA-08, NOVA-05 | Interpréteur, compilateur, format et machine virtuelle pour NOVA-1 | oui | oui | oui | oui |
-| NOVA-10 | A_VALIDER | NOVA-09 | Contrat des fonctions (NOVA-2), éprouvé par un témoin | oui | - | oui | oui |
-| NOVA-11 | EN_COURS | NOVA-10 | Fonctions dans les deux moteurs, le format et le noyau | non | non | non | non |
+| NOVA-10 | VALIDE | NOVA-09 | Contrat des fonctions (NOVA-2), éprouvé par un témoin | oui | - | oui | oui |
+| NOVA-11 | A_VALIDER | NOVA-10 | Fonctions dans les deux moteurs, le format et le noyau | oui | oui | oui | oui |
 | NOVA-12 | ATTENTE | NOVA-11 | Textes et tableaux, avec leur mémoire | non | non | non | non |
 | NOVA-13 | ATTENTE | NOVA-12 | Programme en plusieurs fichiers | non | non | non | non |
 | NOVA-06 | ATTENTE | NOVA-13 | Fonctions, types composés, modules et mémoire : réunit NOVA-10 à NOVA-13 | non | non | non | non |
@@ -244,7 +244,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** La même que pour NOVA-08 : résultats écrits d'avance, anciens programmes inchangés, défauts plantés remarqués. Aucun moteur Rust n'est modifié.
 
-**État.** Écrit et réussi sur PC-B, en attente de la CI. Première des quatre étapes de NOVA-06.
+**État.** Validé le 22 décembre 2026 par l'[exécution n°24](https://github.com/spp4tme/ORIGIN/actions/runs/51193295787). Première des quatre étapes de NOVA-06.
 
 ## NOVA-11 | Exécuter les fonctions, du PC au noyau
 
@@ -257,7 +257,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Corpus `nova-2` et `nvc-3`, programmes au hasard comparés aux témoins, machine coupée en tranches à chaque étape, neuf programmes INT-01 et un programme à fonctions dans le noyau, puis la CI.
 
-**État.** EN_COURS depuis le 2026-12-22, session S02, sur PC-B.
+**État.** Écrit et réussi sur PC-B, en attente de la CI. 125 tests Rust, 28 images, 11 programmes INT-01 dont deux à fonctions, 0 écart.
 
 ## SYS-05 | Interruptions et horloge
 

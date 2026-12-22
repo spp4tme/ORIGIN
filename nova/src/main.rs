@@ -37,9 +37,10 @@ mod exit {
 /// Code de retour d'un échec déjà expliqué sur la sortie d'erreur.
 type Failed = u8;
 
-/// Le programme le plus imbriqué que NOVA accepte demande environ 1,5 Mio de pile sans
-/// optimisation. Windows n'en donne qu'un au fil principal.
-const STACK_BYTES: usize = 8 << 20;
+/// Le programme le plus profond que NOVA accepte demande 6 Mio de pile, et 60 sans
+/// optimisation : 64 fonctions en cours, chacune au bout de ses blocs et de ses parenthèses.
+/// Windows n'en donne qu'un au fil principal. Cette place est réservée, pas occupée.
+const STACK_BYTES: usize = 128 << 20;
 
 fn main() -> ExitCode {
     let worker = thread::Builder::new().stack_size(STACK_BYTES).spawn(work);

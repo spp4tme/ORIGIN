@@ -1,10 +1,12 @@
-//! Langage NOVA-1 : analyse, interpréteur de référence et compilateur.
+//! Langage NOVA-2 : analyse, interpréteur de référence et compilateur.
 //!
-//! Les contrats sont `docs/NOVA-0.md`, `docs/NOVA-1.md` et `docs/NVC-2.md`. La machine
-//! virtuelle est dans le paquet `nova-vm`. Cette bibliothèque ne lit aucun fichier et
-//! n'écrit sur aucun terminal, seule la commande `nova` le fait.
+//! Les contrats du langage sont `docs/NOVA-0.md`, `docs/NOVA-1.md` et `docs/NOVA-2.md`, ceux
+//! du bytecode `docs/NVC-2.md` et `docs/NVC-3.md`. La machine virtuelle est dans le paquet
+//! `nova-vm`. Cette bibliothèque ne lit aucun fichier et n'écrit sur aucun terminal, seule la
+//! commande `nova` le fait.
 
 mod ast;
+mod calls;
 mod checker;
 mod compiler;
 pub mod diagnostic;
@@ -23,10 +25,8 @@ pub use parser::MAX_NESTING;
 pub fn analyze(source: &[u8]) -> Result<Program, diagnostic::Diagnostic> {
     let text = lexer::decode(source)?;
     let tokens = lexer::tokenize(text)?;
-    let mut statements = parser::parse(&tokens)?;
-    let variables = checker::check(&mut statements)?;
-    Ok(Program {
-        statements,
-        variables,
-    })
+    let mut program = parser::parse(&tokens)?;
+    checker::check(&mut program)?;
+    calls::check(&mut program)?;
+    Ok(program)
 }

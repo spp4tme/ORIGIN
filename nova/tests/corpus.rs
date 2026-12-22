@@ -1,4 +1,4 @@
-//! Rejoue les deux corpus du langage par la bibliothèque, puis par l'exécutable.
+//! Rejoue les corpus du langage par la bibliothèque, puis par l'exécutable.
 //!
 //! Les attentes viennent des tables `attendus.tsv`, écrites avant tout moteur.
 
@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::fs;
 
 use common::engines::interpret;
-use common::{Case, assert_no_gap, cases, nova, project};
+use common::{CORPORA, Case, assert_no_gap, cases, nova, project};
 use nova_vm::DEFAULT_BUDGET;
 
 fn exit_code(case: &Case) -> i32 {
@@ -23,15 +23,16 @@ fn exit_code(case: &Case) -> i32 {
 fn every_program_is_described_and_every_description_has_a_program() {
     let described: BTreeSet<String> = cases().into_iter().map(|case| case.name).collect();
     let mut present = BTreeSet::new();
-    for (folder, prefix) in [("corpus/nova-0", "nova-0/"), ("corpus/nova-1", "")] {
-        for entry in fs::read_dir(project(folder)).expect("dossier du corpus") {
+    for corpus in CORPORA {
+        for entry in fs::read_dir(project(&format!("corpus/{corpus}"))).expect("dossier du corpus")
+        {
             let path = entry.expect("entrée lisible").path();
             if path
                 .extension()
                 .is_some_and(|extension| extension == "nova")
             {
                 let stem = path.file_stem().unwrap_or_default().to_string_lossy();
-                present.insert(format!("{prefix}{stem}"));
+                present.insert(format!("{corpus}/{stem}"));
             }
         }
     }

@@ -476,3 +476,24 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - **Témoin éprouvé.** Douze défauts plantés dans une copie, dont les arguments inversés, une étape oubliée et des variables partagées entre deux appels. Tous remarqués.
 - `outils/temoin_nova1.py` est réorganisé pour être prolongé. Il tire les mêmes 5 000 programmes au hasard qu'avant.
 - **Prochain geste.** Lire l'exécution de GitHub, puis NOVA-11 : témoin du format NVC-3, puis les fonctions dans l'interpréteur Rust.
+
+### 2026-12-22 23:28 UTC | S02 | NOVA-10 validé par GitHub ; NOVA-11, les deux moteurs exécutent les fonctions
+
+- **Preuve de NOVA-10.** [Exécution n°24](https://github.com/spp4tme/ORIGIN/actions/runs/51193295787), commit `eeea6bf` : RÉUSSIE. Témoins NOVA-0 à NOVA-2 et NVC-1 à NVC-2, tests Rust sous Windows et sous Linux, 28 images dans QEMU, 0 écart. NOVA-10 passe à `VALIDE`.
+- **Témoin du format écrit** : `outils/temoin_nvc3.py` et `corpus/nvc-3/`. `py -3 outils/temoin_nvc3.py` : 33 programmes valides, 45 fichiers invalides, 9 fabriqués, 930 programmes au hasard, 0 écart. L'ordre exact des contrôles est ajouté à `docs/NVC-3.md`.
+- **Erreur du témoin NOVA-2 corrigée.** Il comptait les fonctions dans les 1 024 déclarations. Le contrat n'y met que les variables et les paramètres. Un cas à 1 100 fonctions est ajouté.
+- `outils/temoin_nova1.py` et `outils/temoin_nvc2.py` ne se comparent plus au moteur Rust : `temoin_nova2.py` et `temoin_nvc3.py` s'en chargent.
+- **Écrit en Rust** : `nova/src/ast.rs`, `lexer.rs`, `parser.rs`, `checker.rs`, `calls.rs` (nouveau), `interpreter.rs`, `compiler.rs`, et dans `nova-vm` : `format.rs`, `instruction.rs`, `program.rs`, `verifier.rs` (nouveau), `machine.rs`.
+- **Premier essai réussi.** `py -3 outils/temoin_nova2.py --comparer target/release/nova.exe` : corpus, bornes et 2 000 programmes au hasard, 0 écart. `py -3 outils/temoin_nvc3.py --comparer target/release/nova.exe` : 500 programmes, leurs octets, leurs étapes et leurs fichiers abîmés, 0 écart.
+- **Reste à tester** : les essais Rust ne connaissent pas encore les fonctions, l'image et le noyau n'ont pas été reconstruits. La CI appelle encore les anciens témoins avec `--comparer` : à corriger avant tout envoi.
+- **Prochain geste.** `nova/tests`, puis les outils et l'image.
+
+### 2026-12-22 23:38 UTC | S02 | NOVA-11, les fonctions s'exécutent du PC au noyau
+
+- **Essais Rust adaptés** aux corpus `nova-2` et `nvc-3` : octets, étapes, fichiers fabriqués et abîmés, bornes (64 fonctions en cours, 256 valeurs en attente, 1 024 déclarations avec les paramètres), programmes au hasard à fonctions, machine coupée à chaque étape dans des appels imbriqués. `cargo test --no-fail-fast` : 125 réussis, 0 échec. Clippy sans avertissement.
+- **Pile de la commande.** Le programme le plus profond (64 fonctions, 63 blocs et 64 parenthèses chacune) demande 60 Mio sans optimisation et 5,6 Mio avec. `nova` réserve maintenant 128 Mio d'adresses au lieu de 8. Un essai lance ce programme avec le vrai exécutable.
+- **Exemples** : `examples/fonctions.nova` (celui du contrat) et `examples/jumeaux.nova` (20 726 étapes, donc coupé en trois tours dans le noyau).
+- **Outils** : image, session, tâches, lanceur, INT-01 et banc EVE emploient `temoin_nvc3.py` et `temoin_nova2.py`. Le lanceur explique un code d'après le contrat le plus récent.
+- **Preuve dans QEMU, PC-B.** `py -3 outils/image.py --construire` : deux constructions identiques, noyau de 281 088 octets, exécuteur de 21 504 octets (18 944 avant). `py -3 outils/demarrer.py --demarrer` : 28 images, 0 écart, avec `jumeaux` lancé à côté de deux boucles sans fin. `py -3 outils/integration.py --moteur target/release/nova.exe` : 11 programmes, 0 écart, dont `fonctions` et `echec-profond`, nouveaux. `py -3 outils/ouvrir.py --essai` : 6 programmes, 0 écart.
+- Une tâche garde ses 40 Kio. La machine NOVA passe de 10 264 à 10 528 octets, dans une pile de 20 Kio où l'exécuteur en occupe 11.
+- **Reste.** Documents à jour, puis envoi et lecture de GitHub.

@@ -4,10 +4,10 @@ use core::fmt;
 use core::iter;
 
 use crate::format::{
-    CHECKSUM_BYTES, HEADER_BYTES, MAX_CODE_BYTES, MAX_POSITIONS, MAX_POSITIONS_1, MAX_STACK,
-    MAX_VARIABLES, POSITION_BYTES, SIGNATURE, TARGET_BYTES, VERSION, checksum,
+    CHECKSUM_BYTES, COUNT_BYTES, FUNCTION_BYTES, HEADER_BYTES, MAX_CODE_BYTES, MAX_FUNCTIONS,
+    MAX_POSITIONS, MAX_POSITIONS_1, POSITION_BYTES, SIGNATURE, TARGET_BYTES, VERSION, checksum,
 };
-use crate::instruction::exists_in_version_1;
+use crate::verifier::verify;
 use crate::{Instruction, Position};
 
 /// Défaut qui fait refuser un fichier.
@@ -29,6 +29,8 @@ pub enum Fault {
     WrongPosition,
     ForbiddenJump,
     WrongTarget,
+    ForbiddenCall,
+    WrongFunction,
 }
 
 impl Fault {
@@ -52,17 +54,20 @@ impl Fault {
             Fault::UnknownInstruction => ("B201", "instruction inconnue"),
             Fault::IncompleteOperand => ("B202", "opérande incomplet"),
             Fault::StackUnderflow => ("B203", "pile insuffisante pour cette instruction"),
-            Fault::StackOverflow => ("B204", "pile trop haute"),
-            Fault::ForbiddenVariable => {
-                ("B205", "variable lue trop tôt ou écrite hors de son tour")
-            }
-            Fault::WrongEnd => ("B206", "fin de programme incorrecte"),
+            Fault::StackOverflow => ("B204", "trop de valeurs ou de fonctions à la fois"),
+            Fault::ForbiddenVariable => (
+                "B205",
+                "variable d'ailleurs, lue trop tôt ou écrite hors de son tour",
+            ),
+            Fault::WrongEnd => ("B206", "fin de programme ou de fonction incorrecte"),
             Fault::WrongPosition => ("B207", "position absente, fausse ou en trop"),
             Fault::ForbiddenJump => (
                 "B208",
-                "saut vers une arrivée absente ou d'une autre hauteur",
+                "saut vers une arrivée absente, d'ailleurs ou d'une autre hauteur",
             ),
             Fault::WrongTarget => ("B209", "arrivée fausse ou en trop"),
+            Fault::ForbiddenCall => ("B210", "appel ou retour impossible ici"),
+            Fault::WrongFunction => ("B211", "fonction mal décrite"),
         }
     }
 }
@@ -93,6 +98,7 @@ pub struct Program<'b> {
     code: &'b [u8],
     positions: &'b [u8],
     targets: &'b [u8],
+    functions: &'b [u8],
     fingerprint: u32,
 }
 
@@ -102,6 +108,18 @@ pub(crate) struct Target {
     pub place: usize,
     /// Hauteur de la pile à cet endroit.
     pub depth: usize,
+}
+
+/// Fonction, telle que le fichier l'annonce.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Function {
+    pub start: usize,
+    pub first_variable: usize,
+    pub parameters: usize,
+    /// Fonctions en cours au plus, elle comprise.
+    pub calls: usize,
+    /// Valeurs en attente au plus, celles des fonctions qu'elle appelle comprises.
+    pub values: usize,
 }
 
 impl<'b> Program<'b> {
@@ -140,24 +158,38 @@ impl<'b> Program<'b> {
         let code_end = HEADER_BYTES + code_bytes;
         let positions_end = code_end + position_count * POSITION_BYTES;
         let targets_end = positions_end + target_count * TARGET_BYTES;
-        let file_end = targets_end + CHECKSUM_BYTES;
+        let (functions_start, functions_end) = if version < 3 {
+            (targets_end, targets_end)
+        } else {
+            let start = targets_end + COUNT_BYTES;
+            if file.len() < start {
+                return refuse(Fault::Truncated, file.len());
+            }
+            let count = usize::from(read_u16(file, targets_end));
+            if count > MAX_FUNCTIONS {
+                return refuse(Fault::TooLarge, targets_end);
+            }
+            (start, start + count * FUNCTION_BYTES)
+        };
+        let file_end = functions_end + CHECKSUM_BYTES;
         if file.len() < file_end {
             return refuse(Fault::Truncated, file.len());
         }
         if file.len() > file_end {
             return refuse(Fault::TrailingBytes, file_end);
         }
-        let fingerprint = checksum(&file[..targets_end]);
-        if read_u32(file, targets_end) != fingerprint {
-            return refuse(Fault::WrongChecksum, targets_end);
+        let fingerprint = checksum(&file[..functions_end]);
+        if read_u32(file, functions_end) != fingerprint {
+            return refuse(Fault::WrongChecksum, functions_end);
         }
         let program = Program {
             code: &file[HEADER_BYTES..code_end],
             positions: &file[code_end..positions_end],
             targets: &file[positions_end..targets_end],
+            functions: &file[functions_start..functions_end],
             fingerprint,
         };
-        program.verify(version)?;
+        verify(&program, version)?;
         Ok(program)
     }
 
@@ -168,7 +200,7 @@ impl<'b> Program<'b> {
 
     /// Instructions dans l'ordre du fichier, `HALT` compris.
     pub fn instructions(self) -> impl Iterator<Item = Placed> {
-        let (mut place, mut positions) = (0, 0);
+        let (mut place, mut positions, mut functions) = (0, 0, 0);
         iter::from_fn(move || {
             let instruction = self.instruction(place)?;
             let mut placed = Placed {
@@ -176,7 +208,12 @@ impl<'b> Program<'b> {
                 instruction,
                 position: None,
                 target: None,
+                function: None,
             };
+            if let Some(function) = self.function(functions).filter(|one| one.start == place) {
+                placed.function = Some((functions, function.parameters));
+                functions += 1;
+            }
             if instruction.can_fail() {
                 placed.position = self.entry(positions).map(|(_, position)| position);
                 positions += 1;
@@ -191,95 +228,28 @@ impl<'b> Program<'b> {
         })
     }
 
-    /// Suit la hauteur de la pile et les variables sans rien calculer. Chaque saut est
-    /// comparé à la hauteur annoncée pour son arrivée, et chaque annonce à la hauteur
-    /// réelle : lire le code une fois suffit donc à prouver tous les chemins.
-    fn verify(&self, version: u16) -> Result<(), Refusal> {
-        let (mut place, mut depth, mut variables) = (0, 0, 0);
-        let (mut positions, mut targets) = (0, 0);
-        while let Some(&opcode) = self.code.get(place) {
-            let refuse = |fault| Refusal {
-                fault,
-                offset: HEADER_BYTES + place,
-            };
-            if let Some(target) = self.target(targets).filter(|target| target.place <= place) {
-                if target != (Target { place, depth }) {
-                    return Err(self.wrong_target(targets));
-                }
-                targets += 1;
-            }
-            if version == 1 && !exists_in_version_1(opcode) {
-                return Err(refuse(Fault::UnknownInstruction));
-            }
-            let instruction = Instruction::decode(&self.code[place..]).map_err(refuse)?;
-            let next = place + instruction.size();
-            if instruction == Instruction::Halt {
-                if depth != 0 || next != self.code.len() {
-                    return Err(refuse(Fault::WrongEnd));
-                }
-                if self.entry(positions).is_some() {
-                    return Err(self.wrong_position(positions));
-                }
-                if self.target(targets).is_some() {
-                    return Err(self.wrong_target(targets));
-                }
-                return Ok(());
-            }
-            let (popped, pushed) = instruction.effect();
-            if depth < popped {
-                return Err(refuse(Fault::StackUnderflow));
-            }
-            match instruction {
-                Instruction::Load(number) if usize::from(number) >= variables => {
-                    return Err(refuse(Fault::ForbiddenVariable));
-                }
-                Instruction::Store(number) => {
-                    let number = usize::from(number);
-                    if number == variables && variables < MAX_VARIABLES {
-                        variables += 1;
-                    } else if version == 1 || number >= variables {
-                        return Err(refuse(Fault::ForbiddenVariable));
-                    }
-                }
-                _ => {}
-            }
-            let before = depth;
-            depth = depth - popped + pushed;
-            if depth > MAX_STACK {
-                return Err(refuse(Fault::StackOverflow));
-            }
-            if let Some(number) = instruction.target() {
-                let carried = match instruction {
-                    Instruction::And(_) | Instruction::Or(_) => before,
-                    _ => depth,
-                };
-                if self
-                    .target(number)
-                    .is_none_or(|target| target.depth != carried)
-                {
-                    return Err(refuse(Fault::ForbiddenJump));
-                }
-            }
-            if instruction.can_fail() {
-                let (at, Position { line, column }) = self
-                    .entry(positions)
-                    .ok_or_else(|| refuse(Fault::WrongPosition))?;
-                if at != place || line == 0 || column == 0 {
-                    return Err(self.wrong_position(positions));
-                }
-                positions += 1;
-            }
-            place = next;
-        }
-        Err(Refusal {
-            fault: Fault::WrongEnd,
-            offset: HEADER_BYTES + place,
-        })
+    /// Code à partir de cette place. Vide après la fin.
+    pub(crate) fn code_from(&self, place: usize) -> &'b [u8] {
+        self.code.get(place..).unwrap_or_default()
     }
 
     /// Instruction placée à cet endroit du code.
     pub(crate) fn instruction(&self, place: usize) -> Option<Instruction> {
-        Instruction::decode(self.code.get(place..)?).ok()
+        Instruction::decode(self.code_from(place)).ok()
+    }
+
+    /// Fonction qui porte ce numéro.
+    pub(crate) fn function(&self, number: u16) -> Option<Function> {
+        let start = usize::from(number) * FUNCTION_BYTES;
+        let entry = self.functions.get(start..start + FUNCTION_BYTES)?;
+        let field = |at| usize::from(read_u16(entry, at));
+        Some(Function {
+            start: read_u32(entry, 0) as usize,
+            first_variable: field(4),
+            parameters: field(6),
+            calls: field(8),
+            values: field(10),
+        })
     }
 
     /// Arrivée qui porte ce numéro.
@@ -302,7 +272,7 @@ impl<'b> Program<'b> {
 
     /// Entrée de la table des positions : place du calcul dans le code, puis
     /// emplacement de son opérateur dans le source.
-    fn entry(&self, index: usize) -> Option<(usize, Position)> {
+    pub(crate) fn entry(&self, index: usize) -> Option<(usize, Position)> {
         let start = index * POSITION_BYTES;
         let entry = self.positions.get(start..start + POSITION_BYTES)?;
         let position = Position {
@@ -312,18 +282,26 @@ impl<'b> Program<'b> {
         Some((read_u32(entry, 0) as usize, position))
     }
 
-    fn wrong_position(&self, index: usize) -> Refusal {
+    pub(crate) fn wrong_position(&self, index: usize) -> Refusal {
         Refusal {
             fault: Fault::WrongPosition,
             offset: HEADER_BYTES + self.code.len() + index * POSITION_BYTES,
         }
     }
 
-    fn wrong_target(&self, number: u16) -> Refusal {
+    pub(crate) fn wrong_target(&self, number: u16) -> Refusal {
         let start = HEADER_BYTES + self.code.len() + self.positions.len();
         Refusal {
             fault: Fault::WrongTarget,
             offset: start + usize::from(number) * TARGET_BYTES,
+        }
+    }
+
+    pub(crate) fn wrong_function(&self, number: u16) -> Refusal {
+        let tables = self.code.len() + self.positions.len() + self.targets.len();
+        Refusal {
+            fault: Fault::WrongFunction,
+            offset: HEADER_BYTES + tables + COUNT_BYTES + usize::from(number) * FUNCTION_BYTES,
         }
     }
 }
@@ -338,7 +316,8 @@ fn read_u32(bytes: &[u8], at: usize) -> u32 {
     u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
 }
 
-/// Instruction située dans le fichier. Son affichage est une ligne de `nova dump`.
+/// Instruction située dans le fichier. Son affichage est une ligne de `nova dump`, précédée
+/// d'une autre là où commence une fonction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Placed {
     /// Octet du fichier où commence l'instruction.
@@ -348,16 +327,22 @@ pub struct Placed {
     pub position: Option<Position>,
     /// Octet du fichier où mène un saut.
     pub target: Option<usize>,
+    /// Numéro et paramètres de la fonction qui commence ici.
+    pub function: Option<(u16, usize)>,
 }
 
 impl fmt::Display for Placed {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some((number, parameters)) = self.function {
+            writeln!(formatter, "fonction {number}, paramètres : {parameters}")?;
+        }
         write!(formatter, "+{}\t{}", self.offset, self.instruction.name())?;
         match (self.instruction, self.target) {
             (Instruction::Push(value), _) => write!(formatter, " {value}")?,
-            (Instruction::Load(number) | Instruction::Store(number), _) => {
-                write!(formatter, " {number}")?;
-            }
+            (
+                Instruction::Load(number) | Instruction::Store(number) | Instruction::Call(number),
+                _,
+            ) => write!(formatter, " {number}")?,
             (_, Some(offset)) => write!(formatter, " +{offset}")?,
             _ => {}
         }

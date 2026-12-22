@@ -4,6 +4,7 @@
 mod common;
 
 use std::collections::BTreeMap;
+use std::mem;
 
 use common::assert_no_gap;
 use common::engines::{compile, execute, execute_in_slices, interpret, seal};
@@ -39,19 +40,32 @@ impl Random {
             source: String::new(),
             visible: Vec::new(),
             names: 0,
+            functions: Vec::new(),
+            result: None,
         };
+        let mut functions = String::new();
+        for _ in 0..writer.random.below(4) {
+            let function = writer.function();
+            // Une fonction s'emploie aussi bien avant sa définition qu'après.
+            let place = if writer.random.chance(50) {
+                0
+            } else {
+                functions.len()
+            };
+            functions.insert_str(place, &function);
+        }
         for _ in 0..1 + writer.random.below(7) {
             writer.statement(0, false);
         }
-        writer.source
+        functions + &writer.source
     }
 
     /// Change un à trois octets après l'en-tête, puis recalcule la somme pour que le
     /// défaut arrive jusqu'au contrôle du code.
     fn damage(&mut self, file: &mut [u8]) {
-        const BYTES: [u8; 24] = [
+        const BYTES: [u8; 26] = [
             0, 1, 2, 3, 0x10, 0x11, 0x12, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x28, 0x2A, 0x2E,
-            0x30, 0x31, 0x40, 0x41, 0x42, 0x43, 0x7F, 0xFF,
+            0x30, 0x31, 0x40, 0x41, 0x42, 0x43, 0x50, 0x51, 0x7F, 0xFF,
         ];
         let length = file.len() - HEADER_BYTES - CHECKSUM_BYTES;
         for _ in 0..1 + self.below(3) {
@@ -67,15 +81,59 @@ struct Variable {
     mutable: bool,
 }
 
-/// Écrit un programme NOVA-1 toujours valide. Certaines boucles ne finissent pas.
+struct Function {
+    name: String,
+    /// Vrai pour un booléen, comme pour une variable.
+    parameters: Vec<bool>,
+    is_boolean: bool,
+}
+
+/// Écrit un programme NOVA-2 toujours valide. Certaines boucles ne finissent pas.
 struct Writer<'r> {
     random: &'r mut Random,
     source: String,
     visible: Vec<Variable>,
     names: usize,
+    functions: Vec<Function>,
+    /// Dans une fonction, vrai si elle rend un booléen.
+    result: Option<bool>,
+}
+
+fn type_name(is_boolean: bool) -> &'static str {
+    if is_boolean { "bool" } else { "int" }
 }
 
 impl Writer<'_> {
+    /// Une fonction n'appelle que celles qui existent déjà, donc jamais elle-même. Toutes
+    /// emploient les mêmes noms de variables, comme le programme.
+    fn function(&mut self) -> String {
+        let is_boolean = self.random.chance(35);
+        let (mut parameters, mut signature) = (Vec::new(), Vec::new());
+        for _ in 0..self.random.below(4) {
+            let is_boolean = self.random.chance(35);
+            let name = self.declare(is_boolean, false);
+            signature.push(format!("{name}: {}", type_name(is_boolean)));
+            parameters.push(is_boolean);
+        }
+        self.result = Some(is_boolean);
+        for _ in 0..self.random.below(4) {
+            self.statement(0, false);
+        }
+        let value = self.expression(is_boolean, 3);
+        let body = mem::take(&mut self.source);
+        (self.result, self.names) = (None, 0);
+        self.visible.clear();
+        let (name, signature) = (format!("f{}", self.functions.len()), signature.join(", "));
+        let result = type_name(is_boolean);
+        let text = format!("fn {name}({signature}) -> {result} {{\n{body}return {value};\n}}\n");
+        self.functions.push(Function {
+            name,
+            parameters,
+            is_boolean,
+        });
+        text
+    }
+
     fn statement(&mut self, depth: usize, in_loop: bool) {
         match self.random.below(20) {
             0..2 if in_loop => self.source += self.random.pick(&["break;\n", "continue;\n"]),
@@ -84,9 +142,13 @@ impl Writer<'_> {
             8..13 if self.visible.iter().any(|variable| variable.mutable) => self.assignment(),
             13..17 => self.declaration(),
             _ => {
-                let is_boolean = self.random.chance(30);
+                // Une fonction n'affiche rien : elle rend une valeur, parfois avant sa fin.
+                let is_boolean = self.result.unwrap_or_else(|| self.random.chance(30));
                 let value = self.expression(is_boolean, 3);
-                self.source += &format!("print({value});\n");
+                self.source += &match self.result {
+                    Some(_) => format!("return {value};\n"),
+                    None => format!("print({value});\n"),
+                };
             }
         }
     }
@@ -205,6 +267,17 @@ impl Writer<'_> {
     fn value(&mut self, is_boolean: bool, depth: usize) -> String {
         if depth > 0 && self.random.chance(30) {
             return format!("({})", self.expression(is_boolean, depth - 1));
+        }
+        let same_type = |function: &&Function| function.is_boolean == is_boolean;
+        let callable: Vec<_> = self.functions.iter().filter(same_type).collect();
+        if depth > 0 && !callable.is_empty() && self.random.chance(40) {
+            let function = callable[self.random.below(callable.len())];
+            let (name, parameters) = (function.name.clone(), function.parameters.clone());
+            let arguments: Vec<_> = parameters
+                .into_iter()
+                .map(|is_boolean| self.expression(is_boolean, depth - 1))
+                .collect();
+            return format!("{name}({})", arguments.join(", "));
         }
         let same_type = self.visible.iter().filter(|v| v.is_boolean == is_boolean);
         let known: Vec<_> = same_type.map(|variable| variable.name.as_str()).collect();

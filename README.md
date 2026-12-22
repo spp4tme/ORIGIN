@@ -16,6 +16,8 @@ Sous Windows, double-cliquer sur `ORIGIN.cmd`. ORIGIN OS s'ouvre dans une fenêt
 ```text
 origin> programs
   compte-a-rebours       96 octets
+  fonctions             125 octets
+  jumeaux               329 octets
   premiers              298 octets
   somme                 130 octets
   tours                  59 octets
@@ -100,17 +102,30 @@ print(somme);
 
 Ce programme affiche `18`. NOVA a deux types, l'entier de 64 bits et le booléen. Une variable ne change que si elle est déclarée avec `mut`. Un calcul qui déborde ou divise par zéro est une erreur, jamais un résultat faux, et une boucle sans fin s'arrête au bout de dix millions d'étapes.
 
-Un exemple plus long, `examples/premiers.nova`, cherche les nombres premiers. Les règles complètes sont dans [le contrat NOVA-0](docs/NOVA-0.md), complété par [NOVA-1](docs/NOVA-1.md). Les fonctions viendront ensuite.
+Une fonction donne un nom à un calcul, pour le réutiliser avec d'autres valeurs :
+
+```nova
+fn maximum(a: int, b: int) -> int {
+    if a > b {
+        return a;
+    }
+    return b;
+}
+
+print(maximum(42, 17));
+```
+
+Elle ne voit que ses paramètres, rend toujours une valeur et ne peut pas s'appeler elle-même. Un exemple plus long, `examples/jumeaux.nova`, cherche des nombres premiers avec deux fonctions. Les règles complètes sont dans [le contrat NOVA-0](docs/NOVA-0.md), complété par [NOVA-1](docs/NOVA-1.md) et [NOVA-2](docs/NOVA-2.md).
 
 ## État
 
 | Composant | Développé | Compilé | Vérifié statiquement | Testé | Situation |
 | --- | --- | --- | --- | --- | --- |
-| Contrats NOVA-0 et NOVA-1, corpus et témoins Python | oui | sans objet | oui | oui | Acquis |
-| Interpréteur NOVA et commande `nova` | oui | oui | oui | oui | Acquis pour NOVA-1 |
-| Format `.nvc`, compilateur et machine virtuelle | oui | oui | oui | oui | Acquis pour NOVA-1 |
+| Contrats NOVA-0 à NOVA-2, corpus et témoins Python | oui | sans objet | oui | oui | Acquis |
+| Interpréteur NOVA et commande `nova` | oui | oui | oui | oui | Acquis pour NOVA-2 |
+| Format `.nvc`, compilateur et machine virtuelle | oui | oui | oui | oui | Acquis pour NOVA-2 |
 | Noyau ORIGIN OS, démarré dans QEMU | oui | oui | oui | oui | Acquis : terminal interactif, plusieurs programmes NOVA à la fois et lanceur Windows |
-| Programme NOVA dans le noyau | oui | oui | oui | oui | Acquis pour NOVA-1 |
+| Programme NOVA dans le noyau | oui | oui | oui | oui | Acquis pour NOVA-2 |
 | Correcteur EVE | oui | sans objet | oui | oui | Acquis, aucune IA branchée |
 
 Les tests s'exécutent sur les machines de GitHub à chaque envoi de code. Le détail par lot est dans [le registre](docs/TACHES.md). Pour les rejouer chez soi, suivre [la validation](docs/VALIDATION_MAISON.md).
@@ -121,7 +136,7 @@ Les tests s'exécutent sur les machines de GitHub à chaque envoi de code. Le d�
 | --- | --- |
 | `nova` | Analyse du langage, interpréteur de référence, commande `nova` |
 | `nova-vm` | Format `.nvc` et machine virtuelle, sans bibliothèque standard |
-| `corpus` | Programmes et résultats attendus : 79 pour NOVA-0, 194 de plus pour NOVA-1, 266 fichiers `.nvc` valides ou non |
+| `corpus` | Programmes et résultats attendus : 79 pour NOVA-0, 194 de plus pour NOVA-1, 111 pour NOVA-2, 353 fichiers `.nvc` valides ou non |
 | `system` | Ce que le noyau décide sans toucher au matériel, testé sur le PC |
 | `eve` | Exercices, candidats de contrôle et correcteur |
 | `examples` | Programmes de démonstration |

@@ -1,5 +1,5 @@
-//! Format `.nvc` et machine virtuelle de NOVA. Les contrats sont `docs/NVC-2.md` et,
-//! pour les fichiers de version 1, `docs/NVC-1.md`.
+//! Format `.nvc` et machine virtuelle de NOVA. Les contrats sont `docs/NVC-1.md`,
+//! `docs/NVC-2.md` et `docs/NVC-3.md`, un par version du format.
 //!
 //! Ce paquet entre tel quel dans le noyau. Il n'utilise donc ni bibliothèque
 //! standard, ni allocation, ni fichier, ni terminal : l'appelant fournit les
@@ -14,6 +14,7 @@ pub mod format;
 mod instruction;
 mod machine;
 mod program;
+mod verifier;
 
 pub use failure::Failure;
 pub use instruction::{Instruction, Operator, negate};

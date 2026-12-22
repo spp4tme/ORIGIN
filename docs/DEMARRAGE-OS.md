@@ -181,9 +181,9 @@ Les programmes sont les fichiers `.nvc` du dossier `ORIGIN\PROGRAMS`, lus avant 
 
 Avec `start`, un programme devient une tâche. Huit tâches au plus se partagent le temps avec le terminal et le programme lancé par `run`, à tour de rôle (D-029). Chacune a sa propre mémoire, 40 Kio prêtés puis rendus.
 
-`programmes.img` lance dix programmes et compare chaque résultat à celui du témoin NVC-2. `interactif.img` joue une session entière. QEMU tape, et `outils/session.py` vérifie tout le texte de l'écran à chaque étape, puis compare une capture à son propre dessin.
+`programmes.img` lance treize programmes et compare chaque résultat à celui du témoin NVC-3. `interactif.img` joue une session entière. QEMU tape, et `outils/session.py` vérifie tout le texte de l'écran à chaque étape, puis compare une capture à son propre dessin.
 
-`taches.img` montre en un seul démarrage qu'un calcul finit juste pendant que deux boucles sans fin tournent, qu'une division par zéro n'arrête que son programme, et qu'une tâche bavarde laisse la ligne en cours intacte. `outils/taches.py` range les lignes par numéro de tâche. Il ne fixe pas l'ordre entre deux tâches, mais celui de chacune doit être exactement celui du témoin, pour le même nombre d'étapes. Sans QEMU, il s'éprouve sur un noyau de papier auquel on donne ses défauts un par un :
+`taches.img` montre en un seul démarrage qu'un calcul finit juste pendant que deux boucles sans fin tournent, même interrompu dans ses fonctions, qu'une division par zéro n'arrête que son programme, et qu'une tâche bavarde laisse la ligne en cours intacte. `outils/taches.py` range les lignes par numéro de tâche. Il ne fixe pas l'ordre entre deux tâches, mais celui de chacune doit être exactement celui du témoin, pour le même nombre d'étapes. Sans QEMU, il s'éprouve sur un noyau de papier auquel on donne ses défauts un par un :
 
 ```powershell
 py -3 outils/taches.py
@@ -234,7 +234,7 @@ ORIGIN programme fini 6 etapes
 | `ORIGIN programme impossible <raison>` | L'exécuteur est absent ou refusé, rien n'a été lancé |
 | `ORIGIN programme illisible <code>` | Le fichier existe peut-être, mais le micrologiciel n'a pas pu le lire |
 
-`outils/integration.py` mène neuf programmes du source à la trace : 6 tours, 9 tours, les nombres premiers jusqu'à 30, des booléens, un fichier de version 1, un débordement, une division par zéro, une boucle sans fin et un fichier abîmé.
+`outils/integration.py` mène onze programmes du source à la trace : 6 tours, 9 tours, les nombres premiers jusqu'à 30, des booléens, un fichier de version 1, des appels emboîtés, un débordement, deux divisions par zéro dont une au fond de deux fonctions, une boucle sans fin et un fichier abîmé.
 
 ```powershell
 py -3 outils/integration.py --moteur target/release/nova.exe

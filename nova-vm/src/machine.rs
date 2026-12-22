@@ -2,7 +2,7 @@
 
 use core::fmt;
 
-use crate::format::{HEADER_BYTES, MAX_STACK, MAX_VARIABLES};
+use crate::format::{HEADER_BYTES, MAX_CALLS, MAX_STACK, MAX_VARIABLES};
 use crate::{Failure, Instruction, Position, Program, negate};
 
 /// Destination des affichages : le terminal sur le PC, le port série dans le noyau.
@@ -81,6 +81,9 @@ pub struct Machine {
     stack: [i64; MAX_STACK],
     depth: usize,
     variables: [i64; MAX_VARIABLES],
+    /// Place où revenir, pour chaque fonction en cours.
+    returns: [u32; MAX_CALLS],
+    calls: usize,
     /// Prochaine instruction, comptée depuis le début du code.
     place: usize,
     steps: u64,
@@ -92,6 +95,8 @@ impl Machine {
             stack: [0; MAX_STACK],
             depth: 0,
             variables: [0; MAX_VARIABLES],
+            returns: [0; MAX_CALLS],
+            calls: 0,
             place: 0,
             steps: 0,
         }
@@ -131,6 +136,7 @@ impl Machine {
     pub fn restart(&mut self) {
         self.depth = 0;
         self.variables.fill(0);
+        self.calls = 0;
         self.place = 0;
         self.steps = 0;
     }
@@ -218,6 +224,22 @@ impl Machine {
                         self.push(value)?;
                         next = target(number)?;
                     }
+                }
+                Instruction::Call(number) => {
+                    let function = program.function(number).ok_or(Stop::Broken)?;
+                    let first = function.first_variable;
+                    let parameters = self.variables.get_mut(first..first + function.parameters);
+                    let below = self.depth.checked_sub(function.parameters);
+                    let (parameters, below) = parameters.zip(below).ok_or(Stop::Broken)?;
+                    parameters.copy_from_slice(&self.stack[below..self.depth]);
+                    self.depth = below;
+                    *self.returns.get_mut(self.calls).ok_or(Stop::Broken)? = next as u32;
+                    self.calls += 1;
+                    next = function.start;
+                }
+                Instruction::Return => {
+                    self.calls = self.calls.checked_sub(1).ok_or(Stop::Broken)?;
+                    next = *self.returns.get(self.calls).ok_or(Stop::Broken)? as usize;
                 }
             }
             self.place = next;

@@ -74,6 +74,25 @@ fn reference_example_follows_the_number_of_laps() {
 }
 
 #[test]
+fn functions_run_from_a_real_file() {
+    for (name, expected) in [
+        ("fonctions", "42\ntrue\n"),
+        (
+            "jumeaux",
+            "3\n5\n11\n17\n29\n41\n59\n71\n101\n107\n137\n149\n179\n191\n197\n",
+        ),
+    ] {
+        let example = project(&format!("examples/{name}.nova"));
+        let output = nova(&["run".as_ref(), example.as_os_str()]);
+        assert_eq!(stderr(&output), "");
+        assert_eq!(
+            (output.stdout.as_slice(), output.status.code()),
+            (expected.as_bytes(), Some(0))
+        );
+    }
+}
+
+#[test]
 fn unknown_variable_is_shown_with_its_line() {
     let output = run_source("inconnue.nova", b"let tours = 6;\nprint(tour * 7);\n");
     let message = stderr(&output);

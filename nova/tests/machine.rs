@@ -10,7 +10,9 @@ use common::engines::{NO_LIMIT, compile, execute, execute_in_slices, interpret, 
 use common::{
     assert_no_gap, cases, nova, program, project, shown, stderr, table, temporary, write_temporary,
 };
-use nova_vm::format::{CHECKSUM_BYTES, HEADER_BYTES, MAX_STACK, MAX_VARIABLES, SIGNATURE, VERSION};
+use nova_vm::format::{
+    CHECKSUM_BYTES, HEADER_BYTES, MAX_STACK, MAX_VARIABLES, SIGNATURE, VERSION_WITHOUT_FUNCTIONS,
+};
 use nova_vm::{Fault, Instruction, Machine, Output, Program, Progress, Refusal, Stop};
 
 /// Fichier fabriqué instruction par instruction, sans calcul donc sans position.
@@ -20,7 +22,7 @@ fn assemble(instructions: &[Instruction]) -> Vec<u8> {
         code.extend_from_slice(&instruction.encode()[..instruction.size()]);
     }
     let mut file = SIGNATURE.to_vec();
-    file.extend_from_slice(&VERSION.to_le_bytes());
+    file.extend_from_slice(&VERSION_WITHOUT_FUNCTIONS.to_le_bytes());
     file.extend_from_slice(&[0; 2]);
     file.extend_from_slice(&(code.len() as u32).to_le_bytes());
     file.extend_from_slice(&[0; 4]);
@@ -37,6 +39,30 @@ fn from_hexadecimal(text: &str) -> Vec<u8> {
 }
 
 const EXAMPLE: &str = "let tours = 6;\nprint(tours * 7);\n";
+/// Exemple du contrat NVC-3.
+const DOUBLE: &str = "\
+fn double(n: int) -> int {
+    return n * 2;
+}
+
+print(double(21));
+";
+/// Des appels dans les arguments d'un appel, puis une erreur au fond de deux fonctions.
+const NESTED: &str = "\
+fn part(n: int) -> int {
+    return 12 / n;
+}
+
+fn total(a: int, b: int) -> int {
+    return part(a) + part(b);
+}
+
+let mut n = 3;
+while n >= 0 {
+    print(total(total(n, 1), part(n)));
+    n = n - 1;
+}
+";
 const COUNTDOWN: &str = "examples/compte-a-rebours.nova";
 /// Une seule valeur, affichée à la dernière de ses 130 010 étapes.
 const SUM: &str = "examples/somme.nova";
@@ -49,15 +75,9 @@ fn countdown() -> String {
     example(COUNTDOWN)
 }
 
-/// Fichiers valides : cas du langage, étapes, empreinte, octets. Ceux de version 1
-/// viennent tous de NOVA-0.
+/// Fichiers valides de toutes les versions.
 fn valid_files() -> Vec<[String; 4]> {
-    let mut rows = table::<4>("corpus/nvc-1/valides.tsv");
-    for [name, ..] in &mut rows {
-        name.insert_str(0, "nova-0/");
-    }
-    rows.extend(table("corpus/nvc-2/valides.tsv"));
-    rows
+    (1..=3).flat_map(common::valid_files).collect()
 }
 
 #[test]
@@ -111,7 +131,8 @@ fn the_interpreter_counts_the_same_steps() {
 /// rien ne doit rester du passage précédent.
 #[test]
 fn handmade_files_run_as_described() {
-    let rows = table::<7>("corpus/nvc-2/fabriques.tsv");
+    let mut rows = table::<7>("corpus/nvc-2/fabriques.tsv");
+    rows.extend(table("corpus/nvc-3/fabriques.tsv"));
     let mut machine = Machine::new();
     let mut gaps = Vec::new();
     for [name, result, position, output, steps, bytes, _] in rows.iter().chain(&rows) {
@@ -132,11 +153,17 @@ fn handmade_files_run_as_described() {
 #[test]
 fn damaged_files_are_refused_as_described() {
     let mut rows = table::<5>("corpus/nvc-1/invalides.tsv");
-    let version_2 = rows.iter_mut().find(|[name, ..]| name == "version-2");
-    let [_, code, offset, ..] = version_2.expect("cas version-2");
-    // Cette version existe maintenant : c'est la somme de contrôle qui est fausse.
-    (*code, *offset) = ("B107".into(), "55".into());
     rows.extend(table("corpus/nvc-2/invalides.tsv"));
+    // Ces deux versions existent maintenant. Le premier fichier a une somme de contrôle
+    // fausse, le second un nombre de fonctions impossible.
+    for (version, other_code, other_offset) in
+        [("version-2", "B107", "55"), ("version-3", "B106", "92")]
+    {
+        let row = rows.iter_mut().find(|[name, ..]| name == version);
+        let [_, code, offset, ..] = row.expect("cas d'une version future");
+        (*code, *offset) = (other_code.into(), other_offset.into());
+    }
+    rows.extend(table("corpus/nvc-3/invalides.tsv"));
     let mut gaps = Vec::new();
     for [name, code, offset, bytes, _] in &rows {
         let observed = match Program::load(&from_hexadecimal(bytes)) {
@@ -154,28 +181,29 @@ fn damaged_files_are_refused_as_described() {
 
 #[test]
 fn every_prefix_and_every_flipped_bit_is_refused() {
-    let file = compile(&countdown());
-    assert!(Program::load(&file).is_ok());
-    for length in 0..file.len() {
-        assert!(
-            Program::load(&file[..length]).is_err(),
-            "{length} octets acceptés"
-        );
-    }
-    for bit in 0..file.len() * 8 {
-        let mut damaged = file.clone();
-        damaged[bit / 8] ^= 1 << (bit % 8);
-        assert!(
-            Program::load(&damaged).is_err(),
-            "bit {bit} inversé accepté"
-        );
+    for file in [compile(&countdown()), compile(NESTED)] {
+        assert!(Program::load(&file).is_ok());
+        for length in 0..file.len() {
+            assert!(
+                Program::load(&file[..length]).is_err(),
+                "{length} octets acceptés"
+            );
+        }
+        for bit in 0..file.len() * 8 {
+            let mut damaged = file.clone();
+            damaged[bit / 8] ^= 1 << (bit % 8);
+            assert!(
+                Program::load(&damaged).is_err(),
+                "bit {bit} inversé accepté"
+            );
+        }
     }
 }
 
 #[test]
 fn budget_stops_before_the_next_instruction() {
     let (straight, loops) = (compile("print(1);\nprint(2);\n"), compile(&countdown()));
-    let long = compile(&example(SUM));
+    let (long, call) = (compile(&example(SUM)), compile(DOUBLE));
     let mut machine = Machine::new();
     for (file, budget, result, position, output) in [
         (&straight, 0, "B301", "+16", ""),
@@ -189,6 +217,12 @@ fn budget_stops_before_the_next_instruction() {
         (&loops, 39, "ok", "-", "3\n2\n1\n"),
         (&long, 130_009, "B301", "+88", ""),
         (&long, 130_010, "ok", "-", "50005000\n"),
+        // Avant l'appel, au début de la fonction, avant le retour, puis juste après.
+        (&call, 1, "B301", "+25", ""),
+        (&call, 2, "B301", "+30", ""),
+        (&call, 5, "B301", "+43", ""),
+        (&call, 6, "B301", "+28", ""),
+        (&call, 7, "ok", "-", "42\n"),
     ] {
         let program = Program::load(file).expect("fichier accepté");
         let observed = execute(&mut machine, &program, budget);
@@ -404,29 +438,51 @@ fn a_machine_moved_to_another_program_is_broken() {
     );
 }
 
+/// Ni ses valeurs en attente, ni ses variables, ni les fonctions en cours.
 #[test]
 fn a_machine_forgets_the_previous_program() {
-    let interrupted = compile("let a = 5;\nprint(a + (9223372036854775807 + a));\n");
-    let example = compile(EXAMPLE);
+    let interrupted = "let a = 5;\nprint(a + (9223372036854775807 + a));\n";
     let mut machine = Machine::new();
-    let first = Program::load(&interrupted).expect("fichier accepté");
-    assert_eq!(execute(&mut machine, &first, NO_LIMIT).position, "2:32");
-    let second = Program::load(&example).expect("fichier accepté");
-    let observed = execute(&mut machine, &second, NO_LIMIT);
-    assert_eq!(
-        (observed.result.as_str(), observed.output.as_str()),
-        ("ok", "42\n")
-    );
-    assert_eq!(machine.steps(), 6);
+    for (first, position, second, steps) in [
+        (interrupted, "2:32", EXAMPLE, 6),
+        (NESTED, "2:15", DOUBLE, 7),
+    ] {
+        let file = compile(first);
+        let program = Program::load(&file).expect("fichier accepté");
+        let failed = execute(&mut machine, &program, NO_LIMIT);
+        assert_eq!(failed.position, position);
+        let file = compile(second);
+        let program = Program::load(&file).expect("fichier accepté");
+        let observed = execute(&mut machine, &program, NO_LIMIT);
+        assert_eq!(
+            (observed.result.as_str(), observed.output.as_str()),
+            ("ok", "42\n")
+        );
+        assert_eq!(machine.steps(), steps);
+    }
 }
 
 #[test]
 fn a_paused_machine_resumes_where_it_stopped() {
-    let source = countdown();
-    let file = compile(&source);
+    resumes_where_it_stopped(&countdown(), "ok", "3\n2\n1\n");
+}
+
+/// Y compris entre deux arguments, juste avant et juste après un appel ou un retour, et
+/// quand la suite est une erreur.
+#[test]
+fn a_machine_paused_in_a_function_resumes_where_it_stopped() {
+    resumes_where_it_stopped(NESTED, "N502", "3\n2\n1\n");
+}
+
+fn resumes_where_it_stopped(source: &str, result: &str, output: &str) {
+    let file = compile(source);
     let program = Program::load(&file).expect("fichier accepté");
     let mut machine = Machine::new();
     let whole = execute(&mut machine, &program, NO_LIMIT);
+    assert_eq!(
+        (whole.result.as_str(), whole.output.as_str()),
+        (result, output)
+    );
     let steps = machine.steps();
     for slice in 1..=steps + 1 {
         let resumed = execute_in_slices(&mut machine, &program, NO_LIMIT, slice);
@@ -601,9 +657,11 @@ fn version_1_files_still_work() {
 }
 
 #[test]
-fn dump_shows_the_example_of_the_contract() {
+fn dump_shows_the_example_of_each_contract() {
     let file = compiled_by_command("vm-dump", &countdown());
     assert_eq!(dump(&file), shown_by("docs/NVC-2.md", "+16\tPUSH 3"));
+    let file = compiled_by_command("vm-dump-3", DOUBLE);
+    assert_eq!(dump(&file), shown_by("docs/NVC-3.md", "+16\tPUSH 21"));
 }
 
 fn dump(file: &Path) -> String {

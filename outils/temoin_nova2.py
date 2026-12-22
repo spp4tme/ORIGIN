@@ -12,6 +12,8 @@ import argparse
 import random
 import re
 import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import NamedTuple
 
@@ -110,10 +112,10 @@ class Controle(nova1.Controle):
     def __init__(self, fonctions):
         super().__init__()
         self.fonctions, self.resultat = {}, None
-        for fonction in fonctions:
-            self.declarer(fonction.nom, fonction.debut)
+        for fonction in fonctions:  # elles ne comptent pas dans les 1 024 déclarations
+            if fonction.nom in self.fonctions:
+                raise Erreur("N402", fonction.debut)
             self.fonctions[fonction.nom] = fonction
-        self.declarations = 0  # seuls les paramètres et les variables sont comptés
 
     def programme(self, instructions):
         for fonction in self.fonctions.values():
@@ -190,7 +192,10 @@ def besoins(calcul, attente=0):
 
 
 def controler_appels(fonctions, instructions):
-    """Fin de l'étape 4 : les cycles, puis les limites."""
+    """Fin de l'étape 4 : les cycles, puis les limites.
+
+    Renvoie, pour chaque fonction, les fonctions en cours et les valeurs en attente au plus.
+    """
     contenu = {fonction.nom: [besoin for calcul in calculs(fonction.corps) for besoin in besoins(calcul)]
                for fonction in fonctions}
     appelees = {nom: {appelee for appelee, _, _ in elements if appelee} for nom, elements in contenu.items()}
@@ -211,7 +216,7 @@ def controler_appels(fonctions, instructions):
             if appelee and nom in atteindre(appelee):
                 raise Erreur("N409", debut)
 
-    chaines, demandes = {}, {}  # fonction -> fonctions en cours, valeurs en attente au plus
+    chaines, demandes = {}, {}
     while len(chaines) < len(contenu):
         for nom in [nom for nom in contenu if nom not in chaines and appelees[nom] <= chaines.keys()]:
             chaines[nom] = 1 + max((chaines[appelee] for appelee in appelees[nom]), default=0)
@@ -222,6 +227,7 @@ def controler_appels(fonctions, instructions):
             en_cours = (nom is not None) + chaines.get(appelee, 0)
             if en_cours > FONCTIONS_EN_COURS or attente + demandes.get(appelee, 1) > VALEURS_EN_ATTENTE:
                 raise Erreur("N410", debut)
+    return chaines, demandes
 
 
 class Retour(Exception):
@@ -346,6 +352,8 @@ def cas_aux_bornes():
          + "print(m(%s,h(1)));\n" % ",".join("1" * 56), plein, ("ok", "-", "1\n", 266)),
         ("257 valeurs en attente sur deux appels", large("g", 200) + profonde + large("m", 58)
          + "print(m(%s,h(1)));\n" % ",".join("1" * 57), plein, ("N410", "4:123", "", 0)),
+        ("1 100 fonctions", "".join("fn f%d() -> int { return %d; }\n" % (n, n) for n in range(1100))
+         + "print(f1099());\n", plein, ("ok", "-", "1099\n", 4)),
         ("1 024 paramètres", paires + "print(f511(1, 2));\n", plein, ("ok", "-", "1\n", 6)),
         ("1 024 paramètres et une variable", paires + "let x = 1;\n", plein, ("N403", "513:5", "", 0)),
         ("64 appels l'un dans l'autre", un + "print(%s7%s);\n" % ("f(" * 64, ")" * 64), plein, ("ok", "-", "7\n", 194)),
@@ -475,6 +483,33 @@ def verifier_reprises(essais, graine):
     return ecarts
 
 
+def comparer_moteur(binaire, essais, graine, budget):
+    """Compare « nova run » au témoin, avec deux nouveaux programmes pour un ancien."""
+    alea = random.Random(graine)
+    tirages = (nova1.programme_au_hasard, programme_au_hasard, programme_au_hasard)
+    programmes = [alea.choice(tirages)(alea) for _ in range(essais)]
+
+    def essayer(numero):
+        octets, fichier = programmes[numero], Path(dossier, "essai-%d.nova" % numero)
+        fichier.write_bytes(octets)
+        attendu = evaluer(octets, budget)[:3]
+        attendu += (0 if attendu[0] == "ok" else 4 if attendu[0][:2] in ("N5", "B3") else 1,)
+        return attendu, nova0.lancer(binaire, "run", "--budget", budget, fichier)
+
+    ecarts, comptes = 0, {}
+    with tempfile.TemporaryDirectory() as dossier, ThreadPoolExecutor(4) as ensemble:
+        for numero, (attendu, obtenu) in enumerate(ensemble.map(essayer, range(essais))):
+            comptes[attendu[0]] = comptes.get(attendu[0], 0) + 1
+            if obtenu != attendu:
+                ecarts += 1
+                if ecarts <= 5:
+                    print("ÉCART essai %d, graine %d\n  source  %r\n  témoin  %r\n  moteur  %r"
+                          % (numero, graine, programmes[numero], attendu, obtenu))
+    print("Comparaison : %d programmes, graine %d, budget %d, %d écart(s)." % (essais, graine, budget, ecarts))
+    print("Répartition :", ", ".join("%s %d" % c for c in sorted(comptes.items())))
+    return ecarts
+
+
 def main():
     options = argparse.ArgumentParser(description="Témoin indépendant de NOVA-2.")
     options.add_argument("--executer", metavar="FICHIER", help="programme NOVA-2 à essayer")
@@ -493,8 +528,7 @@ def main():
     ecarts = (verifier_corpus() + verifier_bornes() + verifier_compatibilite(choix.essais, choix.graine)
               + verifier_reprises(choix.essais, choix.graine))
     if choix.comparer:
-        ecarts += nova1.comparer_moteur(choix.comparer, choix.essais, choix.graine, choix.budget or 2000,
-                                        (nova1.programme_au_hasard, programme_au_hasard, programme_au_hasard), evaluer)
+        ecarts += comparer_moteur(choix.comparer, choix.essais, choix.graine, choix.budget or 2000)
     return 1 if ecarts else 0
 
 

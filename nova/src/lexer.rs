@@ -7,18 +7,19 @@ use crate::diagnostic::{Code, Diagnostic, Position, is_misleading};
 pub const MAX_SOURCE_BYTES: usize = 65_536;
 pub const MAX_WORD_CHARS: usize = 64;
 
-/// Mots qui ne peuvent pas nommer une variable. La seconde ligne n'a pas encore de rôle.
+/// Mots qui ne peuvent rien nommer. La seconde ligne n'a pas encore de rôle. `int` et
+/// `bool` n'en sont pas : ils ne désignent un type qu'à la place d'un type.
 #[rustfmt::skip]
 const RESERVED_WORDS: [&str; 16] = [
-    "break", "continue", "else", "false", "if", "let", "mut", "print", "true", "while",
-    "_", "fn", "for", "import", "return", "struct",
+    "break", "continue", "else", "false", "fn", "if", "let", "mut", "print", "return", "true", "while",
+    "_", "for", "import", "struct",
 ];
 
 /// Les plus longs d'abord : `<=` se lit avant `<`.
 #[rustfmt::skip]
-const SYMBOLS: [&str; 20] = [
-    "&&", "||", "==", "!=", "<=", ">=",
-    "+", "-", "*", "/", "%", "<", ">", "!", "=", "(", ")", "{", "}", ";",
+const SYMBOLS: [&str; 23] = [
+    "&&", "||", "==", "!=", "<=", ">=", "->",
+    "+", "-", "*", "/", "%", "<", ">", "!", "=", "(", ")", "{", "}", ",", ":", ";",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -327,6 +328,10 @@ mod tests {
         let expected =
             "« <= »|« < »|« = »|« == »|« = »|« != »|« ! »|« && »|« || »|la fin du fichier";
         assert_eq!(described("<=< = ===!=!&&||").join("|"), expected);
+        assert_eq!(
+            described("->--> - >").join("|"),
+            "« -> »|« - »|« -> »|« - »|« > »|la fin du fichier"
+        );
     }
 
     #[test]

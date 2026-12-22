@@ -1,6 +1,6 @@
 # NOVA-2 | Contrat du langage
 
-**Statut : écrit pour NOVA-10**, voir D-031 au registre des [décisions](DECISIONS.md). Aucun moteur ne l'exécute encore : `nova` et le noyau suivent [NOVA-1](NOVA-1.md) jusqu'à NOVA-11.
+**Statut : en vigueur depuis NOVA-11**, voir D-031 au registre des [décisions](DECISIONS.md). Les deux moteurs et le noyau l'exécutent.
 
 NOVA-2 ajoute à NOVA-1 les fonctions. Tout ce que dit le [contrat NOVA-1](NOVA-1.md) reste vrai, sauf ce que ce document remplace.
 

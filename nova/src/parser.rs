@@ -1,7 +1,10 @@
 //! Étape 3 : des jetons à l'arbre. Une fonction par règle de la grammaire, sauf pour
 //! les opérateurs, décrits par la table des priorités.
 
-use crate::ast::{Binary, Expression, Guarded, Name, Operation, Sign, Statement};
+use crate::ast::{
+    Argument, Binary, Expression, Function, Guarded, Name, Need, Operation, Parameter, Program,
+    Sign, Statement, Type,
+};
 use crate::diagnostic::{Code, Diagnostic, Position};
 use crate::lexer::{Token, TokenKind};
 use TokenKind::{EndOfFile, Fixed, Integer};
@@ -38,19 +41,28 @@ const COMPARISONS: &[Binary] = &[
 type Parsed<T> = Result<T, Diagnostic>;
 
 /// `tokens` se termine par `EndOfFile`, comme le garantit `lexer::tokenize`.
-pub(crate) fn parse(tokens: &[Token]) -> Parsed<Vec<Statement>> {
+pub(crate) fn parse(tokens: &[Token]) -> Parsed<Program> {
     let mut parser = Parser {
         tokens,
         index: 0,
         parentheses: 0,
         blocks: 0,
         loops: 0,
+        in_function: false,
     };
+    let mut functions = Vec::new();
+    while parser.accept("fn") {
+        functions.push(parser.function()?);
+    }
     let mut statements = Vec::new();
     while parser.peek().kind != EndOfFile {
         statements.push(parser.statement()?);
     }
-    Ok(statements)
+    Ok(Program {
+        functions,
+        statements,
+        variables: 0,
+    })
 }
 
 struct Parser<'t> {
@@ -60,6 +72,7 @@ struct Parser<'t> {
     parentheses: usize,
     blocks: usize,
     loops: usize,
+    in_function: bool,
 }
 
 impl<'t> Parser<'t> {
@@ -111,8 +124,104 @@ impl<'t> Parser<'t> {
         }
     }
 
+    /// La suite d'une fonction, après le mot `fn`.
+    fn function(&mut self) -> Parsed<Function> {
+        let name = self.name()?;
+        let opening = self.expect("(")?;
+        let parameters = self.list(opening, "une virgule", Self::parameter)?;
+        self.expect("->").map_err(|error| {
+            error.with_help("une fonction annonce le type de son résultat, par exemple -> int")
+        })?;
+        let result = self.kind()?;
+        self.in_function = true;
+        let body = self.block()?;
+        self.in_function = false;
+        Ok(Function {
+            name,
+            parameters,
+            result,
+            body,
+            end: self.tokens[self.index - 1].position,
+            variables: 0,
+            need: Need::default(),
+        })
+    }
+
+    /// Éléments séparés par des virgules, jusqu'à la parenthèse qui referme `opening`.
+    /// `forgotten` nomme ce qui manque sans doute si elle n'y est pas.
+    fn list<T>(
+        &mut self,
+        opening: Position,
+        forgotten: &str,
+        element: impl Fn(&mut Self) -> Parsed<T>,
+    ) -> Parsed<Vec<T>> {
+        let mut elements = Vec::new();
+        if self.peek().kind != Fixed(")") {
+            elements.push(element(self)?);
+            while self.accept(",") {
+                elements.push(element(self)?);
+            }
+        }
+        self.close(opening, forgotten)?;
+        Ok(elements)
+    }
+
+    fn parameter(&mut self) -> Parsed<Parameter> {
+        let name = self.name()?;
+        self.expect(":").map_err(|error| {
+            error.with_help("un paramètre annonce son type, par exemple n: int")
+        })?;
+        let kind = self.kind()?;
+        Ok(Parameter { name, kind })
+    }
+
+    fn kind(&mut self) -> Parsed<Type> {
+        let token = self.peek();
+        let kind = match token.kind {
+            TokenKind::Name("int") => Type::Integer,
+            TokenKind::Name("bool") => Type::Boolean,
+            _ => {
+                let error = unexpected(Code::ExpectedType, "type attendu", token);
+                return Err(error.with_help("les types de NOVA sont int et bool"));
+            }
+        };
+        self.advance();
+        Ok(kind)
+    }
+
+    /// Refuse un mot qui n'a pas sa place ici, avant de lire ce qui le suit.
+    fn check_place(&self, token: Token) -> Parsed<()> {
+        let (word, place, help) = match token.kind {
+            Fixed(word @ ("break" | "continue")) if self.loops == 0 => (
+                word,
+                "hors d'une boucle",
+                "ce mot n'a de sens que dans le bloc d'un while",
+            ),
+            Fixed(word @ "return") if !self.in_function => (
+                word,
+                "hors d'une fonction",
+                "ce mot n'a de sens que dans le corps d'une fonction",
+            ),
+            Fixed(word @ "print") if self.in_function => (
+                word,
+                "dans une fonction",
+                "une fonction rend sa valeur avec return, le programme l'affiche",
+            ),
+            Fixed(word @ "fn") => (
+                word,
+                "après une instruction ou dans un bloc",
+                "les fonctions s'écrivent au début du source",
+            ),
+            _ => return Ok(()),
+        };
+        let message = format!("« {word} » {place}");
+        let error = Diagnostic::new(Code::MisplacedWord, token.position, token.width, message);
+        Err(error.with_help(help))
+    }
+
     fn statement(&mut self) -> Parsed<Statement> {
         let token = self.peek();
+        self.check_place(token)?;
         let statement = match token.kind {
             Fixed("if") => return self.choice(),
             Fixed("while") => {
@@ -123,8 +232,13 @@ impl<'t> Parser<'t> {
             }
             TokenKind::Name(_) => {
                 let name = self.name()?;
+                let is_call = self.peek().kind == Fixed("(");
                 self.expect("=").map_err(|error| {
-                    error.with_help("pour changer une variable, écrivez nom = expression;")
+                    error.with_help(if is_call {
+                        "un appel est une valeur, gardez-la dans une variable ou affichez-la"
+                    } else {
+                        "pour changer une variable, écrivez nom = expression;"
+                    })
                 })?;
                 let value = self.expression(0)?;
                 Statement::Assign { name, value }
@@ -145,24 +259,26 @@ impl<'t> Parser<'t> {
                 self.advance();
                 let opening = self.expect("(")?;
                 let value = self.expression(0)?;
-                self.close(opening)?;
+                self.close(opening, "un opérateur")?;
                 Statement::Print {
                     value,
                     is_boolean: false,
                 }
             }
-            Fixed(word @ ("break" | "continue")) => {
-                if self.loops == 0 {
-                    let message = format!("« {word} » hors d'une boucle");
-                    let error =
-                        Diagnostic::new(Code::OutsideLoop, token.position, token.width, message);
-                    return Err(error.with_help("ce mot n'a de sens que dans le bloc d'un while"));
-                }
+            Fixed("break") => {
                 self.advance();
-                if word == "break" {
-                    Statement::Break
-                } else {
-                    Statement::Continue
+                Statement::Break
+            }
+            Fixed("continue") => {
+                self.advance();
+                Statement::Continue
+            }
+            Fixed("return") => {
+                self.advance();
+                let value = self.expression(0)?;
+                Statement::Return {
+                    position: token.position,
+                    value,
                 }
             }
             kind => {
@@ -172,6 +288,9 @@ impl<'t> Parser<'t> {
                     Fixed("else") => "« else » suit directement le bloc d'un if",
                     Fixed("{") => "un bloc suit toujours if, else ou while",
                     Fixed(";") => "« ; » termine une instruction, jamais un bloc",
+                    _ if self.in_function => {
+                        "ici, une instruction commence par let, if, while, return ou un nom"
+                    }
                     _ => "une instruction commence par let, print, if, while ou un nom",
                 }));
             }
@@ -285,11 +404,18 @@ impl<'t> Parser<'t> {
 
     fn value(&mut self) -> Parsed<Expression> {
         let token = self.peek();
-        let value = match token.kind {
-            Integer(value) => Expression::Integer(value),
-            Fixed("true") => Expression::Boolean(true),
-            Fixed("false") => Expression::Boolean(false),
-            TokenKind::Name(_) => return self.name().map(Expression::Variable),
+        let (value, kind) = match token.kind {
+            Integer(value) => (value, Type::Integer),
+            Fixed("true") => (1, Type::Boolean),
+            Fixed("false") => (0, Type::Boolean),
+            TokenKind::Name(_) => {
+                let name = self.name()?;
+                return if self.peek().kind == Fixed("(") {
+                    self.call(name)
+                } else {
+                    Ok(Expression::Variable(name))
+                };
+            }
             Fixed("(") => return self.parenthesized(),
             kind => {
                 let error = unexpected(Code::ExpectedExpression, "expression attendue", token);
@@ -302,26 +428,57 @@ impl<'t> Parser<'t> {
             }
         };
         self.advance();
-        Ok(value)
+        Ok(Expression::Constant {
+            value,
+            kind,
+            position: token.position,
+        })
+    }
+
+    fn call(&mut self, function: Name) -> Parsed<Expression> {
+        let opening = self.open()?;
+        let arguments = self.list(opening, "une virgule ou un opérateur", Self::argument)?;
+        self.parentheses -= 1;
+        Ok(Expression::Call {
+            function,
+            arguments,
+        })
+    }
+
+    fn argument(&mut self) -> Parsed<Argument> {
+        let Token {
+            position, width, ..
+        } = self.peek();
+        let value = self.expression(0)?;
+        Ok(Argument {
+            position,
+            width,
+            value,
+        })
     }
 
     fn parenthesized(&mut self) -> Parsed<Expression> {
-        let opening = self.peek().position;
+        let opening = self.open()?;
+        let inner = self.expression(0)?;
+        self.close(opening, "un opérateur")?;
+        self.parentheses -= 1;
+        Ok(inner)
+    }
+
+    /// Ouvre une parenthèse d'expression ou d'appel, s'il en reste une de permise.
+    fn open(&mut self) -> Parsed<Position> {
+        let opening = self.advance().position;
         if self.parentheses == MAX_NESTING {
             let message = format!("plus de {MAX_NESTING} parenthèses ouvertes à la fois");
             let error = Diagnostic::new(Code::NestingTooDeep, opening, 1, message);
             return Err(error.with_help("passez par une variable intermédiaire"));
         }
-        self.advance();
         self.parentheses += 1;
-        let inner = self.expression(0)?;
-        self.close(opening)?;
-        self.parentheses -= 1;
-        Ok(inner)
+        Ok(opening)
     }
 
     /// Exige la parenthèse qui referme celle située en `opening`.
-    fn close(&mut self, opening: Position) -> Parsed<()> {
+    fn close(&mut self, opening: Position, forgotten: &str) -> Parsed<()> {
         if self.accept(")") {
             return Ok(());
         }
@@ -329,7 +486,7 @@ impl<'t> Parser<'t> {
         Err(match self.peek().kind {
             _ if error.help.is_some() => error,
             Integer(_) | TokenKind::Name(_) | Fixed("(" | "true" | "false") => {
-                error.with_help("il manque peut-être un opérateur")
+                error.with_help(format!("il manque peut-être {forgotten}"))
             }
             _ => opened(error, "parenthèse", opening),
         })

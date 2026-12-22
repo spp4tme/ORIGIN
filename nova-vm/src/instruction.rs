@@ -3,7 +3,8 @@
 use crate::Failure;
 use crate::program::Fault;
 
-/// Un numéro désigne une variable pour `Load` et `Store`, une arrivée pour les sauts.
+/// Un numéro désigne une variable pour `Load` et `Store`, une arrivée pour les sauts, une
+/// fonction pour `Call`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Instruction {
     Halt,
@@ -22,6 +23,10 @@ pub enum Instruction {
     And(u16),
     /// Saute en gardant le sommet s'il ne vaut pas 0, le retire sinon.
     Or(u16),
+    /// Range les arguments dans les paramètres de la fonction, puis continue à son début.
+    Call(u16),
+    /// Continue après l'appel. Le résultat reste au sommet de la pile.
+    Return,
 }
 
 /// Calcul à deux opérandes. Une comparaison donne 1 si elle est vraie, sinon 0.
@@ -130,6 +135,8 @@ mod opcode {
     pub const JUMP_IF_ZERO: u8 = 0x41;
     pub const AND: u8 = 0x42;
     pub const OR: u8 = 0x43;
+    pub const CALL: u8 = 0x50;
+    pub const RETURN: u8 = 0x51;
 }
 
 /// Taille de `PUSH`, l'instruction la plus longue.
@@ -145,11 +152,13 @@ impl Instruction {
         }
     }
 
-    /// Nombre de valeurs retirées de la pile, puis ajoutées, quand elle ne saute pas.
+    /// Nombre de valeurs retirées de la pile, puis ajoutées, quand elle ne saute pas. Un appel
+    /// retire aussi ses arguments, dont le nombre est dans la table des fonctions. Un retour
+    /// retire une valeur de la fonction et la laisse à l'appelant.
     pub const fn effect(self) -> (usize, usize) {
         match self {
             Instruction::Halt | Instruction::Jump(_) => (0, 0),
-            Instruction::Push(_) | Instruction::Load(_) => (0, 1),
+            Instruction::Push(_) | Instruction::Load(_) | Instruction::Call(_) => (0, 1),
             Instruction::Calculate(_) => (2, 1),
             Instruction::Negate | Instruction::Not => (1, 1),
             Instruction::Store(_)
@@ -157,7 +166,8 @@ impl Instruction {
             | Instruction::PrintBoolean
             | Instruction::JumpIfZero(_)
             | Instruction::And(_)
-            | Instruction::Or(_) => (1, 0),
+            | Instruction::Or(_)
+            | Instruction::Return => (1, 0),
         }
     }
 
@@ -201,6 +211,8 @@ impl Instruction {
             opcode::JUMP_IF_ZERO => Instruction::JumpIfZero(number()?),
             opcode::AND => Instruction::And(number()?),
             opcode::OR => Instruction::Or(number()?),
+            opcode::CALL => Instruction::Call(number()?),
+            opcode::RETURN => Instruction::Return,
             _ => return Err(Fault::UnknownInstruction),
         })
     }
@@ -231,6 +243,8 @@ impl Instruction {
             Instruction::JumpIfZero(_) => (opcode::JUMP_IF_ZERO, "JUMPZ"),
             Instruction::And(_) => (opcode::AND, "AND"),
             Instruction::Or(_) => (opcode::OR, "OR"),
+            Instruction::Call(_) => (opcode::CALL, "CALL"),
+            Instruction::Return => (opcode::RETURN, "RETURN"),
         }
     }
 
@@ -238,10 +252,12 @@ impl Instruction {
         self.describe().1
     }
 
-    /// Numéro de variable ou d'arrivée.
+    /// Numéro de variable, d'arrivée ou de fonction.
     const fn number(self) -> Option<u16> {
         match self {
-            Instruction::Load(number) | Instruction::Store(number) => Some(number),
+            Instruction::Load(number) | Instruction::Store(number) | Instruction::Call(number) => {
+                Some(number)
+            }
             _ => self.target(),
         }
     }
@@ -267,19 +283,21 @@ impl Instruction {
     }
 }
 
-/// Vrai si ce premier octet existait en version 1.
-pub(crate) const fn exists_in_version_1(opcode: u8) -> bool {
-    matches!(
-        opcode,
+/// Version du format où apparaît ce premier octet. Celui qui n'existe dans aucune est refusé
+/// par [`Instruction::decode`].
+pub(crate) const fn first_version(opcode: u8) -> u16 {
+    match opcode {
         opcode::HALT
-            | opcode::PUSH
-            | opcode::LOAD
-            | opcode::STORE
-            | opcode::ADD
-            | opcode::SUBTRACT
-            | opcode::MULTIPLY
-            | opcode::PRINT
-    )
+        | opcode::PUSH
+        | opcode::LOAD
+        | opcode::STORE
+        | opcode::ADD
+        | opcode::SUBTRACT
+        | opcode::MULTIPLY
+        | opcode::PRINT => 1,
+        opcode::CALL | opcode::RETURN => 3,
+        _ => 2,
+    }
 }
 
 fn take<const N: usize>(operand: &[u8]) -> Result<[u8; N], Fault> {

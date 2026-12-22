@@ -53,8 +53,12 @@ pub fn table<const N: usize>(relative: &str) -> Vec<[String; N]> {
     rows
 }
 
+/// Corpus du langage, dans l'ordre des versions.
+pub const CORPORA: [&str; 3] = ["nova-0", "nova-1", "nova-2"];
+
 /// Programme du corpus et ce qu'il doit produire.
 pub struct Case {
+    /// Dossier et nom, comme `nova-1/commentaires`.
     pub name: String,
     /// `ok` ou un code d'erreur.
     pub result: String,
@@ -69,29 +73,53 @@ impl Case {
     }
 }
 
-/// Programme désigné par son nom de cas : `nova-0/cas` pour le premier corpus, `cas`
-/// pour celui de NOVA-1.
 pub fn program(name: &str) -> PathBuf {
-    let folder = if name.contains('/') { "" } else { "nova-1/" };
-    project(&format!("corpus/{folder}{name}.nova"))
+    project(&format!("corpus/{name}.nova"))
 }
 
-/// Les deux corpus. La table de NOVA-1 remplace quatre attentes de NOVA-0.
+/// Nom complet d'un cas. Une table désigne un cas d'un autre corpus par son dossier.
+fn qualified(corpus: &str, name: &str) -> String {
+    if name.contains('/') {
+        name.to_string()
+    } else {
+        format!("{corpus}/{name}")
+    }
+}
+
+/// Tous les corpus. Une table remplace quelques attentes des précédentes.
 pub fn cases() -> Vec<Case> {
     let mut cases = BTreeMap::new();
-    for (table_name, folder) in [("nova-0", "nova-0/"), ("nova-1", "")] {
-        let rows = table::<5>(&format!("corpus/{table_name}/attendus.tsv"));
-        for [name, result, position, output, _] in rows {
-            let case = Case {
-                name: format!("{folder}{name}"),
-                result,
-                position,
-                output: shown(&output),
-            };
-            cases.insert(case.name.clone(), case);
+    let mut add = |corpus, [name, result, position, output]: [String; 4]| {
+        let case = Case {
+            name: qualified(corpus, &name),
+            result,
+            position,
+            output: shown(&output),
+        };
+        cases.insert(case.name.clone(), case);
+    };
+    for corpus in CORPORA {
+        let path = format!("corpus/{corpus}/attendus.tsv");
+        if corpus == "nova-2" {
+            for [name, result, position, output, _steps, _] in table(&path) {
+                add(corpus, [name, result, position, output]);
+            }
+        } else {
+            for [name, result, position, output, _] in table(&path) {
+                add(corpus, [name, result, position, output]);
+            }
         }
     }
     cases.into_values().collect()
+}
+
+/// Fichiers valides de chaque version du format : cas du langage, étapes, empreinte, octets.
+pub fn valid_files(version: usize) -> Vec<[String; 4]> {
+    let mut rows = table::<4>(&format!("corpus/nvc-{version}/valides.tsv"));
+    for [name, ..] in &mut rows {
+        *name = qualified(CORPORA[version - 1], name);
+    }
+    rows
 }
 
 /// Affichage décrit par une table du corpus.
