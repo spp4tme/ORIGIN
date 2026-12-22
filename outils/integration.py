@@ -114,6 +114,9 @@ def suivre(cas, moteur, noyau, machine, dossier, delai):
     essai = demarrer.essayer(*machine, volume, delai, dossier, trace_attendue(fichier, *hote))
     if essai.verdict != demarrer.REUSSI:
         ecarts.append("%s : %s dans le noyau" % (nom, essai.verdict))
+    if not ecarts:
+        demarrer.alleger(essai.dossier)
+        volume.unlink()
     return ecarts, essai.dossier, essai.duree
 
 

@@ -240,3 +240,13 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Écarté.** Un pilote de disque dès maintenant : c'est un lot en soi, utile quand les programmes voudront écrire. Une limite d'étapes comme `nova exec` : elle arrêterait un long calcul voulu.
 - **Conséquences.** Ajouter un programme demande de reconstruire l'image et de redémarrer. Le lanceur s'en charge (SYS-14). Les touches tapées pendant un programme sont perdues, sauf Ctrl+C.
 - **À revoir** avec le premier pilote de disque (SYS-02).
+
+## D-028 | Adopté le 2026-12-22 | Le lanceur construit l'image à chaque ouverture
+
+- **Problème.** Ouvrir ORIGIN OS doit tenir en un double-clic, sur un PC où l'on écrit aussi les programmes et le noyau.
+- **Choix.** `ORIGIN.cmd` contient le minimum et confie le travail à `outils/ouvrir.py`. L'image est refaite à chaque fois, avec les programmes du moment. La compilation reprend là où elle en était, donc une seconde ouverture est presque immédiate.
+- **Traduction des programmes.** Par le témoin Python, et non par `nova compile` : PC-A n'a pas le droit de lancer un exécutable fraîchement compilé. Les deux donnent les mêmes octets, ce que GitHub vérifie à chaque envoi sur plus de mille programmes.
+- **Outils absents.** Le lanceur les nomme avec leur commande d'installation et s'arrête. Il n'installe rien lui-même.
+- **Écarté.** Un exécutable : la protection de Windows le bloquerait. L'accélération matérielle WHPX de QEMU : il faudrait activer une fonction de Windows, et le noyau est assez rapide sans elle.
+- **Conséquences.** Python, Rust et QEMU sont nécessaires pour ouvrir ORIGIN OS.
+- **À revoir** pour donner ORIGIN OS à quelqu'un qui ne développe pas : une image toute prête suffirait alors.

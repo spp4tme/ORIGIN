@@ -170,6 +170,8 @@ Le contrôleur 8042 signale chaque touche par une interruption. Le noyau range s
 
 ## Mode interactif
 
+Pour s'en servir, lire plutôt [le mode d'emploi](ORIGIN-OS.md). `ORIGIN.cmd` construit l'image et l'ouvre dans une fenêtre (D-028).
+
 Avec l'ordre `interactif` dans `ORIGIN\BOOT.TXT`, le noyau montre l'écran de démarrage puis ouvre un terminal, qui reste ouvert jusqu'à `shutdown` ou `reboot` (D-020, D-026).
 
 | Commande | Réponse |

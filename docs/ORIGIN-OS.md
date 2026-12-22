@@ -1,0 +1,96 @@
+# ORIGIN OS | Mode d'emploi
+
+ORIGIN OS s'ouvre dans une fenêtre de Windows, comme un ordinateur à part. Il ne touche ni au disque, ni au démarrage du PC. Fermer la fenêtre suffit pour tout arrêter.
+
+Il montre un écran de démarrage, puis un terminal qui exécute des programmes NOVA. C'est un système expérimental : il n'a encore ni fichiers modifiables, ni réseau, ni souris.
+
+## Préparer le PC, une seule fois
+
+| Outil | Commande PowerShell |
+| --- | --- |
+| Python | `winget install Python.Python.3.12` |
+| Rust | `winget install Rustlang.Rustup` |
+| Cible UEFI de Rust, dans une nouvelle fenêtre | `rustup target add x86_64-unknown-uefi` |
+| QEMU, la machine virtuelle | `winget install SoftwareFreedomConservancy.QEMU` |
+
+Rien d'autre ne s'installe et rien ne se télécharge ensuite. S'il manque un outil, le lanceur donne son nom et sa commande.
+
+## Ouvrir ORIGIN OS
+
+Double-cliquer sur `ORIGIN.cmd`, à la racine du projet. Une fenêtre de commandes construit l'image, puis ORIGIN OS s'ouvre dans la sienne. La première construction est la plus longue.
+
+Une touche abrège l'écran de démarrage. Pour finir, taper `shutdown`.
+
+## Commandes
+
+| Commande | Effet |
+| --- | --- |
+| `help` | Montre la liste des commandes |
+| `clear` | Vide l'écran |
+| `programs` | Montre les programmes NOVA de l'image |
+| `run <nom>` | Exécute un programme |
+| `version` | Donne les versions du système et de NOVA |
+| `memory` | Donne la mémoire libre et la mémoire occupée |
+| `uptime` | Donne le temps écoulé depuis le démarrage |
+| `reboot` | Redémarre la machine virtuelle |
+| `shutdown` | L'éteint et ferme la fenêtre |
+
+| Touche | Effet |
+| --- | --- |
+| Flèches haut et bas | Retrouver les seize dernières lignes |
+| Flèches gauche et droite, Début, Fin | Se déplacer dans la ligne |
+| Échap | Effacer la ligne |
+| Ctrl+C | Abandonner la ligne, ou interrompre un programme |
+| Ctrl+L | Vider l'écran sans perdre la ligne |
+
+Le clavier est français, accents compris. Dans la fenêtre, Ctrl+Alt+F passe en plein écran et en revient.
+
+## Exécuter son propre programme
+
+1. Écrire le programme dans un fichier `.nova`, par exemple `table.nova` :
+
+```nova
+// Table de 7.
+let mut n = 1;
+while n <= 10 {
+    print(n * 7);
+    n = n + 1;
+}
+```
+
+2. Le ranger dans le dossier `examples`, ou le faire glisser sur `ORIGIN.cmd`.
+3. Dans ORIGIN OS, taper `run table`. Il affiche les nombres de `7` à `70`.
+
+Le nom à taper est celui du fichier, en minuscules et sans `.nova`. Les espaces deviennent des tirets. ORIGIN OS lit ses programmes au démarrage : après un changement, il faut donc le rouvrir. Il en accepte 64.
+
+Si le programme contient une faute, la fenêtre de commandes montre sa place avant d'ouvrir ORIGIN OS :
+
+```text
+Refusé : table.nova:2:7: erreur[N401]: nom utilisé sans déclaration antérieure
+```
+
+Une faute qui n'apparaît qu'à l'exécution, comme une division par zéro, s'affiche dans le terminal avec sa ligne et sa colonne. Un programme n'a pas de durée limite : Ctrl+C l'interrompt.
+
+Les règles du langage sont dans [le contrat NOVA-0](NOVA-0.md), complété par [NOVA-1](NOVA-1.md).
+
+## Si quelque chose ne va pas
+
+| Constat | Que faire |
+| --- | --- |
+| « manque. Pour l'installer » | Taper la commande indiquée, puis recommencer |
+| Aucune fenêtre ne s'ouvre | Lire le message de la fenêtre de commandes, qui reste ouverte |
+| Un bandeau rouge « ORIGIN OS s'est arrêté » | Le noyau a rencontré une panne. Noter la ligne qui la nomme, puis presser une touche pour redémarrer |
+| « Programme inconnu » | Taper `programs` pour voir les noms, ou rouvrir ORIGIN OS après avoir ajouté un fichier |
+| Le démarrage dure plus de vingt secondes | Machine très occupée. Fermer les autres programmes lourds |
+
+La fenêtre fermée laisse dans `target/origin/trace.txt` tout ce que le terminal a affiché. Cette trace suffit en général pour chercher une panne.
+
+## Pour les développeurs
+
+Ce mode est distinct de la validation automatique, qui démarre, vérifie et s'éteint seule. L'image choisit le mode, le noyau est le même. Voir [le démarrage](DEMARRAGE-OS.md) et [les commandes](COMMANDES.md).
+
+```powershell
+py -3 outils/ouvrir.py --essai
+```
+
+Cette commande construit la même image et la démarre sans fenêtre : un programme y tape les commandes et compare l'écran point par point.

@@ -66,6 +66,19 @@ class Session:
         self.lignes[-1:] = [re.escape((INVITE + " " + ligne).rstrip()), *reponse, INVITE]
         self.voir()
 
+    def lister(self, fichiers):
+        """Vérifie la liste des programmes de l'image."""
+        largeur = max(map(len, fichiers))
+        self.dire("programs", *("  %s%9d octets" % (nom.ljust(largeur), len(fichiers[nom])) for nom in fichiers),
+                  r"Pour en exécuter un : run, puis son nom\.")
+
+    def executer(self, nom, fichier):
+        """Exécute un programme qui finit. Le témoin NVC-2 donne le résultat attendu."""
+        code, position, sortie, etapes = nvc.executer(fichier)
+        fin = (r"Terminé\. Étapes : %s\." % grouper(etapes) if code == "ok"
+               else r"%s: erreur\[%s\]: .+" % (re.escape(position), code))
+        self.dire("run " + nom, *sortie.splitlines(), fin)
+
     def interrompre(self, nom, fichier):
         """Lance un programme sans fin, puis l'arrête. Le témoin doit afficher la même chose en autant d'étapes."""
         self.taper("run %s\n" % nom)
@@ -130,22 +143,28 @@ def verifier_programmes(pilote):
     """La liste des programmes, puis leur exécution, comparée à celle du témoin NVC-2."""
     session, fichiers = Session(pilote), image.programmes()
     session.demarrer(abreger=True)
-    largeur = max(map(len, fichiers))
-    session.dire("programs", *("  %s%9d octets" % (nom.ljust(largeur), len(fichiers[nom])) for nom in fichiers),
-                 r"Pour en exécuter un : run, puis son nom\.")
+    session.lister(fichiers)
     for nom, fichier in fichiers.items():
-        if nom in image.SANS_FIN:
-            session.interrompre(nom, fichier)
-            continue
-        code, position, sortie, etapes = nvc.executer(fichier)
-        fin = (r"Terminé\. Étapes : %s\." % grouper(etapes) if code == "ok"
-               else r"%s: erreur\[%s\]: .+" % (re.escape(position), code))
-        session.dire("run " + nom, *sortie.splitlines(), fin)
+        (session.interrompre if nom in image.SANS_FIN else session.executer)(nom, fichier)
     for nom in ("absent", "tours.nvc", "lisez-moi", "vieux"):
         session.dire("run " + nom, INCONNU % re.escape(nom))
     session.dire("run", r"run attend le nom d'un programme\. Tapez programs pour voir les programmes\.")
     session.dire("run tours tours", r"« tours » est de trop\. Tapez help pour voir les commandes\.")
     session.dire("Run Tours", "42", r"Terminé\. Étapes : 6\.")
+    session.eteindre()
+    return session.ecarts
+
+
+def verifier_ouverture(pilote, fichiers):
+    """L'image du lanceur : ses programmes, un redémarrage, puis l'extinction."""
+    session = Session(pilote)
+    session.demarrer(abreger=False)
+    session.lister(fichiers)
+    for nom, fichier in fichiers.items():
+        session.executer(nom, fichier)
+    session.taper("reboot\n")
+    pilote.attendre(r"Redémarrage\.\n")
+    session.demarrer(abreger=True)
     session.eteindre()
     return session.ecarts
 

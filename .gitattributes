@@ -2,6 +2,9 @@
 # d'une machine à l'autre.
 * text=auto eol=lf
 
+# L'interpréteur de commandes de Windows lit mal les autres fins de ligne.
+*.cmd text eol=crlf
+
 *.nvc binary
 
 # Le corpus contient des octets choisis exprès (CRLF, BOM, encodage invalide).

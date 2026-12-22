@@ -104,6 +104,11 @@ jobs:
           py -3 eve/banc.py --moteur target/release/nova.exe --corriger perimetre target/reponse.nova
           Assert-Equal "reponse a EVE, code de retour" 0 $LASTEXITCODE
 
+          # Cette machine n'a ni QEMU, ni la cible UEFI : le lanceur doit le dire.
+          $missing = @(cmd /c ".\ORIGIN.cmd < NUL")
+          Assert-Equal "ORIGIN.cmd, code de retour" 1 $LASTEXITCODE
+          Assert-Equal "ORIGIN.cmd, outils absents" 2 @($missing -match "manque\. Pour l'installer").Count
+
       # Le journal complet demande un compte GitHub. Ces annotations se lisent sans compte.
       - &results
         name: Résultats
@@ -148,7 +153,7 @@ jobs:
       - *results
 
   kernel:
-    name: Noyau dans QEMU, V-06 à V-08 (Linux)
+    name: Noyau dans QEMU, V-06 à V-09 (Linux)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
@@ -170,6 +175,9 @@ jobs:
 
       - name: V-07, démarrages et pannes volontaires
         run: python3 outils/demarrer.py --demarrer 2>&1 | tee target/resultats/V-07-demarrage.txt
+
+      - name: V-09, image du lanceur
+        run: python3 outils/ouvrir.py --essai 2>&1 | tee target/resultats/V-09-lanceur.txt
 
       - name: V-08, NOVA dans le noyau
         run: |

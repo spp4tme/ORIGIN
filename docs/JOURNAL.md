@@ -331,3 +331,15 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - `cargo test --no-run`, Clippy : RÉUSSI. Un test de plus NON EXÉCUTÉ ici, soit 101 attendus sur GitHub.
 - Vingt et une images et neuf programmes INT-01 dans QEMU, témoins, constructeur et lanceur : RÉUSSI, 0 écart.
 - **Prochain geste.** Lire l'exécution de cet envoi, puis le lanceur Windows (SYS-14).
+
+### 2026-12-22 15:05 UTC | S01 | SYS-13, clôture, puis SYS-14, lanceur Windows
+
+- [Exécution n°17](https://github.com/spp4tme/ORIGIN/actions/runs/51089146114), commit `58f42a1` : RÉUSSI, code 0. 101 tests sous Windows et sous Linux, vingt et une images dont `programmes`, neuf programmes, 0 octet inexpliqué.
+- **SYS-14, écrit.** `ORIGIN.cmd`, à la racine, appelle `outils/ouvrir.py` : il nomme les outils absents, traduit les programmes de `examples` et les fichiers déposés dessus, compile le noyau, construit l'image et ouvre QEMU. Mode d'emploi : [ORIGIN-OS](ORIGIN-OS.md).
+- **Preuve dans une vraie fenêtre, PC-A.** Lancé par `ORIGIN.cmd`, écran de démarrage puis terminal photographiés. Des messages de touches envoyés à cette seule fenêtre, avec les places d'un clavier français, y tapent `programs`, `run tours`, `clear` et `shutdown`. Réponses justes, code 0. Des doigts sur un vrai clavier : NON TESTÉ, c'est la fiche V-09.
+- **Preuve sans fenêtre.** `py -3 outils/ouvrir.py --essai` : trois programmes exécutés, redémarrage, extinction, 0 écart, 10 secondes.
+- **Outils absents.** Avec un chemin de recherche réduit, `ORIGIN.cmd` nomme Rust et QEMU et rend le code 1. Sans Python, il le dit aussi.
+- **Un défaut trouvé et corrigé.** QEMU ne protège pas l'image qu'il utilise : une seconde fenêtre écrasait celle de la première. Chaque fenêtre a maintenant son dossier, effacé à la fermeture.
+- **Place disque.** Les essais réussis gardaient leurs copies d'image et leurs captures, soit 3,8 Go accumulés sur PC-A. Ils ne gardent plus que leur trace, sauf avec `--garder`.
+- Vingt et une images, neuf programmes INT-01, témoins, constructeur, lanceur, Clippy et `cargo test --no-run` : RÉUSSI, 0 écart.
+- **Prochain geste.** Lire l'exécution de cet envoi, puis clore SYS-14.

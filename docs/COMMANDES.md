@@ -93,6 +93,18 @@ py -3 outils/integration.py
 
 Résultat de référence : `Enchaînement INT-01 : 23 essais, 0 écart(s).`, code 0. Un noyau témoin en Python lit le programme dans l'image et l'exécute, d'abord correctement, puis avec un défaut connu. Un écart signifie qu'un défaut passerait inaperçu.
 
+### Ouvrir ORIGIN OS
+
+Double-cliquer sur `ORIGIN.cmd`, ou depuis un terminal :
+
+| Commande | Résultat de référence sur PC-A |
+| --- | --- |
+| `.\ORIGIN.cmd` | ORIGIN OS dans une fenêtre. Code 0 après `shutdown` |
+| `.\ORIGIN.cmd mon-programme.nova` | De même, avec ce programme en plus |
+| `py -3 outils/ouvrir.py --essai` | `Ouverture : image de 3 programmes démarrée`, 0 écart, sans fenêtre |
+
+Le mode d'emploi est dans [ORIGIN-OS](ORIGIN-OS.md).
+
 ### Démarrer le noyau dans QEMU
 
 | Commande | Résultat de référence sur PC-A |
@@ -101,7 +113,7 @@ Résultat de référence : `Enchaînement INT-01 : 23 essais, 0 écart(s).`, cod
 | `py -3 outils/demarrer.py --demarrer horloge` | `ORIGIN horloge 100 tops par seconde`, à 10 près |
 | `py -3 outils/integration.py --moteur temoin` | `Intégration : 9 programmes, hôte témoin Python, 0 écart(s).` |
 
-Chaque démarrage laisse un dossier dans `target`, avec sa trace.
+Chaque démarrage laisse un dossier dans `target`, avec sa trace. Les captures d'écran d'un essai réussi sont effacées, sauf avec `--garder`.
 
 ### Contrôler le noyau
 

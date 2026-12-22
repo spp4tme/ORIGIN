@@ -34,8 +34,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | SYS-10 | VALIDE | SYS-05, SYS-09 | Écran de démarrage avec le logo ORIGIN | oui | oui | oui | oui |
 | SYS-11 | VALIDE | SYS-05 | Clavier français, touches reconnues par interruption | oui | oui | oui | oui |
 | SYS-12 | VALIDE | SYS-10, SYS-11 | Terminal qui reste ouvert, avec ses sept commandes | oui | oui | oui | oui |
-| SYS-13 | A_VALIDER | SYS-12 | Programmes NOVA lancés depuis le terminal, interrompus au clavier | oui | oui | oui | partiel |
-| SYS-14 | EN_COURS | SYS-13 | ORIGIN OS démarré sous Windows d'un double-clic | non | non | non | non |
+| SYS-13 | VALIDE | SYS-12 | Programmes NOVA lancés depuis le terminal, interrompus au clavier | oui | oui | oui | oui |
+| SYS-14 | A_VALIDER | SYS-13 | ORIGIN OS démarré sous Windows d'un double-clic | oui | - | oui | partiel |
 | SYS-07 | ATTENTE | SYS-05, SYS-06 | Plusieurs programmes NOVA à la fois, une erreur n'arrête que le sien | non | non | non | non |
 | SYS-08 | ATTENTE | SYS-07 | Programmes sans les droits du noyau, appels système contrôlés | non | non | non | non |
 | SYS-01 | ATTENTE | SYS-08 | Temps, mémoire, tâches et isolation : réunit SYS-04 à SYS-08 | non | non | non | non |
@@ -336,7 +336,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Piste.** Avancer par `Machine::advance` et lire le clavier entre deux tranches : aucune limite d'étapes n'est alors nécessaire.
 
-**État.** A_VALIDER depuis le 2026-12-22. Neuf programmes lancés dans QEMU sur PC-A, dont deux sans fin interrompus, même résultat que le témoin NVC-2. Un test de plus attend GitHub.
+**État.** VALIDE le 2026-12-22, [exécution n°17](https://github.com/spp4tme/ORIGIN/actions/runs/51089146114) et PC-A. Neuf programmes lancés dans QEMU, dont deux sans fin interrompus, même résultat que le témoin NVC-2. Preuves au [journal](JOURNAL.md), entrée SYS-13.
 
 ## SYS-14 | Démarrer sous Windows
 
@@ -349,4 +349,4 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Piste.** Un fichier `ORIGIN.cmd` à la racine, qui appelle un outil Python. QEMU avec `-device VGA`, sans `-no-reboot`.
 
-**État.** EN_COURS depuis le 2026-12-22.
+**État.** A_VALIDER depuis le 2026-12-22. `ORIGIN.cmd` ouvre ORIGIN OS dans une fenêtre sur PC-A, programmes et touches vérifiés. L'essai sans fenêtre et les messages d'outils absents attendent GitHub.

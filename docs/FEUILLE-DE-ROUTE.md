@@ -16,7 +16,7 @@ Les étapes décrivent les résultats recherchés. Les statuts sont dans [le reg
 
 **INT-01.** Intégrer le bytecode à l’image. Pour chacun des deux programmes, reconstruire l’image, démarrer une VM neuve et vérifier la ligne de sortie du noyau. Contrôler qu’une image ou une sortie obsolète ne peut pas faire passer le test. La première intégration s’exécute dans le noyau, sans prétendre fournir une isolation utilisateur.
 
-**Avancement** au 2026-12-22. Acquis. Le même fichier `.nvc` donne le même résultat sur le PC et dans le noyau, démarré par QEMU sous Linux (NOVA-04, NOVA-05, OS-01, OS-02, INT-01). QEMU pour Windows reste à essayer sur PC-B.
+**Avancement** au 2026-12-22. Acquis. Le même fichier `.nvc` donne le même résultat sur le PC et dans le noyau, démarré par QEMU sous Linux (NOVA-04, NOVA-05, OS-01, OS-02, INT-01). QEMU pour Windows donne le même résultat.
 
 ## 3. Une IA dont on peut évaluer les propositions
 
@@ -42,7 +42,7 @@ Les étapes décrivent les résultats recherchés. Les statuts sont dans [le reg
 
 **SYS-03.** Migrer un premier composant non critique vers NOVA et comparer son comportement avec la version de référence. Étudier l’IDE, le bureau, le réseau et les autres architectures au rythme des besoins démontrés.
 
-**Avancement** au 2026-12-22. Conditions, boucles et variables modifiables acquises, dans les deux moteurs et dans le noyau (NOVA-08, NOVA-09). Le système lui-même n'a encore ni interruptions, ni mémoire virtuelle, ni tâches.
+**Avancement** au 2026-12-22. Conditions, boucles et variables modifiables acquises, dans les deux moteurs et dans le noyau (NOVA-08, NOVA-09). Les fondations et le système interactif sont écrits : fautes, interruptions, horloge, mémoire, écran, logo, clavier, terminal, programmes NOVA et lanceur Windows (SYS-04 à SYS-06, SYS-09 à SYS-14). Le noyau n'exécute encore qu'un programme à la fois, avec tous ses droits, et ne sait pas écrire de fichier.
 
 ## 5. Comparer les évolutions du système
 

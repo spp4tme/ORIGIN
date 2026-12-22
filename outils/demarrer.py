@@ -93,13 +93,13 @@ IMAGES = {
 
 MICROLOGICIEL = ("edk2-x86_64-code.fd",)  # livré avec QEMU, garde ses réglages en mémoire
 MICROLOGICIEL_DEBIAN = ("OVMF_CODE_4M.fd", "OVMF_VARS_4M.fd")  # paquet ovmf de Debian et d'Ubuntu
-# La machine n'a que ce qui est écrit ici, et ne voit que les fichiers de son essai.
+# La machine n'a que ce qui est écrit ici, et ne voit que les fichiers de son dossier.
 OPTIONS = (
-    "-nodefaults", "-nic", "none", "-display", "none",
-    "-machine", "q35", "-m", "256M", "-serial", "file:trace.txt",
+    "-nodefaults", "-nic", "none", "-machine", "q35", "-m", "256M", "-serial", "file:trace.txt",
     "-drive", "if=pflash,format=raw,unit=0,readonly=on,file=code.fd",
     "-drive", "format=raw,file=image.img",
 )
+SANS_FENETRE = ("-display", "none")
 UNE_FOIS = ("-no-reboot",)  # QEMU s'arrête au lieu de redémarrer
 ECRAN = ("-device", "VGA")
 REGLAGES = ("-drive", "if=pflash,format=raw,unit=1,file=variables.fd")  # si le micrologiciel en a
@@ -120,6 +120,15 @@ def trouver_qemu(choix=None):
         if all(fichier.is_file() for fichier in fichiers):
             return binaire, fichiers
     raise FileNotFoundError("%s est introuvable près de QEMU" % MICROLOGICIEL)
+
+
+def options_machine(micrologiciel):
+    return [*OPTIONS, *(REGLAGES if len(micrologiciel) > 1 else ())]
+
+
+def copier_micrologiciel(micrologiciel, dossier):
+    for origine, nom in zip(micrologiciel, ("code.fd", "variables.fd")):
+        shutil.copyfile(str(origine), str(dossier / nom))
 
 
 def lignes_noyau(trace):
@@ -168,9 +177,9 @@ def essayer(qemu, micrologiciel, source, delai, parent, attendu=SANS_PROGRAMME, 
     conduite = pilote.Pilote(dossier, delai) if scenario else contextlib.nullcontext()
     with open(dossier / "qemu.txt", "wb") as messages, conduite:
         try:
-            for origine, nom in zip((source, *micrologiciel), ("image.img", "code.fd", "variables.fd")):
-                shutil.copyfile(str(origine), str(dossier / nom))
-            options = [*OPTIONS, *(REGLAGES if len(micrologiciel) > 1 else ()), *(UNE_FOIS if attendu else ())]
+            shutil.copyfile(str(source), str(dossier / "image.img"))
+            copier_micrologiciel(micrologiciel, dossier)
+            options = [*options_machine(micrologiciel), *SANS_FENETRE, *(UNE_FOIS if attendu else ())]
             if scenario:
                 options += [*ECRAN, *conduite.options]
             processus = subprocess.Popen([*map(str, qemu), *options], cwd=str(dossier),
@@ -194,6 +203,13 @@ def essayer(qemu, micrologiciel, source, delai, parent, attendu=SANS_PROGRAMME, 
     trace = dossier / "trace.txt"
     octets = trace.read_bytes() if trace.is_file() else b""
     return Essai(juger(octets, code, attendu), dossier, time.monotonic() - debut, ecarts)
+
+
+def alleger(dossier):
+    """Efface les copies laissées par un essai réussi. Sa trace et les messages de QEMU restent."""
+    for motif in ("*.img", "*.fd", "*.ppm"):
+        for copie in dossier.glob(motif):
+            copie.unlink()
 
 
 # Se comporte comme QEMU vu du lanceur : écrit la trace, abîme son disque, attend, s'arrête.
@@ -306,7 +322,7 @@ def eprouver():
     return ecarts, len(situations) + len(pannes) + 4
 
 
-def demarrer(noms, choix, delai):
+def demarrer(noms, choix, delai, garder):
     """Reconstruit les images, démarre celles demandées et compare leurs verdicts."""
     try:
         qemu, micrologiciel = trouver_qemu(choix)
@@ -349,6 +365,8 @@ def demarrer(noms, choix, delai):
             print("  QEMU : " + messages)
         if not attendu:
             print("  Dossier : %s" % dossier.relative_to(image.RACINE))
+        elif not garder:
+            alleger(dossier)
     print("\nDémarrage : %d image(s), %d écart(s). Traces complètes dans target/demarrage." % (len(noms), ecarts))
     return 1 if ecarts else 0
 
@@ -359,9 +377,10 @@ def main():
                          help="démarre ces images, toutes par défaut : " + ", ".join(IMAGES))
     options.add_argument("--qemu", help="chemin de qemu-system-x86_64, s'il n'est pas trouvé seul")
     options.add_argument("--delai", type=int, default=30, help="secondes laissées à chaque machine")
+    options.add_argument("--garder", action="store_true", help="garde aussi les captures des essais réussis")
     choix = options.parse_args()
     if choix.demarrer is not None:
-        return demarrer(choix.demarrer or list(IMAGES), choix.qemu, choix.delai)
+        return demarrer(choix.demarrer or list(IMAGES), choix.qemu, choix.delai, choix.garder)
     ecarts, situations = eprouver()
     for ecart in ecarts:
         print("ÉCART", ecart)

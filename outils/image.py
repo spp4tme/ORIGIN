@@ -394,10 +394,11 @@ def copier_sources(dossier):
     return dossier
 
 
-def compiler(cible, essai, sources=RACINE):
-    """Compile le noyau dans un dossier vidé avant usage."""
+def compiler(cible, essai, sources=RACINE, vider=True):
+    """Compile le noyau, dans un dossier vidé avant usage sauf demande contraire."""
     dossier = RACINE / "target" / "kernel" / essai
-    shutil.rmtree(dossier, ignore_errors=True)
+    if vider:
+        shutil.rmtree(dossier, ignore_errors=True)
     resultat = subprocess.run(["cargo", "build", "--quiet", "--profile", "kernel", "--target", cible,
                                "--target-dir", str(dossier)],
                               cwd=str(sources / "kernel"), stderr=subprocess.PIPE)

@@ -1,6 +1,6 @@
 # ORIGIN | Validation à domicile
 
-GitHub exécute V-01 à V-08 à chaque envoi de code (D-018). Cette page sert de guide pour les rejouer sur sa propre machine. PC-A démarre le noyau dans QEMU, mais n'a pas le droit de lancer `nova.exe` ni les tests Rust.
+GitHub exécute V-01 à V-09 à chaque envoi de code (D-018). Cette page sert de guide pour les rejouer sur sa propre machine. PC-A démarre le noyau dans QEMU, mais n'a pas le droit de lancer `nova.exe` ni les tests Rust.
 
 | Validation | GitHub, Windows | GitHub, Linux | PC-A | PC-B |
 | --- | --- | --- | --- | --- |
@@ -9,8 +9,9 @@ GitHub exécute V-01 à V-08 à chaque envoi de code (D-018). Cette page sert de
 | V-06, image du noyau | Réussi | Réussi | Réussi | À faire |
 | V-07, démarrages et essais du noyau | - | Réussi, QEMU 8.2.2 | Réussi, QEMU 11.2.0 | À faire |
 | V-08, NOVA dans le noyau | - | Réussi | Réussi avec le témoin | À faire |
+| V-09, ORIGIN OS dans une fenêtre | Messages d'outils absents, à lire | Sans fenêtre, à lire | Réussi, sauf un vrai clavier | À faire |
 
-Dernier résultat lu : [exécution n°16](https://github.com/spp4tme/ORIGIN/actions/runs/51086416308), 2026-12-22. Pour connaître le plus récent :
+Dernier résultat lu : [exécution n°17](https://github.com/spp4tme/ORIGIN/actions/runs/51089146114), 2026-12-22. Pour connaître le plus récent :
 
 ```powershell
 py -3 outils/validation.py
@@ -50,7 +51,7 @@ py -3 outils/temoin_nvc2.py --comparer target/release/nova.exe
 py -3 eve/banc.py --moteur target/release/nova.exe
 ```
 
-**Attendu.** 59 tests réussis en tout (13, 5, 12, 3, 8, 16 et 2), aucun `FAILED`, puis `0 écart(s)` à la fin de chacune des trois autres commandes. Il reste alors les démonstrations à la main de V-02, V-03 et V-04. En cas d'échec, reprendre les fiches une par une, elles vont du plus simple au plus complexe.
+**Attendu.** 101 tests réussis en tout, aucun `FAILED`, puis `0 écart(s)` à la fin de chacune des trois autres commandes. Il reste alors les démonstrations à la main de V-02, V-03 et V-04. En cas d'échec, reprendre les fiches une par une, elles vont du plus simple au plus complexe.
 
 Le noyau demande deux installations de plus, voir plus bas. Ensuite, trois commandes couvrent V-06, V-07 et V-08 :
 
@@ -431,9 +432,40 @@ Si Windows refuse de lancer `nova.exe`, `py -3 outils/integration.py --moteur te
 | `l'hôte donne ...` | Reprendre V-04 |
 | DÉLAI DÉPASSÉ sur `sans-fin` seulement | Dix millions d'étapes prennent trop longtemps sur cette machine : ajouter `--delai 120` |
 | Le noyau dit `programme absent` | Le micrologiciel n'a pas trouvé `ORIGIN\INIT.NVC` sur l'image |
-| Le noyau dit `programme illisible` | Le code vient du micrologiciel. Voir `read_file` dans `kernel/src/machine/firmware.rs` |
+| Le noyau dit `programme illisible` | Le code vient du micrologiciel. Voir `kernel/src/machine/volume.rs` |
 | Fichier correct mais refusé par le noyau | Lecture incomplète. Comparer l'octet signalé à la taille du fichier |
 | Valeur ou nombre d'étapes différent de l'hôte | La machine virtuelle se comporte autrement dans le noyau : profil `kernel` du fichier `Cargo.toml` de la racine |
+
+### V-09 | ORIGIN OS dans une fenêtre (SYS-14)
+
+**Prérequis.** Python, Rust, la cible UEFI et QEMU. Aucune autre validation n'est nécessaire.
+
+1. Double-cliquer sur `ORIGIN.cmd`, à la racine du projet.
+2. Laisser passer l'écran de démarrage, puis taper ces lignes au clavier :
+
+| À taper | Attendu |
+| --- | --- |
+| `help` | Neuf commandes et une ligne d'aide |
+| `programs` | `compte-a-rebours`, `premiers`, `tours` et leur taille |
+| `run tours` | `42`, puis `Terminé. Étapes : 6.` |
+| `éàçù @#{[ €` | `Commande inconnue : « éàçù ».`, tous les signes justes à l'écran |
+| Flèche haut deux fois, puis Entrée | `42` à nouveau |
+| `memory`, puis `uptime` | Deux lignes de mémoire, puis un temps plausible |
+| Ctrl+Alt+F, puis de nouveau | Plein écran, puis retour |
+| `reboot` | Le logo revient, puis le terminal |
+| `shutdown` | Les deux fenêtres se ferment |
+
+3. Faire glisser un fichier `.nova` sur `ORIGIN.cmd`, puis le lancer avec `run`.
+
+**En dépendent.** Rien d'autre que l'usage quotidien d'ORIGIN OS.
+
+**Si ça échoue.** `target/origin/trace.txt` garde ce que le terminal a affiché.
+
+| Constat | Piste |
+| --- | --- |
+| Une lettre à la place d'une autre | Clavier de Windows non français, ou table de `system/src/keyboard.rs` |
+| AltGr sans effet | Noter la version de QEMU et le signe attendu |
+| Rien ne s'affiche | Lancer `py -3 outils/ouvrir.py --essai`, qui fait la même chose sans fenêtre |
 
 ## Diagnostic
 
@@ -465,7 +497,7 @@ cargo test -p nova nom_du_test -- --nocapture
 
 Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat attendu.
 
-### Sur GitHub, cochée d'après l'exécution n°16
+### Sur GitHub, cochée d'après l'exécution n°17
 
 - [x] **V-01, premier calcul** (NOVA-02). Débloque V-02.
   - [x] Bibliothèque : 13 tests
@@ -488,17 +520,21 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
   - [x] Banc avec `nova` : 48 candidats, 0 écart
   - [x] Réponse écrite à la main acceptée
 - [x] **V-06, image du noyau** (OS-01). Débloque V-07.
-  - [x] Constructeur : 7 volumes, 0 écart
+  - [x] Constructeur : 8 volumes, 0 écart
   - [x] Deux constructions identiques avec la cible UEFI
   - [x] Empreinte du noyau notée au journal
 - [x] **V-07, premier démarrage** (OS-02). Débloque INT-01 et SYS-01.
   - [x] Lanceur éprouvé, 0 écart
-  - [x] `origin` : RÉUSSI, `panique` : PANIQUE, quatre images : FAUTE, `vide` : DÉLAI DÉPASSÉ
+  - [x] Vingt et une images, chacune avec le verdict prévu
+  - [x] Terminal, clavier, logo et programmes : écran comparé point par point
   - [x] Version de QEMU et durée notées au journal
 - [x] **V-08, NOVA dans le noyau** (INT-01, NOVA-09). Débloque SYS-02 et INT-02.
   - [x] Enchaînement avec le noyau témoin : 23 essais, 0 écart
   - [x] Cinq programmes finissent avec le même résultat sur le PC et dans le noyau, dont deux avec des boucles ou des booléens et un fichier de version 1
   - [x] Débordement, division par zéro, boucle sans fin et fichier abîmé : même erreur que sur le PC
+- [ ] **V-09, ORIGIN OS dans une fenêtre** (SYS-14)
+  - [ ] Image du lanceur, sans fenêtre : 0 écart
+  - [ ] `ORIGIN.cmd` nomme les outils absents, code 1
 
 ### Sur PC-B, à domicile
 
@@ -507,6 +543,7 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
 - [ ] **V-06.** Empreinte du noyau identique à celle de GitHub sous Windows, à version de Rust égale
 - [ ] **V-07.** Tous les verdicts prévus, version de QEMU et durée notées au journal
 - [ ] **V-08.** Neuf programmes identiques sur le PC et dans le noyau
+- [ ] **V-09.** ORIGIN OS ouvert d'un double-clic, session tapée au clavier
 
 ## Consigner un résultat
 

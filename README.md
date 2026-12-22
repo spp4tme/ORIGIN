@@ -9,6 +9,23 @@ ORIGIN réunit quatre composants développés ensemble.
 - **EVE**, une IA locale qui apprendra à programmer en NOVA.
 - **EVOLUTION**, un banc qui comparera une variante du système à la version stable.
 
+## Ouvrir ORIGIN OS
+
+Sous Windows, double-cliquer sur `ORIGIN.cmd`. ORIGIN OS s'ouvre dans une fenêtre, sans toucher au PC : un écran de démarrage, puis un terminal.
+
+```text
+origin> programs
+  compte-a-rebours       96 octets
+  premiers              298 octets
+  tours                  59 octets
+Pour en exécuter un : run, puis son nom.
+origin> run tours
+42
+Terminé. Étapes : 6.
+```
+
+Il faut Python, Rust et QEMU. S'il en manque un, le lanceur donne la commande qui l'installe. La suite est dans [le mode d'emploi](docs/ORIGIN-OS.md).
+
 ## Essayer NOVA
 
 Il faut Rust 1.85 ou plus. Depuis la racine du projet :
@@ -85,7 +102,7 @@ Un exemple plus long, `examples/premiers.nova`, cherche les nombres premiers. Le
 | Contrats NOVA-0 et NOVA-1, corpus et témoins Python | oui | sans objet | oui | oui | Acquis |
 | Interpréteur NOVA et commande `nova` | oui | oui | oui | oui | Acquis pour NOVA-1 |
 | Format `.nvc`, compilateur et machine virtuelle | oui | oui | oui | oui | Acquis pour NOVA-1 |
-| Noyau ORIGIN OS, démarré dans QEMU | oui | oui | oui | oui | Terminal interactif acquis, programmes NOVA lancés depuis le terminal en validation |
+| Noyau ORIGIN OS, démarré dans QEMU | oui | oui | oui | oui | Terminal interactif et programmes NOVA acquis, lanceur Windows en validation |
 | Programme NOVA dans le noyau | oui | oui | oui | oui | Acquis pour NOVA-1 |
 | Correcteur EVE | oui | sans objet | oui | oui | Acquis, aucune IA branchée |
 
