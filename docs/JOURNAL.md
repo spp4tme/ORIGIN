@@ -207,3 +207,14 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - **Noyaux.** 22 016 octets. `ac8ef1bd…` sous Windows, `5d091995…` sous Linux, 20 octets différents, tous expliqués.
 - **Complété ensuite.** L'épreuve du noyau ne remarquait pas un mauvais code d'erreur à la bonne position. Essai ajouté, 23 essais. Onze défauts plantés dans `outils/integration.py`, onze signalés. L'outil affiche aussi la durée de chaque démarrage.
 - **Prochain geste.** Lire l'exécution suivante, noter la durée de la boucle sans fin dans le noyau, puis mettre à jour les guides et clore NOVA-09.
+
+### 2026-12-22 12:43 UTC | S01 | NOVA-09, clôture
+
+- [Exécution n°7](https://github.com/spp4tme/ORIGIN/actions/runs/51059857398), commit `fbcf70b` : RÉUSSI, code 0. Mêmes résultats que l'exécution n°6, avec 23 essais au lieu de 22 pour l'enchaînement INT-01.
+- **Durée dans le noyau.** La boucle sans fin prend 3,5 secondes sous QEMU, contre 2,4 pour chacun des huit autres programmes. Dix millions d'étapes y coûtent donc environ une seconde, loin du délai de 30.
+- **Noyaux.** Mêmes empreintes que l'exécution n°6, sur des machines neuves.
+- **Correction de l'entrée précédente.** Sur les quatre refus de NOVA-0 que NOVA-1 change, trois deviennent des programmes valides (division, signe moins, `true`). Le quatrième reste refusé, avec un autre code. La liste est dans [NOVA-1](NOVA-1.md), « Compatibilité ».
+- **Documents.** Validation, commandes, README, architecture, démarrage, banc d'EVE, contrats et feuille de route mis à jour. Les anciennes commandes `temoin_nova0.py --comparer` et `temoin_nvc.py --comparer` n'existent plus, remplacées par celles des témoins récents.
+- **Registre.** SYS-01 et NOVA-06 découpés en neuf lots. EVE-04 ajouté. Trois sont prêts : SYS-04, EVE-04 et NOVA-10.
+- **Limites.** Contrats, moteurs, tests et témoins ont le même auteur : une règle mal choisie passerait partout. Le noyau n'a tourné que sous Linux, dans l'émulation de QEMU.
+- **Prochain geste.** SYS-04, sauf autre choix d'Anthony.

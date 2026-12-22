@@ -70,6 +70,7 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Écarté.** Une relecture manuelle seule, impossible à rejouer.
 - **Conséquences.** Le témoin reste figé sur NOVA-0. Il n'a pas à suivre le langage.
 - **À revoir si** NOVA change de contrat : décider alors d'un nouveau témoin ou d'un autre contrôle indépendant.
+- **Complété** par NOVA-08 et NOVA-09. Chaque version du langage ou du format reçoit son témoin, écrit avant les moteurs. Les anciens restent figés avec leur contrat. Seuls les plus récents se comparent à `nova`.
 
 ## D-010 | Adopté le 2026-12-22 | Le noyau est une application UEFI écrite en Rust
 
@@ -144,7 +145,7 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
   6. Caractères invisibles interdits dans les commentaires. Une personne qui relit voit ce qui s'exécute.
 - **Écarté.** Attendre les fonctions pour tout livrer d'un coup. Élargir NOVA-0, dont le corpus doit rester figé.
 - **Conséquences.** Un programme NOVA-0 valide garde son résultat. Le format `.nvc` demandera des sauts, donc une version 2.
-- **Adoption** par Anthony le 2026-12-22, pour les six points. Les moteurs suivent dans NOVA-09.
+- **Adoption** par Anthony le 2026-12-22, pour les six points. Les moteurs l'exécutent depuis NOVA-09.
 
 ## D-018 | Adopté le 2026-12-22 | Valider sur les machines de GitHub
 

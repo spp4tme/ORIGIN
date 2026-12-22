@@ -28,45 +28,26 @@ Aucun prérequis. Elles ne modifient rien.
 | `git status --short --branch` | `## main...origin/main` | `not a git repository` : mauvais répertoire |
 | `py -3 outils/relais.py` | Code 0, « Registre et cible cohérents » | Code 1 : écart de suivi décrit. Code 2 : document illisible |
 
-### Vérifier le contrat NOVA-0 sans moteur Rust
+### Vérifier les contrats sans moteur Rust
 
-Prérequis : Python 3.8 ou plus.
+Prérequis : Python 3.8 ou plus. Chaque outil est une seconde implémentation d'un contrat. Il finit par `0 écart(s).` et le code 0.
 
-```powershell
-py -3 outils/temoin_nova0.py
-```
+| Commande | Résultat de référence |
+| --- | --- |
+| `py -3 outils/temoin_nova0.py` | `Corpus NOVA-0 : 79 cas` |
+| `py -3 outils/temoin_nova1.py` | `Corpus NOVA-1 : 198 cas`, `Bornes NOVA-1 : 8 cas`, `Compatibilité NOVA-0 : 75 cas inchangés, 4 refus modifiés, 2000 programmes au hasard dont 705 valides` |
+| `py -3 outils/temoin_nvc.py` | `Format NVC-1 : 36 programmes valides, 38 fichiers invalides` |
+| `py -3 outils/temoin_nvc2.py` | `Format NVC-2 : 121 programmes valides, 52 fichiers invalides, 19 fabriqués, 1067 programmes au hasard` |
 
-Résultat de référence : `Corpus NOVA-0 : 79 cas, 0 écart(s).`, code 0. En cas d'écart, l'outil affiche le cas, l'attente et ce qu'il a obtenu. L'erreur est alors dans `corpus/nova-0/attendus.tsv`, dans le contrat ou dans le témoin.
+En cas d'écart, l'outil affiche le cas, l'attente et ce qu'il a obtenu. L'erreur est alors dans la table du corpus, dans le contrat ou dans le témoin. Après un changement voulu d'un format, `--ecrire-corpus` recrée ses tables : relire le différentiel Git avant de l'accepter.
 
-### Essayer NOVA-1 sans moteur Rust
-
-```powershell
-py -3 outils/temoin_nova1.py
-```
-
-Résultat de référence avec Python 3.12, code 0, en une seconde environ :
-
-```text
-Corpus NOVA-1 : 198 cas, 0 écart(s).
-Bornes NOVA-1 : 8 cas, 0 écart(s).
-Compatibilité NOVA-0 : 75 cas inchangés, 4 refus modifiés, 2000 programmes au hasard dont 705 valides, 0 écart(s).
-```
-
-Pour lancer un programme avec des boucles, par exemple les nombres premiers inférieurs à 20 :
+Sur une machine qui ne peut pas lancer `nova`, le témoin exécute aussi un programme :
 
 ```powershell
-py -3 outils/temoin_nova1.py --executer corpus/nova-1/nombres-premiers.nova
+py -3 outils/temoin_nova1.py --executer examples/premiers.nova
 ```
 
-La commande `nova` refuse encore ces programmes.
-
-### Vérifier le format `.nvc` sans moteur Rust
-
-```powershell
-py -3 outils/temoin_nvc.py
-```
-
-Résultat de référence : `Format NVC-1 : 36 programmes valides, 38 fichiers invalides, 0 écart(s).`, code 0. L'outil contrôle l'exemple du contrat, les deux tables de `corpus/nvc-1`, les bornes, tous les fichiers tronqués et tous les bits inversés de l'exemple. Après un changement voulu du contrat, `--ecrire-corpus` recrée les tables : relire alors le différentiel Git avant de l'accepter.
+Avec `--comparer target/release/nova.exe`, `temoin_nova1.py` et `temoin_nvc2.py` confrontent le vrai moteur à leurs propres résultats, sur des programmes tirés au hasard. Voir [la validation](VALIDATION_MAISON.md), V-02 et V-04.
 
 ### Éprouver le correcteur d'EVE
 
@@ -74,7 +55,7 @@ Résultat de référence : `Format NVC-1 : 36 programmes valides, 38 fichiers in
 py -3 eve/banc.py
 ```
 
-Résultat de référence : `Banc EVE : 6 exercices, 39 candidats, graine 1, moteur témoin, 0 écart(s).`, code 0. Un écart montre le candidat, le verdict fixé d'avance et le verdict obtenu.
+Résultat de référence : `Banc EVE : 6 exercices, 48 candidats, graine 1, moteur témoin, 0 écart(s).`, code 0. Un écart montre le candidat, le verdict fixé d'avance et le verdict obtenu.
 
 Pour jouer le candidat, `py -3 eve/banc.py --enonce perimetre` affiche un énoncé et `py -3 eve/banc.py --corriger perimetre target/reponse.nova` corrige une réponse. Code 0 : acceptée. Code 1 : refusée. Code 2 : mauvaise utilisation. Code 3 : moteur en panne, aucun verdict.
 
@@ -104,7 +85,7 @@ Résultat de référence : `Lanceur : 18 situations, 0 écart(s).`, code 0, en s
 py -3 outils/integration.py
 ```
 
-Résultat de référence : `Enchaînement INT-01 : 13 essais, 0 écart(s).`, code 0. Un noyau témoin en Python lit le programme dans l'image et l'exécute, d'abord correctement, puis avec un défaut connu. Un écart signifie qu'un défaut passerait inaperçu.
+Résultat de référence : `Enchaînement INT-01 : 23 essais, 0 écart(s).`, code 0. Un noyau témoin en Python lit le programme dans l'image et l'exécute, d'abord correctement, puis avec un défaut connu. Un écart signifie qu'un défaut passerait inaperçu.
 
 ### Contrôler le noyau
 
@@ -136,11 +117,13 @@ Sur une machine qui en a le droit, donc pas PC-A. Les commandes complètes sont 
 
 | Commande | Résultat de référence sur GitHub |
 | --- | --- |
-| `cargo test` | 48 tests réussis, sous Windows et sous Linux |
+| `cargo test` | 59 tests réussis, sous Windows et sous Linux |
 | `cargo run -q -p nova -- run examples/tours.nova` | `42` |
+| `cargo run -q -p nova -- run examples/premiers.nova` | Les nombres premiers de `2` à `29`, puis `10` |
+| `cargo run -q -p nova -- run --budget 38 examples/compte-a-rebours.nova` | `3`, `2`, `1`, puis `erreur[B301]` en `2:1`, code 4. Avec 39 étapes, aucune erreur |
 | `py -3 outils/image.py --construire` | `deux constructions comparées, 0 écart(s)` |
-| `python3 outils/demarrer.py --demarrer` (Linux) | `origin : RÉUSSI en 1.5 s`, `panique : PANIQUE`, `vide : DÉLAI DÉPASSÉ`, 0 écart |
-| `python3 outils/integration.py --moteur target/release/nova` (Linux) | 4 programmes, 0 écart |
+| `python3 outils/demarrer.py --demarrer` (Linux) | `origin : RÉUSSI`, `panique : PANIQUE`, `vide : DÉLAI DÉPASSÉ`, 0 écart |
+| `python3 outils/integration.py --moteur target/release/nova` (Linux) | 9 programmes, 0 écart |
 
 ### Lire la validation automatique
 
@@ -156,7 +139,7 @@ Le même résultat se lit depuis le terminal, sans compte :
 py -3 outils/validation.py --attendre
 ```
 
-Résultat de référence : `Exécution n°3, commit 719d9bc : RÉUSSIE`, code 0. Code 1 : échec, avec les messages de l'étape fautive. Code 2 : résultat inconnu, par exemple si GitHub est injoignable. `--detail` ajoute les traces de chaque étape. Sans compte, GitHub accorde 60 lectures par heure et un appel en demande cinq.
+Résultat de référence : `Exécution n°7, commit fbcf70b : RÉUSSIE`, code 0. Code 1 : échec, avec les messages de l'étape fautive. Code 2 : résultat inconnu, par exemple si GitHub est injoignable. `--detail` ajoute les traces de chaque étape. Sans compte, GitHub accorde 60 lectures par heure et un appel en demande cinq.
 
 C'est la seule façon d'exécuter `nova` ou le noyau depuis PC-A.
 

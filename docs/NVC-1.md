@@ -1,6 +1,6 @@
 # NVC-1 | Contrat du fichier `.nvc`
 
-Un fichier `.nvc` contient un programme NOVA traduit en instructions simples. Il s'exécute sans le source, sur le PC et plus tard dans le noyau. Ce document fait foi pour ce format, comme [NOVA-0](NOVA-0.md) pour le langage.
+Un fichier `.nvc` contient un programme NOVA traduit en instructions simples. Il s'exécute sans le source, sur le PC et dans le noyau. Ce document fait foi pour la version 1 du format, comme [NOVA-0](NOVA-0.md) pour le langage. [NVC-2](NVC-2.md) décrit la version 2, la seule que `nova` écrit désormais. Les deux s'exécutent.
 
 Tous les nombres sont écrits octet de poids faible en premier, sans espace de remplissage.
 
@@ -145,7 +145,7 @@ Il s'exécute en 6 étapes et affiche `42`.
 
 Un source refusé ne crée ni ne modifie aucun fichier `.nvc`.
 
-Sans `--budget`, `nova exec` accorde un million d'étapes. Faute de boucle, aucun fichier de cette version n'en demande autant.
+Sans `--budget`, `nova exec` accorde dix millions d'étapes. Faute de boucle, aucun fichier de cette version n'en demande autant.
 
 `nova dump` écrit une ligne par instruction : l'octet du fichier où elle commence, son nom avec son opérande, puis la position de l'opérateur pour un calcul. Les colonnes sont séparées par une tabulation. Pour l'exemple précédent :
 

@@ -7,7 +7,7 @@ Ce document fixe qui fait quoi et qui n'a pas le droit de dépendre de qui. La c
 ```mermaid
 flowchart LR
   subgraph hote["Machine de développement"]
-    source["programme.nova"] --> frontal["Frontal<br/>jetons, arbre, noms"]
+    source["programme.nova"] --> frontal["Frontal<br/>jetons, arbre, noms, types"]
     frontal --> interp["Interpréteur<br/>de référence"]
     frontal --> compil["Compilateur"]
     compil --> nvc["programme.nvc"]
@@ -32,14 +32,13 @@ Trois façons d'exécuter, à ne pas confondre :
 
 | Composant | Reçoit | Produit | Emplacement | État |
 | --- | --- | --- | --- | --- |
-| Frontal NOVA | Octets d'un source | Arbre vérifié ou diagnostic situé | `crates/nova` | Testé (NOVA-03) |
-| Interpréteur de référence | Arbre vérifié | Valeurs affichées ou erreur | `crates/nova` | Testé (NOVA-03) |
-| Compilateur | Arbre vérifié | Octets `.nvc` | `crates/nova` | Testé (NOVA-04) |
-| VM NOVA | Octets `.nvc` et mémoire prêtée par l'appelant | Valeurs affichées ou erreur | `crates/nova-vm` | Testée (NOVA-05) |
+| Frontal NOVA | Octets d'un source | Arbre vérifié ou diagnostic situé | `crates/nova` | Testé avec [NOVA-1](NOVA-1.md) (NOVA-09) |
+| Interpréteur de référence | Arbre vérifié, budget d'étapes | Valeurs affichées ou erreur | `crates/nova` | Testé avec NOVA-1 (NOVA-09) |
+| Compilateur | Arbre vérifié | Octets `.nvc`, [version 2](NVC-2.md) | `crates/nova` | Testé avec NOVA-1 (NOVA-09) |
+| VM NOVA | Octets `.nvc` de version 1 ou 2, mémoire prêtée par l'appelant, budget d'étapes | Valeurs affichées ou erreur | `crates/nova-vm` | Testée avec NOVA-1 (NOVA-09) |
 | Commande `nova` | Arguments et fichiers | Sorties, diagnostics, code de retour | `crates/nova` | Testée (NOVA-03) |
-| Témoin NOVA-0 | Corpus ou programmes au hasard | Écarts avec les attentes ou le moteur | `outils/temoin_nova0.py` | Existe |
-| Témoin NOVA-1 | Programmes du [contrat NOVA-1](NOVA-1.md) | Résultat, écarts avec les attentes et avec NOVA-0 | `outils/temoin_nova1.py` | Testé, aucun moteur Rust (NOVA-08) |
-| Témoin NVC-1 | Corpus ou programmes au hasard | Écarts avec le format ou la machine virtuelle | `outils/temoin_nvc.py` | Existe |
+| Témoins du langage | Corpus ou programmes au hasard | Écarts avec les attentes, entre NOVA-0 et NOVA-1, ou avec `nova` | `outils/temoin_nova0.py`, `outils/temoin_nova1.py` | Testés (NOVA-01, NOVA-08) |
+| Témoins du format | Corpus, programmes au hasard ou fichiers abîmés | Écarts avec le format ou avec `nova` | `outils/temoin_nvc.py`, `outils/temoin_nvc2.py` | Testés (NOVA-04, NOVA-09) |
 | Correcteur EVE | Fragment candidat, exercice, moteur au choix | Verdict motivé | `eve/banc.py`, [contrat](BANC-EVE.md) | Testé avec les témoins et avec `nova` (EVE-01) |
 | Générateur EVE | Consigne publique | Fragment candidat | À définir | Prévu, EVE-02 |
 | Noyau ORIGIN OS | `ORIGIN\INIT.NVC`, lu sur le volume de démarrage | Sortie série | `kernel`, voir le [plan](DEMARRAGE-OS.md) | Démarré dans QEMU, exécute NOVA (OS-02, INT-01) |
@@ -62,4 +61,4 @@ Trois façons d'exécuter, à ne pas confondre :
 
 ## Entrées non fiables
 
-Un source `.nova`, un fichier `.nvc` et un fragment d'EVE peuvent contenir n'importe quoi. Ils doivent produire un résultat ou une erreur décrite, jamais une panique interne ni une exécution sans borne.
+Un source `.nova`, un fichier `.nvc` et un fragment d'EVE peuvent contenir n'importe quoi. Ils doivent produire un résultat ou une erreur décrite, jamais une panique interne ni une exécution sans borne. NOVA sait boucler sans fin : c'est le budget d'étapes, compté de la même façon par les deux moteurs, qui garantit l'arrêt.

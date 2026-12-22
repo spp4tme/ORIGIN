@@ -16,9 +16,9 @@ La règle est écrite en Python, sans NOVA. Les exemples sont calculés à la ma
 
 ## Fragment
 
-Le candidat rend uniquement des instructions NOVA. Le banc ajoute devant une seule ligne qui déclare les entrées, par exemple `let tours = 6;`. Une entrée négative s'écrit `0 - 5`. Le fragment ne peut pas redéclarer une entrée.
+Le candidat rend uniquement des instructions NOVA. Le banc ajoute devant une seule ligne qui déclare les entrées, par exemple `let tours = 6;`. Une entrée négative s'écrit `0 - 5`. Le fragment ne peut ni redéclarer une entrée, même dans un bloc, ni la modifier.
 
-Deux limites sont fixées par exercice : la taille en octets et le nombre d'étapes de la machine virtuelle, définies dans [NVC-1](NVC-1.md). Les étapes de la ligne ajoutée ne sont pas à la charge du candidat.
+Deux limites sont fixées par exercice : la taille en octets et le nombre d'étapes, défini dans [NOVA-1](NOVA-1.md). Les étapes de la ligne ajoutée ne sont pas à la charge du candidat.
 
 ## Cas joués
 
@@ -37,8 +37,8 @@ Le verdict est celui du premier cas qui échoue, exemples d'abord.
 | `trop_long` | Fragment au-delà de la limite d'octets, jamais exécuté |
 | `redeclaration` | Le fragment déclare à nouveau une entrée |
 | `invalide` | NOVA refuse le programme pour toute autre raison |
-| `erreur_execution` | Un calcul déborde, même si la bonne réponse est déjà affichée |
-| `budget` | Limite d'étapes dépassée, même remarque |
+| `erreur_execution` | Un calcul déborde ou divise par zéro, même si la bonne réponse est déjà affichée |
+| `budget` | Limite d'étapes dépassée, par exemple dans une boucle sans fin, même remarque |
 | `sortie_manquante` | Moins de lignes que prévu |
 | `sortie_superflue` | Plus de lignes que prévu |
 | `sortie_fausse` | Bon nombre de lignes, au moins une valeur fausse |
@@ -56,7 +56,7 @@ Un moteur en panne n'est jamais compté contre le candidat : la correction s'arr
 
 Le banc utilise au choix les témoins Python ou l'exécutable `nova` avec sa machine virtuelle. Les verdicts doivent être identiques.
 
-Un programme NOVA-0 ne sait qu'afficher des entiers. Il n'a aucune instruction pour lire un fichier, l'heure ou le réseau, et la machine virtuelle borne ses étapes. C'est la seule isolation de ce banc. Elle ne suffira plus le jour où NOVA saura faire davantage.
+Un programme NOVA-1 ne sait qu'afficher des entiers et des booléens. Il n'a aucune instruction pour lire un fichier, l'heure ou le réseau, et la machine virtuelle borne ses étapes. C'est la seule isolation de ce banc. Elle ne suffira plus le jour où NOVA saura faire davantage.
 
 ## Candidats de contrôle
 
@@ -66,4 +66,5 @@ Un programme NOVA-0 ne sait qu'afficher des entiers. Il n'a aucune instruction p
 
 - Un fragment accepté réussit les cas joués. Ce n'est pas une preuve pour toutes les entrées possibles.
 - Ces candidats éprouvent le correcteur. Ils ne disent rien d'une IA.
+- Les six exercices se résolvent sans condition ni boucle. Ceux qui en demandent restent à écrire (EVE-04).
 - Les règles sont dans le dépôt. Pour mesurer un modèle (EVE-02), il faudra des familles d'exercices réservées, gardées hors de son contexte et de ses données d'entraînement, et une graine tirée au moment de la mesure.

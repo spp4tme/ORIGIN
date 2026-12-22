@@ -16,7 +16,7 @@ Les étapes décrivent les résultats recherchés. Les statuts sont dans [le reg
 
 **INT-01.** Intégrer le bytecode à l’image. Pour chacun des deux programmes, reconstruire l’image, démarrer une VM neuve et vérifier la ligne de sortie du noyau. Contrôler qu’une image ou une sortie obsolète ne peut pas faire passer le test. La première intégration s’exécute dans le noyau, sans prétendre fournir une isolation utilisateur.
 
-**Avancement** au 2026-12-22. Acquis. Le même fichier `.nvc` donne 42 puis 63 sur le PC et dans le noyau, démarré par QEMU sous Linux (NOVA-04, NOVA-05, OS-01, OS-02, INT-01). QEMU pour Windows reste à essayer sur PC-B.
+**Avancement** au 2026-12-22. Acquis. Le même fichier `.nvc` donne le même résultat sur le PC et dans le noyau, démarré par QEMU sous Linux (NOVA-04, NOVA-05, OS-01, OS-02, INT-01). QEMU pour Windows reste à essayer sur PC-B.
 
 ## 3. Une IA dont on peut évaluer les propositions
 
@@ -26,19 +26,19 @@ Les étapes décrivent les résultats recherchés. Les statuts sont dans [le reg
 
 **INT-02.** Donner à EVE une consigne inédite. Compiler le candidat sur l’hôte, le lancer dans une copie jetable du système et vérifier automatiquement plusieurs entrées. Conserver une trace de la provenance du candidat, des critères et des résultats.
 
-**Avancement** au 2026-12-22. Correcteur testé avec le vrai moteur (EVE-01). Aucun modèle utilisé : EVE-02 attend le choix d'un modèle local.
+**Avancement** au 2026-12-22. Correcteur testé avec le vrai moteur (EVE-01). Ses exercices n'utilisent pas encore les boucles (EVE-04). Aucun modèle utilisé : EVE-02 attend le choix d'un modèle local.
 
 ## 4. Du prototype au système utilisable
 
-**SYS-01 et SYS-02.** Construire par lots des interruptions fiables, un minuteur, un allocateur, puis des tâches, de la mémoire virtuelle et une séparation des privilèges. Démontrer qu’une tâche en erreur ne fait pas tomber les autres. Ensuite seulement, étendre les appels système, les fichiers, la console et le shell. Garder une image stable pour les régressions.
+**SYS-01 et SYS-02.** Construire par lots des interruptions fiables, un minuteur, un allocateur, puis des tâches, de la mémoire virtuelle et une séparation des privilèges. Démontrer qu’une tâche en erreur ne fait pas tomber les autres. Ordre retenu : SYS-04 à SYS-08. Ensuite seulement, étendre les appels système, les fichiers, la console et le shell. Garder une image stable pour les régressions.
 
 **NOVA-08 et NOVA-09.** Ajouter les conditions, les boucles et les variables modifiables, d'abord dans un contrat éprouvé, puis dans les moteurs et le noyau.
 
-**NOVA-06 et NOVA-07.** Spécifier les fonctions, les types composés, les modules et la mémoire. Observer leur comportement dans plusieurs moteurs. Puis introduire une cible native et reconstruire une version du compilateur en NOVA avec une chaîne d’amorçage vérifiable. Archiver les écarts et conserver une voie de reconstruction sur l’hôte.
+**NOVA-06 et NOVA-07.** Spécifier les fonctions, les types composés, les modules et la mémoire, dans cet ordre (NOVA-10 à NOVA-13). Observer leur comportement dans plusieurs moteurs. Puis introduire une cible native et reconstruire une version du compilateur en NOVA avec une chaîne d’amorçage vérifiable. Archiver les écarts et conserver une voie de reconstruction sur l’hôte.
 
 **SYS-03.** Migrer un premier composant non critique vers NOVA et comparer son comportement avec la version de référence. Étudier l’IDE, le bureau, le réseau et les autres architectures au rythme des besoins démontrés.
 
-**Avancement** au 2026-12-22. Contrat NOVA-1 adopté (NOVA-08). Moteurs en cours d'écriture (NOVA-09).
+**Avancement** au 2026-12-22. Conditions, boucles et variables modifiables acquises, dans les deux moteurs et dans le noyau (NOVA-08, NOVA-09). Le système lui-même n'a encore ni interruptions, ni mémoire virtuelle, ni tâches.
 
 ## 5. Comparer les évolutions du système
 

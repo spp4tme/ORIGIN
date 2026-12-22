@@ -15,14 +15,24 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | OS-02 | VALIDE | OS-01 | Nouveau démarrage QEMU et trace série vérifiée | oui | oui | oui | oui |
 | INT-01 | VALIDE | OS-02, NOVA-05 | Même calcul sur l’hôte et le noyau pour deux programmes | oui | oui | oui | oui |
 | EVE-01 | VALIDE | NOVA-03 | Correcteur indépendant évalué sur des candidats contrôlés | oui | - | oui | oui |
-| EVE-02 | ATTENTE | EVE-01, NOVA-05 | Première génération locale isolée et résultats de référence | non | non | non | non |
+| EVE-04 | PRET | EVE-01, NOVA-09 | Exercices à conditions et à boucles, avec candidats de contrôle | non | - | non | non |
+| EVE-02 | ATTENTE | EVE-04, NOVA-05 | Première génération locale isolée et résultats de référence | non | non | non | non |
 | EVE-03 | ATTENTE | EVE-02 | Expérience d’adaptation avec comparaison indépendante | non | non | non | non |
 | INT-02 | ATTENTE | INT-01, EVE-02 | Candidat réellement généré puis exécuté et contrôlé dans la VM | non | non | non | non |
 | NOVA-08 | VALIDE | NOVA-01 | Proposition de contrat NOVA-1 (types, conditions, boucles) éprouvée par un témoin | oui | - | oui | oui |
-| NOVA-09 | EN_COURS | NOVA-08, NOVA-05 | Interpréteur, compilateur, format et machine virtuelle pour NOVA-1 | oui | oui | oui | oui |
-| NOVA-06 | ATTENTE | NOVA-09 | Fonctions, types composés, modules et mémoire, à décomposer | non | non | non | non |
+| NOVA-09 | VALIDE | NOVA-08, NOVA-05 | Interpréteur, compilateur, format et machine virtuelle pour NOVA-1 | oui | oui | oui | oui |
+| NOVA-10 | PRET | NOVA-09 | Proposition de contrat pour les fonctions, éprouvée par un témoin | non | - | non | non |
+| NOVA-11 | ATTENTE | NOVA-10 | Fonctions dans les deux moteurs, le format et le noyau | non | non | non | non |
+| NOVA-12 | ATTENTE | NOVA-11 | Textes et tableaux, avec leur mémoire | non | non | non | non |
+| NOVA-13 | ATTENTE | NOVA-12 | Programme en plusieurs fichiers | non | non | non | non |
+| NOVA-06 | ATTENTE | NOVA-13 | Fonctions, types composés, modules et mémoire : réunit NOVA-10 à NOVA-13 | non | non | non | non |
 | NOVA-07 | ATTENTE | NOVA-06 | Compilation native et reconstruction du compilateur en NOVA | non | non | non | non |
-| SYS-01 | ATTENTE | OS-02 | Temps, mémoire, tâches et isolation à décomposer | non | non | non | non |
+| SYS-04 | PRET | INT-01 | Fautes du processeur nommées dans la trace, puis arrêt propre | non | non | non | non |
+| SYS-05 | ATTENTE | SYS-04 | Horloge par interruptions, programme arrêté après un temps fixé | non | non | non | non |
+| SYS-06 | ATTENTE | SYS-04 | Pages de mémoire distribuées et rendues, tables de pages du noyau | non | non | non | non |
+| SYS-07 | ATTENTE | SYS-05, SYS-06 | Plusieurs programmes NOVA à la fois, une erreur n'arrête que le sien | non | non | non | non |
+| SYS-08 | ATTENTE | SYS-07 | Programmes sans les droits du noyau, appels système contrôlés | non | non | non | non |
+| SYS-01 | ATTENTE | SYS-08 | Temps, mémoire, tâches et isolation : réunit SYS-04 à SYS-08 | non | non | non | non |
 | SYS-02 | ATTENTE | SYS-01, INT-01 | Console, fichiers, shell et programmes utilisateurs | non | non | non | non |
 | SYS-03 | ATTENTE | SYS-02, NOVA-07 | Migration vérifiée d’un premier composant en NOVA | non | non | non | non |
 | EVO-01 | ATTENTE | INT-02 | Comparaison reproductible d’une variante à la référence | non | non | non | non |
@@ -132,7 +142,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Chaque candidat reçoit le verdict prévu : réponse exacte acceptée, constante, source invalide, redéclaration, sortie superflue ou manquante et dépassement de budget refusés. Le message rendu au candidat ne révèle aucun cas réservé. Ce lot ne prouve rien sur une IA.
 
-**État.** VALIDE le 2026-12-22. Les 39 candidats reçoivent le verdict prévu, avec les témoins Python comme avec `nova` (V-05). [Contrat](BANC-EVE.md), 6 exercices, correcteur `eve/banc.py`. Aucune IA évaluée. Preuves au [journal](JOURNAL.md), entrée CI-01.
+**État.** VALIDE le 2026-12-22. Les 39 candidats reçoivent le verdict prévu, avec les témoins Python comme avec `nova` (V-05). Ils sont 48 depuis NOVA-1, toujours sans écart. [Contrat](BANC-EVE.md), 6 exercices, correcteur `eve/banc.py`. Aucune IA évaluée. Preuves au [journal](JOURNAL.md), entrée CI-01.
 
 ## OS-02 | Premier démarrage vérifié
 
@@ -180,7 +190,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Aucun écart sur les deux corpus pour les deux moteurs, puis un même programme à boucle sur l'hôte et dans le noyau.
 
-**État.** EN_COURS depuis le 2026-12-22. Les moteurs, le format [NVC-2](NVC-2.md) et le noyau réussissent tous leurs tests ([exécution n°6](https://github.com/spp4tme/ORIGIN/actions/runs/51058797094)). Reste à mettre à jour les guides. Preuves au [journal](JOURNAL.md), entrées NOVA-09.
+**État.** VALIDE le 2026-12-22, [exécution n°7](https://github.com/spp4tme/ORIGIN/actions/runs/51059857398). Livrés : les deux moteurs, le format [NVC-2](NVC-2.md), les témoins `outils/temoin_nova1.py` et `outils/temoin_nvc2.py`, `examples/premiers.nova`. 59 tests, 2 500 programmes comparés aux témoins et neuf programmes dans le noyau, 0 écart. Preuves au [journal](JOURNAL.md), entrées NOVA-09.
 
 ## CI-01 | Valider sur GitHub
 
@@ -193,3 +203,39 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 **Preuve.** Une exécution dont l'adresse est au journal et dont chaque étape donne le résultat attendu. Une exécution avec un défaut doit échouer.
 
 **État.** VALIDE le 2026-12-22. [Exécution n°3](https://github.com/spp4tme/ORIGIN/actions/runs/51049828633) réussie. Une exécution précédente, avec un test en échec, a bien été signalée en échec. Lire un résultat : `py -3 outils/validation.py`. Preuves au [journal](JOURNAL.md), entrée CI-01.
+
+## SYS-04 | Nommer les fautes du processeur
+
+**But.** Le noyau ne traite encore aucune faute du processeur. S'il en commet une, la suite dépend de ce que le micrologiciel a laissé en mémoire : le lanceur verrait un échec, sans sa cause. Le noyau doit nommer la faute, donner son adresse, puis s'arrêter proprement.
+
+1. Fixer d'abord la ligne de trace, par exemple `ORIGIN exception 14 page absente, code 0x2, adresse 0x...`, et le verdict du lanceur. Jouer ce cas avec le faux QEMU.
+2. Installer les segments, la table des interruptions et une pile à part pour la faute double. Rust stable n'a pas de fonction d'interruption : les points d'entrée s'écrivent avec `global_asm!`, dans `kernel/src/machine.rs`.
+3. Provoquer quatre fautes, une par image : instruction invalide, division par zéro, page absente, pile inutilisable.
+
+**Preuve.** Chaque image donne la faute prévue, par son nom et son numéro, puis une extinction propre. L'image normale et les neuf programmes d'INT-01 ne changent pas.
+
+**État.** PRET. Première des cinq étapes de SYS-01. L'horloge, la mémoire et les tâches ont besoin d'elle.
+
+## EVE-04 | Exercices à conditions et à boucles
+
+**But.** Les six exercices d'EVE-01 se résolvent par un seul calcul. Une IA qui les réussit n'aurait montré ni choix ni répétition.
+
+1. Ajouter des familles : choisir (plus grand de deux nombres, valeur absolue), répéter (somme de 1 à n, factorielle), combiner (compter les multiples, plus grand diviseur commun), répondre par `true` ou `false`.
+2. Calculer les réponses sans NOVA. Fixer les étapes accordées d'après une solution écrite à la main, avec une marge écrite dans l'exercice.
+3. Écrire les candidats et leur verdict avant de les lancer : juste, borne fausse d'un cran, zéro oublié, boucle sans fin, réponse constante, exemples seulement.
+
+**Preuve.** Verdicts prévus avec les témoins et avec `nova`. Un correcteur volontairement faussé est remarqué.
+
+**État.** PRET. Utile avant EVE-02, pour que la première mesure d'un modèle ait un sens. Peut s'éprouver sur PC-A.
+
+## NOVA-10 | Proposer les fonctions
+
+**But.** Permettre à un programme NOVA de nommer un calcul et de le réutiliser, sans changer un programme déjà valide. `fn` et `return` sont déjà réservés.
+
+1. Écrire la proposition et signaler les choix d'Anthony : types écrits ou devinés, fonction sans résultat, ordre des déclarations, récursion et profondeur maximale, accès aux variables extérieures.
+2. Écrire les cas de référence à la main, puis un témoin tiré du seul contrat.
+3. Prévoir la suite : appels et retours dans le format, contrôle toujours fait avant l'exécution, pile d'appels bornée.
+
+**Preuve.** La même que pour NOVA-08 : résultats écrits d'avance, anciens programmes inchangés, défauts plantés remarqués. Aucun moteur Rust n'est modifié.
+
+**État.** PRET. Première des quatre étapes de NOVA-06.

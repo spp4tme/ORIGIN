@@ -39,19 +39,19 @@ cargo run -q -p nova -- exec target/tours.nvc
 Une faute est montrée à l'endroit exact. Avec `print(tour * 7);`, NOVA répond :
 
 ```text
-examples/tours.nova:2:7: erreur[N401]: variable « tour » inconnue
+examples/tours.nova:2:7: erreur[N401]: variable « tour » inconnue ici
   |
 2 | print(tour * 7);
   |       ^^^^
-  = conseil : déclarez-la dans une instruction précédente, avec let
+  = conseil : déclarez-la plus haut avec let, dans ce bloc ou autour de lui
 ```
 
 Dans le noyau d'ORIGIN OS, démarré par QEMU, le même programme donne cette trace :
 
 ```text
 ORIGIN noyau 0.1.0
-ORIGIN memoire 212888 Kio
-ORIGIN programme FC52CB65
+ORIGIN memoire 212372 Kio
+ORIGIN programme 7960D991
 42
 ORIGIN programme fini 6 etapes
 ORIGIN fin
@@ -59,22 +59,35 @@ ORIGIN fin
 
 ## Ce que NOVA sait faire
 
-NOVA-0 connaît les entiers de 64 bits, les variables qui ne changent pas, `+`, `-`, `*`, les parenthèses et `print`. Un calcul qui déborde est une erreur, jamais un résultat faux. Les règles complètes sont dans [le contrat NOVA-0](docs/NOVA-0.md).
+Calculer, comparer, décider et répéter :
 
-Les conditions et les boucles sont décrites dans [le contrat NOVA-1](docs/NOVA-1.md). La commande `nova` ne les connaît pas encore. Les fonctions viendront ensuite.
+```nova
+// Somme des multiples de 3 inférieurs à 10.
+let mut somme = 0;
+let mut n = 1;
+while n < 10 {
+    if n % 3 == 0 {
+        somme = somme + n;
+    }
+    n = n + 1;
+}
+print(somme);
+```
+
+Ce programme affiche `18`. NOVA a deux types, l'entier de 64 bits et le booléen. Une variable ne change que si elle est déclarée avec `mut`. Un calcul qui déborde ou divise par zéro est une erreur, jamais un résultat faux, et une boucle sans fin s'arrête au bout de dix millions d'étapes.
+
+Un exemple plus long, `examples/premiers.nova`, cherche les nombres premiers. Les règles complètes sont dans [le contrat NOVA-0](docs/NOVA-0.md), complété par [NOVA-1](docs/NOVA-1.md). Les fonctions viendront ensuite.
 
 ## État
 
 | Composant | Développé | Compilé | Vérifié statiquement | Testé | Situation |
 | --- | --- | --- | --- | --- | --- |
-| Contrat NOVA-0, corpus et témoin Python | oui | sans objet | oui | oui | Acquis |
-| Interpréteur NOVA et commande `nova` | oui | oui | oui | oui | Acquis pour NOVA-0 |
-| Format `.nvc`, compilateur et machine virtuelle | oui | oui | oui | oui | Acquis pour NOVA-0 |
+| Contrats NOVA-0 et NOVA-1, corpus et témoins Python | oui | sans objet | oui | oui | Acquis |
+| Interpréteur NOVA et commande `nova` | oui | oui | oui | oui | Acquis pour NOVA-1 |
+| Format `.nvc`, compilateur et machine virtuelle | oui | oui | oui | oui | Acquis pour NOVA-1 |
 | Noyau ORIGIN OS, démarré dans QEMU | oui | oui | oui | sous Linux | QEMU pour Windows à essayer |
 | Programme NOVA dans le noyau | oui | oui | oui | sous Linux | QEMU pour Windows à essayer |
 | Correcteur EVE | oui | sans objet | oui | oui | Acquis, aucune IA branchée |
-| Contrat NOVA-1, corpus et témoin Python | oui | sans objet | oui | oui | Adopté |
-| Moteurs NOVA-1 | en cours | non | non | non | En développement |
 
 Les tests s'exécutent sur les machines de GitHub à chaque envoi de code. Le détail par lot est dans [le registre](docs/TACHES.md). Pour les rejouer chez soi, suivre [la validation](docs/VALIDATION_MAISON.md).
 
@@ -84,7 +97,7 @@ Les tests s'exécutent sur les machines de GitHub à chaque envoi de code. Le d�
 | --- | --- |
 | `crates/nova` | Analyse du langage, interpréteur de référence, commande `nova` |
 | `crates/nova-vm` | Format `.nvc` et machine virtuelle, sans bibliothèque standard |
-| `corpus` | Programmes et résultats attendus : 79 pour NOVA-0, 194 de plus pour NOVA-1, 74 fichiers `.nvc` valides ou non |
+| `corpus` | Programmes et résultats attendus : 79 pour NOVA-0, 194 de plus pour NOVA-1, 266 fichiers `.nvc` valides ou non |
 | `eve` | Exercices, candidats de contrôle et correcteur |
 | `examples` | Programmes de démonstration |
 | `kernel` | Noyau d'ORIGIN OS, construit à part |

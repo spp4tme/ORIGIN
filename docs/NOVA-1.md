@@ -1,6 +1,6 @@
 # NOVA-1 | Contrat du langage
 
-**Statut : adopté** par Anthony le 2026-12-22, voir D-017 au registre des [décisions](DECISIONS.md). Les moteurs Rust sont en cours d'écriture (NOVA-09).
+**Statut : adopté** par Anthony le 2026-12-22, voir D-017 au registre des [décisions](DECISIONS.md). La commande `nova` et le noyau l'exécutent depuis NOVA-09, avec le format [NVC-2](NVC-2.md).
 
 NOVA-1 ajoute à NOVA-0 de quoi décider et répéter. Tout ce que dit le [contrat NOVA-0](NOVA-0.md) reste vrai, sauf ce que ce document remplace.
 
@@ -120,7 +120,7 @@ Tous les moteurs comptent les mêmes étapes. Il y en a une pour :
 - la fin d'un bloc de `while`, qui ramène à la condition ;
 - la fin d'un bloc suivi d'un `else`, qui mène après le choix.
 
-Si le budget est épuisé avant une étape, elle n'a pas lieu et le programme s'arrête avec l'erreur B301. Les affichages précédents restent acquis. `nova run` la signale au `while` en cours le plus intérieur, ou en `1:1` hors d'une boucle.
+Si le budget est épuisé avant une étape, elle n'a pas lieu et le programme s'arrête avec l'erreur B301. Les affichages précédents restent acquis. `nova run` la signale au `while` en cours le plus intérieur, ou en `1:1` hors d'une boucle. Un `while` est en cours dès le calcul de sa première condition.
 
 ## Affichage
 

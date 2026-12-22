@@ -1,6 +1,6 @@
 # NOVA-0 | Contrat du langage
 
-Ce document fait foi. Un moteur NOVA-0 est correct s'il donne, pour les mêmes octets en entrée, la même sortie et la même erreur que ce qui est décrit ici. En cas de désaccord entre ce contrat et un moteur, l'un des deux a un bug : on tranche, on corrige, on note la décision.
+Ce document fait foi, complété par [NOVA-1](NOVA-1.md) pour les types, les conditions et les boucles. Un moteur NOVA-0 est correct s'il donne, pour les mêmes octets en entrée, la même sortie et la même erreur que ce qui est décrit ici. En cas de désaccord entre ce contrat et un moteur, l'un des deux a un bug : on tranche, on corrige, on note la décision.
 
 ## Exemple
 
@@ -157,4 +157,4 @@ Les cas aux limites de taille et de nombre de variables sont fabriqués par les 
 
 ## Volontairement absent
 
-Signe unaire (`-5` s'écrit `0 - 5`), division, commentaires, textes, booléens, conditions, boucles, fonctions, modification d'une variable, lecture d'une entrée. Toutes ces écritures sont refusées aujourd'hui, ce qui permet de les ajouter plus tard sans changer le sens d'un programme valide. La [proposition NOVA-1](NOVA-1.md) en ajoute une partie.
+Signe unaire (`-5` s'écrit `0 - 5`), division, commentaires, textes, booléens, conditions, boucles, fonctions, modification d'une variable, lecture d'une entrée. Toutes ces écritures sont refusées aujourd'hui, ce qui permet de les ajouter plus tard sans changer le sens d'un programme valide. [NOVA-1](NOVA-1.md) en ajoute une partie.

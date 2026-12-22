@@ -1,6 +1,6 @@
 # ORIGIN | Les deux comptes travaillent dans le même dossier
 
-Ce kit prépare le lancement du langage NOVA, d’ORIGIN OS, d’EVE et du laboratoire EVOLUTION. Il contient les consignes, le suivi initial et un outil de contrôle documentaire. Le code de ces quatre composants reste à développer.
+Ce kit a servi à lancer le langage NOVA, ORIGIN OS, EVE et le laboratoire EVOLUTION. Il contient les consignes, le suivi et un outil de contrôle documentaire. Le [README](README.md) dit ce que le code sait déjà faire.
 
 ## Démarrer en une minute
 

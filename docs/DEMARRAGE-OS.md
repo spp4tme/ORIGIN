@@ -81,12 +81,12 @@ Les trois images doivent donner trois verdicts : RÉUSSI pour `origin.img`, PANI
 
 ## Programme embarqué
 
-Le noyau exécute `ORIGIN\INIT.NVC`, avec les droits du noyau et sans aucune isolation. C'est un fichier comme un autre, donc non fiable : la machine virtuelle le contrôle en entier avant la première instruction. Il a un million d'étapes, comme avec `nova exec`.
+Le noyau exécute `ORIGIN\INIT.NVC`, avec les droits du noyau et sans aucune isolation. C'est un fichier comme un autre, donc non fiable : la machine virtuelle le contrôle en entier avant la première instruction. Il a dix millions d'étapes, comme avec `nova exec`. Une boucle sans fin ne bloque donc pas le noyau.
 
 Avec l'exemple à 6 tours, la ligne « programme absent » laisse la place à ces trois lignes :
 
 ```text
-ORIGIN programme FC52CB65
+ORIGIN programme 7960D991
 42
 ORIGIN programme fini 6 etapes
 ```
@@ -99,7 +99,7 @@ ORIGIN programme fini 6 etapes
 | `ORIGIN programme refuse <erreur>` | Fichier refusé, avec le texte de `nova exec` |
 | `ORIGIN programme illisible <code>` | Le fichier existe peut-être, mais le micrologiciel n'a pas pu le lire |
 
-`outils/integration.py` mène quatre programmes du source à la trace : 6 tours, 9 tours, un débordement et un fichier abîmé.
+`outils/integration.py` mène neuf programmes du source à la trace : 6 tours, 9 tours, les nombres premiers jusqu'à 30, des booléens, un fichier de version 1, un débordement, une division par zéro, une boucle sans fin et un fichier abîmé.
 
 ```powershell
 py -3 outils/integration.py --moteur target/release/nova.exe
@@ -132,8 +132,9 @@ Relevé sur GitHub avec QEMU 8.2.2, son émulation logicielle et le micrologicie
 - QEMU accepte toutes les options du lanceur.
 - Le micrologiciel lit un volume FAT sans table de partitions.
 - L'extinction par `ResetSystem` fonctionne.
-- Un démarrage complet prend 1,5 seconde. Le délai par défaut est passé de 60 à 30 secondes.
-- Le micrologiciel laisse environ 212 900 Kio libres sur les 256 Mio de la machine.
+- Un démarrage complet prend 1,5 à 2,4 secondes selon les exécutions. Le délai par défaut est de 30 secondes.
+- Une boucle sans fin, arrêtée à dix millions d'étapes, prend 3,5 secondes de l'allumage à l'extinction.
+- Le micrologiciel laisse environ 212 400 Kio libres sur les 256 Mio de la machine.
 
 Reste à confirmer : les mêmes résultats avec QEMU 11.2 sous Windows, sur PC-B.
 
