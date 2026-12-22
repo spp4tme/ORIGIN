@@ -32,6 +32,7 @@ SANS_PROGRAMME = (*DEBUT, r"ORIGIN programme absent", *FIN)
 IMAGES = {"origin": (REUSSI,), "panique": (PANIQUE,), "vide": (DELAI, INCORRECTE)}
 
 MICROLOGICIEL = ("edk2-x86_64-code.fd", "edk2-i386-vars.fd")  # livré avec QEMU
+MICROLOGICIEL_DEBIAN = ("OVMF_CODE_4M.fd", "OVMF_VARS_4M.fd")  # paquet ovmf de Debian et d'Ubuntu
 # La machine n'a que ce qui est écrit ici, et ne voit que les fichiers de son essai.
 OPTIONS = (
     "-nodefaults", "-nic", "none", "-display", "none", "-no-reboot",
@@ -50,9 +51,10 @@ def trouver_qemu(choix=None):
     binaire = next((Path(c).resolve() for c in candidats if c and Path(c).is_file()), None)
     if binaire is None:
         raise FileNotFoundError("QEMU est introuvable")
-    base = binaire.parent
-    for dossier in (base / "share", base, base.parent / "share" / "qemu"):
-        fichiers = [dossier / nom for nom in MICROLOGICIEL]
+    base, partage = binaire.parent, binaire.parent.parent / "share"
+    for dossier, noms in ((base / "share", MICROLOGICIEL), (base, MICROLOGICIEL),
+                          (partage / "qemu", MICROLOGICIEL), (partage / "OVMF", MICROLOGICIEL_DEBIAN)):
+        fichiers = [dossier / nom for nom in noms]
         if all(fichier.is_file() for fichier in fichiers):
             return binaire, fichiers
     raise FileNotFoundError("%s et %s sont introuvables près de QEMU" % MICROLOGICIEL)
@@ -151,14 +153,19 @@ def eprouver():
 
     with tempfile.TemporaryDirectory() as temporaire:
         base = Path(temporaire)
-        essais, partage, source = base / "essais", base / "qemu" / "share", base / "origin.img"
-        partage.mkdir(parents=True)
+        essais, source = base / "essais", base / "origin.img"
         source.write_bytes(b"image")
-        faux = partage.parent / "qemu-system-x86_64.exe"
-        for fichier in (faux, *(partage / nom for nom in MICROLOGICIEL)):
-            fichier.write_bytes(b"")
-        binaire, micrologiciel = trouver_qemu(str(faux))
-        exiger("recherche de QEMU", (binaire, micrologiciel[0].parent), (faux.resolve(), partage.resolve()))
+        # Le même fichier sert de binaire partout, seul l'emplacement du micrologiciel compte.
+        for binaire, partage, noms in (("usr/bin/qemu", "usr/share/OVMF", MICROLOGICIEL_DEBIAN),
+                                       ("usr/bin/qemu", "usr/share/qemu", MICROLOGICIEL),
+                                       ("windows/qemu/qemu.exe", "windows/qemu/share", MICROLOGICIEL)):
+            faux, fichiers = base / binaire, [base / partage / nom for nom in noms]
+            for fichier in (faux, *fichiers):
+                fichier.parent.mkdir(parents=True, exist_ok=True)
+                fichier.write_bytes(b"")
+            exiger("micrologiciel dans " + partage, trouver_qemu(str(faux)),
+                   (faux.resolve(), [fichier.resolve() for fichier in fichiers]))
+        micrologiciel = fichiers
 
         def jouer(situation):
             nom, texte, attente, code, attendu = situation

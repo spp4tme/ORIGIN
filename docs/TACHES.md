@@ -5,6 +5,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | ID | Statut | Dépendances | Résultat à démontrer | Développé | Compilé | Statique | Testé |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | ORG-01 | VALIDE | - | Environnement identifié, suivi opérationnel et architecture initiale | oui | - | oui | - |
+| CI-01 | EN_COURS | ORG-01 | Validations V-01 à V-08 exécutées par les machines de GitHub | non | - | non | non |
 | NOVA-01 | VALIDE | ORG-01 | Grammaire et exemples de référence de NOVA-0 | oui | - | oui | oui |
 | NOVA-02 | A_VALIDER | NOVA-01 | Premier calcul depuis un vrai fichier, erreurs comprises | oui | oui | oui | non |
 | NOVA-03 | A_VALIDER | NOVA-02 | Démo tours, tests positifs et négatifs, guide vérifié | oui | oui | oui | non |
@@ -180,3 +181,13 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 **Preuve.** Aucun écart sur les deux corpus pour les deux moteurs, puis un même programme à boucle sur l'hôte et dans le noyau.
 
 **État.** ATTENTE. Demande l'accord d'Anthony sur D-017 et la validation de NOVA-02 à NOVA-05.
+
+## CI-01 | Valider sur GitHub
+
+**But.** Exécuter V-01 à V-08 sur les machines de GitHub, puisque PC-A n'a pas le droit de lancer ce qu'il compile.
+
+1. Faire reconnaître au lanceur le micrologiciel fourni par Ubuntu.
+2. Écrire `.github/workflows/validation.yml` avec les commandes de [la validation](VALIDATION_MAISON.md).
+3. Lire les résultats, corriger, puis seulement changer le statut des lots concernés.
+
+**Preuve.** Une exécution dont l'adresse est au journal et dont chaque étape donne le résultat attendu. Une exécution avec un défaut doit échouer.

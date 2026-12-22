@@ -1,0 +1,165 @@
+# Exécute les fiches de docs/VALIDATION_MAISON.md sur les machines de GitHub.
+# Compile, lance les tests, affiche. Rien n'est publié, aucun secret n'est utilisé.
+name: Validation
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "*.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash # nommé pour obtenir pipefail : « tee » ne masque alors aucun échec
+
+env:
+  CARGO_TERM_COLOR: never
+  PYTHONUTF8: "1"
+
+jobs:
+  language:
+    name: Langage et EVE, V-01 à V-05 (Windows)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - &checkout
+        name: Récupérer le projet
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - &versions
+        name: Versions
+        run: |
+          mkdir -p target/resultats
+          (rustc --version --verbose; cargo --version; python --version) | tee target/resultats/versions.txt
+
+      - name: Contrôles statiques
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+
+      - name: V-01 à V-04, tests Rust
+        run: cargo test --no-fail-fast 2>&1 | tee target/resultats/V-01-tests.txt
+
+      - name: V-02, comparaison au témoin NOVA-0
+        run: |
+          cargo build --release
+          py -3 outils/temoin_nova0.py --comparer target/release/nova.exe --essais 2000 2>&1 | tee target/resultats/V-02-langage.txt
+
+      - name: V-03 et V-04, comparaison au témoin NVC-1
+        run: py -3 outils/temoin_nvc.py --comparer target/release/nova.exe 2>&1 | tee target/resultats/V-04-machine.txt
+
+      - name: V-05, correcteur d'EVE
+        run: py -3 eve/banc.py --moteur target/release/nova.exe 2>&1 | tee target/resultats/V-05-eve.txt
+
+      # Les commandes à taper du guide. Script sans accent, PowerShell 5.1 les lirait mal.
+      - name: V-02 à V-05, démonstrations
+        shell: powershell
+        run: |
+          function Assert-Equal($what, $expected, $actual) {
+            Write-Host "${what}: $actual"
+            Add-Content target/resultats/demonstrations.txt "${what}: $actual"
+            if ("$actual" -ne "$expected") { throw "$what, attendu: $expected" }
+          }
+          Assert-Equal "run, 6 tours" 42 (cargo run -q -p nova -- run examples/tours.nova)
+          (Get-Content examples/tours.nova) -replace '= 6;', '= 9;' | Set-Content -Encoding ascii target/tours-9.nova
+          Assert-Equal "run, 9 tours" 63 (cargo run -q -p nova -- run target/tours-9.nova)
+
+          'print(tour * 7);' | Set-Content -Encoding ascii target/faute.nova
+          $fault = @(cmd /c "cargo run -q -p nova -- run target/faute.nova 2>&1")
+          Assert-Equal "faute, code de retour" 1 $LASTEXITCODE
+          Assert-Equal "faute, message" "target/faute.nova:1:7: erreur[N401]" ($fault[0] -replace '\]:.*', ']')
+
+          cargo run -q -p nova -- compile examples/tours.nova target/tours.nvc
+          cargo run -q -p nova -- compile target/tours-9.nova target/tours-9.nvc
+          Format-Hex target/tours.nvc
+          $bytes = [IO.File]::ReadAllBytes("$PWD/target/tours.nvc")
+          Assert-Equal "octets et somme" "59 65-CB-52-FC" ("{0} {1}" -f $bytes.Length, [BitConverter]::ToString($bytes, 55))
+          Assert-Equal "exec, 6 tours" 42 (cargo run -q -p nova -- exec target/tours.nvc)
+          Assert-Equal "exec, 9 tours" 63 (cargo run -q -p nova -- exec target/tours-9.nvc)
+          $dump = (cargo run -q -p nova -- dump target/tours.nvc) -replace "`t", " " -join ", "
+          Assert-Equal "dump" "+16 PUSH 6, +25 STORE 0, +28 LOAD 0, +31 PUSH 7, +40 MUL 2:13, +41 PRINT, +42 HALT" $dump
+
+          py -3 eve/banc.py --enonce perimetre
+          'print(2 * (largeur + hauteur));' | Set-Content -Encoding ascii target/reponse.nova
+          py -3 eve/banc.py --moteur target/release/nova.exe --corriger perimetre target/reponse.nova
+          Assert-Equal "reponse a EVE, code de retour" 0 $LASTEXITCODE
+
+      # Le journal complet demande un compte GitHub. Ces annotations se lisent sans compte.
+      - &results
+        name: Résultats
+        if: always()
+        shell: python
+        run: |
+          import pathlib, re
+          for trace in sorted(pathlib.Path("target/resultats").glob("*.txt")):
+              texte = trace.read_text(encoding="utf-8", errors="replace")
+              texte = re.sub(r"\x1b\[[0-9;?=]*[A-Za-z]", "", texte).strip()[-3900:]
+              for signe, code in ("%", "%25"), ("\r", "%0D"), ("\n", "%0A"):
+                  texte = texte.replace(signe, code)
+              print("::notice title=%s::%s" % (trace.stem, texte))
+
+  image:
+    name: Image du noyau, V-06 (Windows)
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *versions
+
+      - name: Installer la cible UEFI
+        run: rustup target add x86_64-unknown-uefi
+
+      - name: Contrôles statiques du noyau
+        working-directory: kernel
+        run: cargo clippy --profile kernel -- -D warnings
+
+      - name: V-06, deux constructions et trois images
+        run: py -3 outils/image.py --construire 2>&1 | tee target/resultats/V-06-image.txt
+
+      - *results
+
+  kernel:
+    name: Noyau dans QEMU, V-06 à V-08 (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - *versions
+
+      - name: Installer la cible UEFI et QEMU
+        run: |
+          rustup target add x86_64-unknown-uefi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 ovmf
+
+      - name: Tests Rust sous Linux
+        run: cargo test --no-fail-fast 2>&1 | tee target/resultats/tests-linux.txt
+
+      - name: V-06, deux constructions et trois images
+        run: python3 outils/image.py --construire 2>&1 | tee target/resultats/V-06-image.txt
+
+      - name: V-07, premier démarrage
+        run: python3 outils/demarrer.py --demarrer 2>&1 | tee target/resultats/V-07-demarrage.txt
+
+      - name: V-08, NOVA dans le noyau
+        run: |
+          cargo build --release
+          python3 outils/integration.py --moteur target/release/nova 2>&1 | tee target/resultats/V-08-integration.txt
+
+      - name: Traces des démarrages, en cas d'échec
+        if: failure()
+        run: |
+          for trace in target/demarrage/*/trace.txt target/integration/*/*/trace.txt; do
+            if [ -f "$trace" ]; then
+              echo "== $trace"
+              tail -c 1200 "$trace"
+              cat "$(dirname "$trace")/qemu.txt"
+            fi
+          done > target/resultats/traces.txt
+
+      - *results
