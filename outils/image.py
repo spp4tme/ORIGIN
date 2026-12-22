@@ -26,7 +26,7 @@ PROGRAMME = "ORIGIN/INIT.NVC"  # programme lancé par le noyau, voir kernel/src/
 ORDRE = "ORIGIN/BOOT.TXT"  # ce que le noyau doit faire, voir kernel/src/main.rs
 # Essais de kernel/src/trial.rs, avec le programme NOVA de ceux qui en ont un.
 ESSAIS = {**dict.fromkeys(("panique", "instruction", "division", "page", "zero", "code", "constante", "donnee",
-                           "pile", "recursion", "horloge", "ecran", "memoire")), "temps": b"while true {}\n"}
+                           "pile", "recursion", "horloge", "ecran", "accueil", "memoire")), "temps": b"while true {}\n"}
 
 # Absences normales du noyau de contrôle. La cible UEFI fournit les premières et n'a pas
 # besoin des deux dernières. Toute autre absence serait un défaut du noyau.

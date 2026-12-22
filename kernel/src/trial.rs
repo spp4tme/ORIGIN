@@ -5,9 +5,9 @@ use core::hint::black_box;
 
 use origin_system::{Ink, Page, Surface};
 
-use crate::machine::{Memory, Screen, Serial, clock, provoke};
+use crate::machine::{Screen, Serial, clock, provoke};
 use crate::terminal::Terminal;
-use crate::{Boot, program};
+use crate::{Boot, program, welcome};
 
 /// Fait l'essai `name`. Une panne volontaire ne revient pas ici.
 pub fn run(name: &[u8], mut boot: Boot, serial: &mut Serial) -> Result {
@@ -24,7 +24,11 @@ pub fn run(name: &[u8], mut boot: Boot, serial: &mut Serial) -> Result {
         b"recursion" => _ = endless_recursion(0),
         b"horloge" => return measure_clock(serial),
         b"ecran" => return fill_screen(boot.screen, serial),
-        b"memoire" => return use_all_memory(&mut boot.memory, serial),
+        b"accueil" => return welcome::show(&mut boot, serial, clock::TICKS_PER_SECOND),
+        b"memoire" => {
+            let pages = welcome::number_every_page::<{ Page::EMPTY.0.len() }>(&mut boot.memory);
+            return writeln!(serial, "ORIGIN memoire {pages} pages pretees puis rendues");
+        }
         b"temps" => return program::report(boot.program, serial, program::Limit::Seconds(2)),
         _ => return writeln!(serial, "ORIGIN essai inconnu"),
     }
@@ -35,7 +39,13 @@ fn measure_clock(serial: &mut Serial) -> Result {
     let kept = provoke::unexpected_interrupt();
     let effect = if kept { "sans effet" } else { "NUISIBLE" };
     writeln!(serial, "ORIGIN interruption imprevue {effect}")?;
-    let ticks = clock::ticks_in_a_calendar_second();
+    let mut rhythm = clock::Rhythm::new();
+    let ticks = loop {
+        clock::wait();
+        if let Some(ticks) = rhythm.measure() {
+            break ticks;
+        }
+    };
     writeln!(serial, "ORIGIN horloge {ticks} tops par seconde")
 }
 
@@ -69,49 +79,8 @@ fn fill_screen(screen: Option<Screen>, serial: &mut Serial) -> Result {
     }
     terminal.refresh(true);
     writeln!(serial, "\nORIGIN ecran pret")?;
-    let end = clock::ticks() + SECONDS * clock::TICKS_PER_SECOND;
-    while clock::ticks() < end {
-        clock::wait();
-    }
+    clock::sleep(SECONDS * clock::TICKS_PER_SECOND);
     Ok(())
-}
-
-/// Emprunte toute la mémoire libre, numérote chaque page, relit les numéros et rend tout.
-/// Une page prêtée deux fois aurait perdu son premier numéro.
-fn use_all_memory(memory: &mut Memory, serial: &mut Serial) -> Result {
-    const BLOCKS: usize = 128;
-    let before = (memory.free_kib(), memory.largest());
-    let mut blocks: [Option<&'static mut [Page]>; BLOCKS] = [const { None }; BLOCKS];
-    let mut number = 0;
-    for block in &mut blocks {
-        let Some(pages) = memory.lend(memory.largest()) else {
-            break;
-        };
-        for page in pages.iter_mut() {
-            page.0.fill(number);
-            number += 1;
-        }
-        *block = Some(pages);
-    }
-    let left = memory.free_kib();
-    let lent = blocks.iter().flatten().flat_map(|pages| pages.iter());
-    let wrong = lent
-        .zip(0..)
-        .filter(|(page, number)| page.0.iter().any(|word| word != number))
-        .count();
-    let mut refused = 0;
-    for pages in blocks.into_iter().flatten() {
-        refused += u32::from(memory.give_back(pages).is_err());
-    }
-    let after = (memory.free_kib(), memory.largest());
-    if left == 0 && wrong == 0 && refused == 0 && after == before {
-        writeln!(serial, "ORIGIN memoire {number} pages pretees puis rendues")
-    } else {
-        writeln!(
-            serial,
-            "ORIGIN memoire FAUSSE : {left} Kio oublies, {wrong} pages perdues, {refused} blocs refuses, {before:?} puis {after:?}"
-        )
-    }
 }
 
 /// S'appelle jusqu'à épuiser la pile.

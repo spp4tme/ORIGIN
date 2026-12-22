@@ -72,6 +72,9 @@ IMAGES = {
     "ecran": Attente((REUSSI,), (
         *DEBUT, r"ORIGIN ecran \d+ x \d+", *("Ligne %d" % n for n in range(1, 61)), *(r"\x1b\[\d+m", ".{140,}") * 4,
         r"\x1b\[0m(Une ligne trop longue\. ){20}", "ORIGIN ecran pret", *FIN), scenario=ecran.verifier_essai),
+    "accueil": Attente((REUSSI,), (
+        *DEBUT, r"ORIGIN accueil 128 Mémoire : [1-9]\d* Mio disponibles",
+        r"ORIGIN accueil 256 Horloge : (9\d|10\d|110) tops par seconde", *FIN), scenario=ecran.verifier_accueil),
     "memoire": Attente((REUSSI,), (*DEBUT, r"ORIGIN memoire [1-9]\d* pages pretees puis rendues", *FIN)),
     "temps": Attente((REUSSI,), (*DEBUT, "ORIGIN programme [0-9A-F]{8}",
                                  "ORIGIN programme interrompu apres 2 s", *FIN)),
@@ -323,13 +326,17 @@ def demarrer(noms, choix, delai):
             " ou ".join(IMAGES[nom].verdicts) + "".join("\n  ? " + ligne for ligne in IMAGES[nom].trace))))
         for ligne in releves[:10]:
             print("  ! " + ligne)
-        for ligne in lignes_noyau(octets):
-            print("  | " + (ligne if len(ligne) < 200 else ligne[:200] + "…").replace("\x1b", "^"))
+        lignes = lignes_noyau(octets)
+        if attendu:  # l'essentiel suffit : ce que cette image a de particulier
+            lignes = [ligne for ligne in lignes[len(DEBUT):] if ligne and ligne not in FIN][-2:]
+        for ligne in lignes:
+            print("  | " + (ligne if len(ligne) < 160 else ligne[:160] + "…").replace("\x1b", "^"))
         messages = (dossier / "qemu.txt").read_bytes().decode("utf-8", "replace").strip()
         if messages:
             print("  QEMU : " + messages)
-        print("  Dossier : %s" % dossier.relative_to(image.RACINE))
-    print("\nDémarrage : %d image(s), %d écart(s)." % (len(noms), ecarts))
+        if not attendu:
+            print("  Dossier : %s" % dossier.relative_to(image.RACINE))
+    print("\nDémarrage : %d image(s), %d écart(s). Traces complètes dans target/demarrage." % (len(noms), ecarts))
     return 1 if ecarts else 0
 
 

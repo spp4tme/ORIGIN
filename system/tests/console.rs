@@ -5,52 +5,10 @@ mod common;
 use std::fmt::Write;
 
 use common::Random;
-use origin_system::{BACKGROUND, Color, Console, GLYPH_HEIGHT, GLYPH_WIDTH, Ink, Surface, glyph};
+use common::paper::Paper;
+use origin_system::{BACKGROUND, Color, Console, GLYPH_HEIGHT, GLYPH_WIDTH, Ink, glyph};
 
 const INKS: [Ink; 4] = [Ink::Text, Ink::Quiet, Ink::Accent, Ink::Error];
-
-/// Écran de papier, qui compte les points repeints.
-struct Paper {
-    width: usize,
-    height: usize,
-    points: Vec<Color>,
-    painted: usize,
-}
-
-impl Paper {
-    fn new(width: usize, height: usize) -> Self {
-        Paper {
-            width,
-            height,
-            points: vec![Color(0x12_3456); width * height],
-            painted: 0,
-        }
-    }
-
-    /// Vrai si la case dont le premier point est (x, y) montre ce signe.
-    fn shows(&self, x: usize, y: usize, sign: char, ink: Ink) -> bool {
-        glyph(sign).iter().enumerate().all(|(place, &part)| {
-            let (column, line) = (x + place % GLYPH_WIDTH, y + place / GLYPH_WIDTH);
-            let expected = BACKGROUND.covered_by(ink.color(), part);
-            self.points[line * self.width + column] == expected
-        })
-    }
-}
-
-impl Surface for Paper {
-    fn size(&self) -> (usize, usize) {
-        (self.width, self.height)
-    }
-
-    fn paint(&mut self, x: usize, y: usize, colors: &[Color]) {
-        assert!(
-            x + colors.len() <= self.width && y < self.height,
-            "hors de l'écran"
-        );
-        self.points[y * self.width + x..][..colors.len()].copy_from_slice(colors);
-        self.painted += colors.len();
-    }
-}
 
 #[test]
 fn the_screen_shows_the_last_lines() {
@@ -98,7 +56,8 @@ fn the_screen_shows_the_last_lines() {
             }
         }
     }
-    assert_eq!(paper.points[0], BACKGROUND, "le bord reste vide");
+    assert_eq!(paper.at(0, 0), BACKGROUND, "le bord reste vide");
+    assert_eq!(paper.lost, 0);
 }
 
 #[test]
@@ -142,6 +101,7 @@ fn a_tiny_screen_is_not_a_problem() {
         console.refresh(&mut paper);
         let expected = (usize::from(width == 30), usize::from(height == 40));
         assert_eq!(console.size(), expected);
+        assert_eq!(paper.lost, 0);
     }
 }
 

@@ -1,5 +1,9 @@
-//! Suite fixe de nombres (SplitMix64) : un échec se reproduit à l'identique.
+//! Outils partagés. Chaque fichier de tests n'en utilise qu'une partie.
+#![allow(dead_code)]
 
+pub mod paper;
+
+/// Suite fixe de nombres (SplitMix64) : un échec se reproduit à l'identique.
 pub struct Random(pub u64);
 
 impl Random {

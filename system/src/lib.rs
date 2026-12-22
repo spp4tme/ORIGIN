@@ -10,6 +10,7 @@ mod console;
 mod font;
 mod free_pages;
 mod memory_map;
+pub mod splash;
 mod surface;
 
 pub use address_space::{AddressSpace, OutOfTables, Rights};

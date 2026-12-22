@@ -2,7 +2,8 @@
 
 Le noyau envoie sur le port série une copie de ce qu'il écrit à l'écran, couleurs comprises.
 Ce témoin rejoue cette copie dans sa propre grille, redessine l'écran, puis le compare point
-par point à une capture de QEMU. Python 3.8+, bibliothèque standard.
+par point à une capture de QEMU. Il redessine de même l'écran de démarrage, d'après
+l'avancement annoncé. Python 3.8+, bibliothèque standard.
 
   py -3 outils/ecran.py                          éprouve le témoin avec des captures abîmées
   py -3 outils/ecran.py --montrer E.ppm E.png    convertit une capture et écrit son texte
@@ -20,6 +21,10 @@ TEXTE, DISCRET, ACCENT, ERREUR = 0xD8DEE9, 0x7D899C, 0x5FD3E6, 0xFF7D78
 ENCRES = {"0": TEXTE, "90": DISCRET, "96": ACCENT, "91": ERREUR}  # codes de couleur des terminaux
 MARGE, COLONNES, RANGEES = 10, 256, 72
 LARGEUR, HAUTEUR = dessin.LARGEUR, dessin.HAUTEUR
+# Écran de démarrage : hauteurs du nom et des deux lignes de texte, à partir du haut du logo.
+HAUT_NOM, HAUTS_LIGNES = 244, (318, 352)
+HAUT_ACCUEIL = HAUTS_LIGNES[-1] + HAUTEUR
+PERLE = 0xFFF0CF  # couleur du point lumineux
 VIDE = ("\0", TEXTE)
 
 
@@ -101,6 +106,42 @@ def dessiner(grille, police):
     return lignes + [vide] * (hauteur - len(lignes))
 
 
+def dessiner_accueil(taille, pas, lignes, police):
+    """Lignes de points de l'écran de démarrage : logo après tant de pas, nom, deux lignes de texte."""
+    largeur, hauteur = taille
+    haut = max(hauteur - HAUT_ACCUEIL, 0) // 2
+    image = [bytearray(octets(FOND) * largeur) for _ in range(hauteur)]
+
+    def encrer(x, y, encre, part):
+        place = image[y]
+        for i, sur in enumerate(octets(encre), 3 * x):
+            place[i] = (place[i] * (255 - part) + sur * part + 127) // 255
+
+    fichier, cote, rayon = dessin.logo(), dessin.COTE, dessin.HALO
+    tailles = (cote ** 2, cote ** 2, (2 * rayon + 1) ** 2, 2 * (dessin.TOUR + 1), 3 * dessin.TOUR,
+               dessin.HAUT_MOT * dessin.PAS_LETTRE * len(dessin.MOT))
+    anneau, ordre, halo, trajet, couleurs, nom = (
+        fichier[sum(tailles[:i]):sum(tailles[:i + 1])] for i in range(len(tailles)))
+    gauche = (largeur - cote) // 2
+    for place, passage in enumerate(ordre):
+        if passage < pas and anneau[place]:
+            teinte = int.from_bytes(couleurs[3 * passage:3 * passage + 3], "big")
+            encrer(gauche + place % cote, haut + place // cote, teinte, anneau[place])
+    for place, part in enumerate(halo):
+        if part:
+            encrer(gauche + trajet[2 * pas] - rayon + place % (2 * rayon + 1),
+                   haut + trajet[2 * pas + 1] - rayon + place // (2 * rayon + 1), PERLE, part)
+    large = dessin.PAS_LETTRE * len(dessin.MOT)
+    for place, part in enumerate(nom):
+        encrer((largeur - large) // 2 + place % large, haut + HAUT_NOM + place // large, TEXTE, part)
+    for (texte, encre), sous in zip(lignes, HAUTS_LIGNES):
+        for rang, signe in enumerate(texte):
+            for place, part in enumerate(police.get(signe, police["\ufffd"])):
+                encrer((largeur - len(texte) * LARGEUR) // 2 + rang * LARGEUR + place % LARGEUR,
+                       haut + sous + place // LARGEUR, encre, part)
+    return [bytes(ligne) for ligne in image]
+
+
 def lire_ppm(contenu):
     """Largeur, hauteur et lignes de points d'une capture."""
     entete = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", contenu)
@@ -117,6 +158,15 @@ def ecrire_ppm(lignes):
     return b"P6\n%d %d\n255\n" % (len(lignes[0]) // 3, len(lignes)) + b"".join(lignes)
 
 
+def points_faux(obtenues, attendues):
+    """Ligne et colonne de chaque point différent entre deux images de même taille."""
+    for y, (obtenue, attendue) in enumerate(zip(obtenues, attendues)):
+        if obtenue != attendue:
+            for x in range(len(attendue) // 3):
+                if obtenue[3 * x:3 * x + 3] != attendue[3 * x:3 * x + 3]:
+                    yield y, x
+
+
 def comparer(capture, grille, police):
     """Écarts entre une capture et la grille attendue, case par case."""
     largeur, hauteur, obtenues = lire_ppm(capture)
@@ -124,12 +174,9 @@ def comparer(capture, grille, police):
         return ["écran de %d x %d au lieu de %d x %d" % (largeur, hauteur, *grille.taille)]
     gauche, haut = grille.coin()
     cases = {}
-    for y, (obtenue, attendue) in enumerate(zip(obtenues, dessiner(grille, police))):
-        if obtenue != attendue:
-            for x in range(largeur):
-                if obtenue[3 * x:3 * x + 3] != attendue[3 * x:3 * x + 3]:
-                    case = (y - haut) // HAUTEUR, (x - gauche) // LARGEUR
-                    cases[case] = cases.get(case, 0) + 1
+    for y, x in points_faux(obtenues, dessiner(grille, police)):
+        case = (y - haut) // HAUTEUR, (x - gauche) // LARGEUR
+        cases[case] = cases.get(case, 0) + 1
     ecarts = []
     for (r, c), points in sorted(cases.items()):
         dedans = 0 <= r < grille.rangees and 0 <= c < grille.colonnes
@@ -153,13 +200,30 @@ def texte(capture, police):
     return "\n".join(rangees).rstrip("\n")
 
 
+def comparer_accueil(capture, pas, lignes, police):
+    """Écarts entre une capture et l'écran de démarrage attendu."""
+    largeur, hauteur, obtenues = lire_ppm(capture)
+    faux = list(points_faux(obtenues, dessiner_accueil((largeur, hauteur), pas, lignes, police)))
+    return ["%d points faux au pas %d, le premier ligne %d, colonne %d" % (len(faux), pas, *faux[0])] if faux else []
+
+
+def verifier_accueil(pilote):
+    """Compare l'écran de démarrage à son dessin, à chaque étape annoncée."""
+    version, etapes = pilote.attendre(r"\nORIGIN noyau (.+)\n").group(1), []
+    while not etapes or etapes[-1][1] < dessin.TOUR:
+        pas, texte = pilote.attendre(r"ORIGIN accueil (\d+) (.+)\n").groups()
+        lignes = ("Version " + version, DISCRET), (texte, TEXTE)
+        etapes.append((pilote.capturer("accueil-%s.ppm" % pas), int(pas), lignes))
+    police = lire_police()
+    return [ecart for etape in etapes for ecart in comparer_accueil(*etape, police)]
+
+
 def verifier_essai(pilote):
     """Compare l'écran de l'essai « ecran » à la copie reçue sur le port série."""
-    trace = pilote.attendre("\nORIGIN ecran pret\n")
+    taille, copie = pilote.attendre(r"\nORIGIN ecran (\d+ x \d+)\n((?:.*\n)*)ORIGIN ecran pret\n").groups()
     capture = pilote.capturer("ecran.ppm")
-    taille, copie = re.search(r"\nORIGIN ecran (\d+ x \d+)\n(.*)\nORIGIN ecran pret\n", trace, re.S).groups()
     grille, police = Grille(*map(int, taille.split(" x "))), lire_police()
-    grille.ecrire(copie)
+    grille.ecrire(copie[:-1])  # le retour à la ligne final sépare la copie de la suite
     grille.curseur = True
     absents = "".join(sorted(set(police) - set(copie) - {"\0", "\ufffd"}))
     return comparer(capture, grille, police) + (["signes jamais montrés : " + absents] if absents else [])
@@ -214,7 +278,18 @@ def eprouver():
         trouves = comparer(ecrire_ppm(lignes), grille, police)
         exiger(len(trouves) >= minimum and (minimum > 1 or len(trouves) == 1), "%s : %d écarts signalés" % (nom, len(trouves)))
     exiger(comparer(ecrire_ppm(juste[:-1]), grille, police), "une capture trop courte est acceptée")
-    return ecarts, len(defauts) + 2
+
+    attendu = 100, (("Version 1", DISCRET), ("Clavier : prêt", TEXTE))
+    accueils = {
+        "écran de démarrage juste": (*attendu, True),
+        "un pas de trop": (101, attendu[1], False),
+        "un accent perdu au démarrage": (100, (attendu[1][0], ("Clavier : pret", TEXTE)), False),
+        "deux lignes échangées": (100, attendu[1][::-1], False),
+    }
+    for nom, (pas, textes, accepte) in accueils.items():
+        capture = ecrire_ppm(dessiner_accueil((400, 380), pas, textes, police))
+        exiger((not comparer_accueil(capture, *attendu, police)) == accepte, nom)
+    return ecarts, len(defauts) + 2 + len(accueils)
 
 
 def main():

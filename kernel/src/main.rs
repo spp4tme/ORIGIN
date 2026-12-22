@@ -8,6 +8,7 @@ mod machine;
 mod program;
 mod terminal;
 mod trial;
+mod welcome;
 
 use core::fmt::{self, Write};
 use core::panic::PanicInfo;

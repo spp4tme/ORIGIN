@@ -4,6 +4,7 @@ QEMU appelle une prise ouverte ici, sur 127.0.0.1 seulement. Python 3.8+, biblio
 standard. Utilisé par outils/demarrer.py.
 """
 import json
+import re
 import socket
 import time
 from pathlib import Path
@@ -17,6 +18,7 @@ class Pilote:
         self.accueil = socket.create_server(("127.0.0.1", 0))
         self.options = ("-qmp", "tcp:127.0.0.1:%d" % self.accueil.getsockname()[1])
         self.lignes = None
+        self.lu = 0  # signes de la trace déjà parcourus par attendre
 
     def __enter__(self):
         return self
@@ -66,15 +68,18 @@ class Pilote:
         fichier = self.dossier / "trace.txt"
         return fichier.read_bytes().decode("utf-8", "replace").replace("\r", "") if fichier.is_file() else ""
 
-    def attendre(self, texte):
-        """Attend que la trace contienne ce texte, puis rend la trace."""
-        while texte not in self.trace():
+    def attendre(self, motif):
+        """Attend ce motif dans la suite de la trace. Rend la correspondance, au sens de re."""
+        while True:
+            trouve = re.compile(motif).search(self.trace(), self.lu)
+            if trouve:
+                self.lu = trouve.end()
+                return trouve
             try:
                 self.reste()
             except TimeoutError:
-                raise TimeoutError("« %s » n'est jamais apparu" % texte.strip()) from None
+                raise TimeoutError("« %s » n'est jamais apparu" % motif.strip()) from None
             time.sleep(0.05)
-        return self.trace()
 
     def capturer(self, nom):
         """Fige la machine le temps de photographier son écran. Rend l'image PPM."""

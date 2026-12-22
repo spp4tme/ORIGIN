@@ -283,3 +283,13 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - **Sans écran**, comme en validation automatique, le noyau continue sur le port série.
 - `cargo test -p origin-system --no-run` : RÉUSSI. Cinq tests de plus NON EXÉCUTÉS ici, soit 75 attendus sur GitHub.
 - **Prochain geste.** Lire l'exécution de cet envoi, puis le logo et l'écran de démarrage (SYS-10).
+
+### 2026-12-22 14:26 UTC | S01 | SYS-09, clôture, puis SYS-10, écran de démarrage
+
+- [Exécution n°13](https://github.com/spp4tme/ORIGIN/actions/runs/51079856464), commit `ba30883` : RÉUSSI, code 0. 75 tests sous Windows et sous Linux, seize images, neuf programmes, 0 octet inexpliqué entre les deux noyaux. L'essai `ecran` y réussit aussi avec QEMU 8.2.2 et un autre micrologiciel.
+- **Défaut du compte rendu.** La dernière ligne des démarrages y manquait. GitHub garde 4 096 octets par résultat, et la coupe comptait des signes : les accents la dépassaient. Coupe refaite en octets. Le lanceur n'écrit plus que l'essentiel pour une image réussie.
+- **SYS-10, écrit.** Logo dessiné par `outils/dessin.py` : un point lumineux trace un anneau. `system/src/splash.rs` le peint, `kernel/src/welcome.rs` mène les vérifications. Rien n'est simulé : le point avance quand la mémoire a été prêtée, relue et rendue, puis quand l'horloge a été comparée au calendrier.
+- **Preuve.** Essai `accueil` : `outils/ecran.py` redessine l'écran à partir de l'étape annoncée. Captures identiques point par point, à mi-chemin et logo fini. RÉUSSI au premier démarrage.
+- **Témoin éprouvé** avec quatre dessins de plus : un juste, puis un pas de trop, un accent perdu, deux lignes échangées. Tous jugés comme prévu.
+- Dix-sept images démarrées sur PC-A : RÉUSSI, 0 écart. `cargo test --no-run`, Clippy : RÉUSSI. Trois tests de plus NON EXÉCUTÉS ici, soit 78 attendus sur GitHub.
+- **Prochain geste.** Lire l'exécution de cet envoi, puis le clavier (SYS-11).

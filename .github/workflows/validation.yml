@@ -114,7 +114,8 @@ jobs:
           for trace in sorted(pathlib.Path("target/resultats").glob("*.txt")):
               texte = trace.read_text(encoding="utf-8", errors="replace")
               texte = re.sub(r"\x1b\[[0-9;?=]*[A-Za-z]", "", texte)
-              texte = re.sub(r"(?m)^(test .* ok|running \d+ tests?|)\n", "", texte).strip()[-3900:]
+              texte = re.sub(r"(?m)^(test .* ok|running \d+ tests?|)\n", "", texte).strip()
+              texte = texte.encode()[-3900:].decode("utf-8", "ignore")  # GitHub en garde 4096 octets
               for signe, code in ("%", "%25"), ("\r", "%0D"), ("\n", "%0A"):
                   texte = texte.replace(signe, code)
               print("::notice title=%s::%s" % (trace.stem, texte))

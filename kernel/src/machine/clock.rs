@@ -32,18 +32,50 @@ pub fn ticks() -> u64 {
     TICKS.load(Ordering::Relaxed)
 }
 
-/// Mesure les tops entre deux secondes de l'horloge du calendrier. Elle a sa propre
-/// source de temps : l'accord des deux prouve que le minuteur bat au bon rythme.
-pub fn ticks_in_a_calendar_second() -> u64 {
-    fn wait_for_next_second() -> u64 {
-        let second = calendar_second();
-        while calendar_second() == second {
-            wait();
-        }
-        ticks()
+/// Attend ce nombre de tops, processeur au repos.
+pub fn sleep(duration: u64) {
+    let end = ticks() + duration;
+    while ticks() < end {
+        wait();
     }
-    let start = wait_for_next_second();
-    wait_for_next_second() - start
+}
+
+/// Compte les tops d'une seconde de l'horloge du calendrier. Elle a sa propre source de
+/// temps : l'accord des deux prouve que le minuteur bat au bon rythme.
+pub struct Rhythm {
+    second: u8,
+    /// Top du dernier coup d'œil au calendrier.
+    seen: u64,
+    /// Top où la seconde en cours a commencé, si ce début a été observé.
+    start: Option<u64>,
+}
+
+impl Rhythm {
+    pub fn new() -> Self {
+        Rhythm {
+            second: calendar_second(),
+            seen: ticks(),
+            start: None,
+        }
+    }
+
+    /// Donne la mesure dès qu'une seconde entière est passée. À appeler à chaque top : un
+    /// coup d'œil tardif manque le changement de seconde, et la mesure recommence.
+    pub fn measure(&mut self) -> Option<u64> {
+        const LATE: u64 = 3;
+        let (second, now) = (calendar_second(), ticks());
+        let late = now - self.seen >= LATE;
+        self.seen = now;
+        if second == self.second {
+            return None;
+        }
+        self.second = second;
+        let start = self.start.take().filter(|_| !late);
+        if start.is_none() && !late {
+            self.start = Some(now);
+        }
+        start.map(|start| now - start)
+    }
 }
 
 fn calendar_second() -> u8 {

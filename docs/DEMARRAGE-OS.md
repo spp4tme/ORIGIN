@@ -43,6 +43,7 @@ La commande compile le noyau deux fois depuis un dossier vide, compare les deux 
 | `recursion.img` | Le noyau et l'ordre de s'appeler sans fin | Vérifier que la pile ne déborde pas ailleurs |
 | `memoire.img` | Le noyau et l'ordre de tout emprunter | Vérifier que chaque page libre se prête et se rend |
 | `ecran.img` | Le noyau et l'ordre de remplir l'écran | Comparer l'affichage à un second dessin |
+| `accueil.img` | Le noyau et l'ordre de montrer l'écran de démarrage | Comparer le logo à son dessin, à chaque étape |
 | `horloge.img` | Le noyau et l'ordre de mesurer son horloge | Comparer deux sources de temps du PC |
 | `temps.img` | Le noyau et une boucle sans fin | Vérifier qu'il l'arrête après 2 secondes |
 | `vide.img` | Rien | Vérifier que le lanceur ne croit pas un succès sans noyau |
@@ -83,7 +84,7 @@ QEMU enregistre le port série dans `trace.txt`. Le lanceur lit ce fichier et n'
 | RÉUSSI | Les lignes attendues, dans l'ordre et une seule fois, puis une extinction dans le délai |
 | TRACE INCORRECTE | La VM s'éteint sans cette trace exacte : ligne absente, répétée ou imprévue |
 
-Verdicts attendus : RÉUSSI pour `origin.img`, `ecran.img`, `memoire.img`, `horloge.img` et `temps.img`, PANIQUE pour `panique.img`, FAUTE pour les images de fautes, DÉLAI DÉPASSÉ pour `vide.img`, où le micrologiciel attend en vain de quoi démarrer. Après une panique ou une faute, la dernière ligne de la trace doit aussi être celle prévue.
+Verdicts attendus : RÉUSSI pour `origin.img`, `ecran.img`, `accueil.img`, `memoire.img`, `horloge.img` et `temps.img`, PANIQUE pour `panique.img`, FAUTE pour les images de fautes, DÉLAI DÉPASSÉ pour `vide.img`, où le micrologiciel attend en vain de quoi démarrer. Après une panique ou une faute, la dernière ligne de la trace doit aussi être celle prévue.
 
 `py -3 outils/demarrer.py` éprouve le lanceur sans QEMU, avec un faux processus qui joue une trentaine de situations : trace vide, trace d'un essai précédent, marqueur répété ou cité dans une autre ligne, panique, blocage, erreur, fichier manquant.
 
@@ -144,6 +145,15 @@ py -3 outils/ecran.py
 ```
 
 Cette commande éprouve le témoin avec des captures abîmées. Pour voir une capture et son texte : `py -3 outils/ecran.py --montrer CAPTURE.ppm IMAGE.png`. Pour voir la police : `py -3 outils/dessin.py --planche IMAGE.png`.
+
+### Écran de démarrage
+
+Un point lumineux fait le tour du logo et trace l'anneau derrière lui. Il n'avance que lorsqu'une vérification réelle est finie :
+
+1. **Mémoire.** Chaque page libre est prêtée, numérotée, relue puis rendue.
+2. **Horloge.** Le minuteur est comparé à une seconde entière de l'horloge du calendrier. Cette mesure se fait pendant le tracé.
+
+Chaque étape franchie s'écrit aussi dans la trace, avec le nombre de pas du point sur les 256 d'un tour : `ORIGIN accueil 128 Mémoire : 200 Mio disponibles`. Le témoin redessine l'écran à partir de cette seule ligne.
 
 ## Programme embarqué
 

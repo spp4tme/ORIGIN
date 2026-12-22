@@ -1,4 +1,4 @@
-"""Dessine la police d'ORIGIN OS et la range dans system/assets.
+"""Dessine la police et le logo d'ORIGIN OS, puis les range dans system/assets.
 
 Chaque signe est tracé à la plume, puis adouci. Seules les quatre opérations et la racine
 carrée servent : le résultat est le même octet pour octet sur toutes les machines.
@@ -209,7 +209,7 @@ def traces():
     return tous
 
 
-def segments(chemin):
+def segments(chemin, plume=PLUME):
     """Suite de segments, avec leur demi-épaisseur. Un point est un segment sans longueur."""
     ici = None
     for commande, nombres in lire(chemin):
@@ -217,7 +217,7 @@ def segments(chemin):
         if commande == "P":
             yield points[0], points[0], POINT
         elif commande == "L":
-            yield ici, points[0], PLUME
+            yield ici, points[0], plume
         elif commande == "C":
             depart, precedent = ici, ici
             for pas in range(1, 13):
@@ -225,7 +225,7 @@ def segments(chemin):
                 u = 1 - t
                 suivant = tuple(u * u * u * depart[i] + 3 * u * u * t * points[0][i] + 3 * u * t * t * points[1][i]
                                 + t * t * t * points[2][i] for i in (0, 1))
-                yield precedent, suivant, PLUME
+                yield precedent, suivant, plume
                 precedent = suivant
         ici = points[-1]
 
@@ -238,13 +238,16 @@ def distance(x, y, debut, fin):
     return math.sqrt(ex * ex + ey * ey)
 
 
-def encrer(chemin, largeur=LARGEUR, hauteur=HAUTEUR):
+def part(valeur):
+    """Part d'un carré couverte par l'encre : de 0 à 1, ramenée de 0 à 255."""
+    return int(255 * max(0.0, min(1.0, valeur)) + 0.5)
+
+
+def encrer(chemin, largeur=LARGEUR, hauteur=HAUTEUR, plume=PLUME):
     """Part de chaque carré couverte par la plume, de 0 à 255, ligne par ligne."""
-    traits = list(segments(chemin))
-    return bytes(
-        int(255 * max(0.0, min(1.0, max((rayon + 0.5 - distance(x, y, debut, fin) for debut, fin, rayon in traits),
-                                        default=0.0))) + 0.5)
-        for y in range(hauteur) for x in range(largeur))
+    traits = list(segments(chemin, plume))
+    return bytes(part(max((rayon + 0.5 - distance(x, y, debut, fin) for debut, fin, rayon in traits), default=0.0))
+                 for y in range(hauteur) for x in range(largeur))
 
 
 def police():
@@ -256,6 +259,80 @@ def police():
     if len(set(points.values())) != len(points) - 1:
         raise ValueError("deux signes ont le même dessin")
     return b"".join(struct.pack("<H", ord(signe)) + points[signe] for signe in sorted(points))
+
+
+# Logo : un anneau ouvert en haut à droite, et un point lumineux dans l'ouverture. Au
+# démarrage, le point fait le tour et trace l'anneau derrière lui.
+COTE, RAYON, EPAISSEUR = 224, 78, 6.0  # carré du logo, rayon et demi-épaisseur de l'anneau
+TOUR = 256  # pas dans un tour complet
+OUVERTURE = 15  # pas laissés vides de chaque côté du point
+HALO, PERLE = 30, 8.5  # rayons du halo et du point
+COULEURS = (0x7B61FF, 0x3D8BFF, 0x5FD3E6)  # le long de l'anneau, du début à la fin
+MOT, HAUT_MOT, PAS_LETTRE, ZOOM_LETTRE = "ORIGIN", 44, 50, 3.0
+
+
+def directions():
+    """Cosinus et sinus de chaque pas, à partir du haut à droite, dans le sens des aiguilles.
+
+    Un tour coupé en deux huit fois, avec la seule racine carrée.
+    """
+    c, s = 0.0, 1.0  # un quart de tour
+    for _ in range(6):
+        c, s = math.sqrt((1 + c) / 2), math.sqrt((1 - c) / 2)
+    diagonale = math.sqrt(0.5)
+    liste = [(diagonale, -diagonale)]
+    while len(liste) < TOUR:
+        x, y = liste[-1]
+        liste.append((x * c - y * s, x * s + y * c))
+    return liste
+
+
+def logo():
+    """Fichier du logo : anneau, ordre du tracé, halo, trajet du point, couleurs et mot."""
+    tour, centre = directions(), (COTE - 1) / 2
+    bouts = [(centre + RAYON * tour[pas][0], centre + RAYON * tour[pas][1]) for pas in (OUVERTURE, TOUR - OUVERTURE)]
+    anneau, ordre = bytearray(), bytearray()
+    for y in range(COTE):
+        for x in range(COTE):
+            dx, dy = x - centre, y - centre
+            # Pas dont la direction précède celle de ce carré, trouvé en huit comparaisons.
+            pas = 0
+            for bond in (128, 64, 32, 16, 8, 4, 2, 1):
+                cx, cy = tour[pas + bond]
+                devant = tour[pas][0] * dy - tour[pas][1] * dx >= 0
+                apres = cx * dy - cy * dx >= 0
+                # Au premier essai l'angle atteint un demi-tour : un seul côté suffit.
+                if (not devant) if bond == 128 else apres:
+                    pas += bond
+            ordre.append(pas)
+            if OUVERTURE <= pas < TOUR - OUVERTURE:
+                ecart = abs(math.sqrt(dx * dx + dy * dy) - RAYON)
+            else:
+                ecart = min(distance(x, y, bout, bout) for bout in bouts)
+            anneau.append(part(EPAISSEUR + 0.5 - ecart))
+    halo = bytearray()
+    for y in range(-HALO, HALO + 1):
+        for x in range(-HALO, HALO + 1):
+            d = math.sqrt(x * x + y * y)
+            lueur = max(0.0, 1 - d / HALO)
+            halo.append(part(max(PERLE + 0.5 - d, 0.55 * lueur * lueur)))
+    trajet = bytes(int(centre + RAYON * axe + 0.5) for pas in range(TOUR + 1) for axe in tour[pas % TOUR])
+    couleurs = bytearray()
+    for pas in range(TOUR):
+        rang, reste = divmod(pas * 2, TOUR)
+        for decalage in (16, 8, 0):
+            debut, fin = (COULEURS[rang + i] >> decalage & 255 for i in (0, 1))
+            couleurs.append((debut * (TOUR - reste) + fin * reste) // TOUR)
+    mot = [encrer(agrandir(SIGNES[lettre]), PAS_LETTRE, HAUT_MOT, 1.7) for lettre in MOT]
+    lettres = b"".join(dessin[y * PAS_LETTRE:(y + 1) * PAS_LETTRE] for y in range(HAUT_MOT) for dessin in mot)
+    return bytes(anneau + ordre + halo + trajet + couleurs) + lettres
+
+
+def agrandir(chemin):
+    """Grande lettre, centrée dans sa case."""
+    gauche, haut = PAS_LETTRE / 2 - 4 * ZOOM_LETTRE, HAUT_MOT / 2 - 8.5 * ZOOM_LETTRE
+    return " ".join(commande + " ".join(repr((gauche, haut)[i % 2] + n * ZOOM_LETTRE) for i, n in enumerate(nombres))
+                    for commande, nombres in lire(chemin))
 
 
 def png(largeur, hauteur, rangees):
@@ -304,7 +381,7 @@ def main():
         planche(choix.planche)
         return 0
     ecarts = 0
-    for nom, contenu in (("font.bin", police()),):
+    for nom, contenu in (("font.bin", police()), ("logo.bin", logo())):
         chemin = DOSSIER / nom
         if choix.ecrire:
             chemin.write_bytes(contenu)

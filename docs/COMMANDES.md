@@ -85,7 +85,7 @@ Résultat de référence : `Lanceur : 35 situations, 0 écart(s).`, code 0, en s
 py -3 outils/ecran.py
 ```
 
-Résultat de référence : `Témoin de l'écran : 10 captures, 0 écart(s).`, code 0. Il compare des captures justes ou abîmées au dessin attendu. `py -3 outils/dessin.py` vérifie de même que les dessins rangés sont à jour.
+Résultat de référence : `Témoin de l'écran : 14 captures, 0 écart(s).`, code 0. Il compare des captures justes ou abîmées au dessin attendu. `py -3 outils/dessin.py` vérifie de même que les dessins rangés sont à jour.
 
 ```powershell
 py -3 outils/integration.py
@@ -133,7 +133,7 @@ Sur une machine qui en a le droit, donc pas PC-A. Les commandes complètes sont 
 
 | Commande | Résultat de référence sur GitHub |
 | --- | --- |
-| `cargo test` | 75 tests réussis, sous Windows et sous Linux |
+| `cargo test` | 78 tests réussis, sous Windows et sous Linux |
 | `cargo run -q -p nova -- run examples/tours.nova` | `42` |
 | `cargo run -q -p nova -- run examples/premiers.nova` | Les nombres premiers de `2` à `29`, puis `10` |
 | `cargo run -q -p nova -- run --budget 38 examples/compte-a-rebours.nova` | `3`, `2`, `1`, puis `erreur[B301]` en `2:1`, code 4. Avec 39 étapes, aucune erreur |
