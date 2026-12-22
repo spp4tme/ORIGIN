@@ -1,15 +1,15 @@
 # ORIGIN | Point de reprise
 
-Cible : AUCUNE
+Cible : SYS-07
 
 ## Session S01, PC-A, branche `main`
 
 - La demande d'Anthony est livrée : un ORIGIN OS utilisable, de SYS-04 à SYS-14. Écran, logo, clavier, terminal, programmes NOVA, lanceur Windows. Le mode automatique reste.
 - Pour le voir : double-clic sur `ORIGIN.cmd`. Mode d'emploi : [ORIGIN-OS](ORIGIN-OS.md).
 
-**Premier geste.** Demander à Anthony le résultat de V-09 et la suite voulue, puis passer le lot choisi en `EN_COURS`.
+**Premier geste.** Demander à Anthony le résultat de V-09 et la suite voulue, puis passer le lot choisi en `EN_COURS`. Rien n'est commencé.
 
-- SYS-07 : plusieurs programmes à la fois, première marche vers l'isolation. Fiche prête.
+- SYS-07, proposé : plusieurs programmes à la fois, première marche vers l'isolation. Fiche prête.
 - NOVA-10 : proposer les fonctions du langage.
 - EVE-04 : exercices à boucles pour EVE.
 
