@@ -53,3 +53,19 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Écarté.** Des bibliothèques d'analyse syntaxique, de ligne de commande ou de sérialisation. Le langage est assez petit pour s'en passer, et la VM doit de toute façon vivre sans bibliothèque standard.
 - **Conséquences.** La construction fonctionne hors ligne. Un peu plus de code est écrit à la main, mais il reste entièrement lisible dans le dépôt.
 - **À revoir si** un besoin précis coûte nettement plus cher à écrire qu'à importer.
+
+## D-008 | Adopté le 2026-12-22 | Règles de NOVA-0 laissées ouvertes par le contrat de départ
+
+- **Problème.** Le lancement demandait de fixer l'ordre des étapes, le sort d'une erreur tardive, les mots réservés et les bornes.
+- **Choix.** Tout le programme est contrôlé avant la première sortie. Une erreur d'exécution conserve les affichages déjà faits. Une seule erreur est signalée, dans un ordre fixe. Toute écriture sans signification est refusée et les mots des versions futures sont réservés dès maintenant.
+- **Écarté.** Retenir les sorties jusqu'au succès complet. Dans le noyau, une ligne envoyée sur le port série ne peut pas être reprise, les deux environnements auraient donc divergé.
+- **Conséquences.** Deux moteurs peuvent être comparés au caractère près, erreurs comprises. Les bornes (taille, imbrication, variables) donnent à la VM une mémoire connue d'avance.
+- **À revoir si** la correction assistée d'EVE gagne à recevoir plusieurs erreurs à la fois, ou si une borne gêne un vrai programme.
+
+## D-009 | Adopté le 2026-12-22 | Un témoin indépendant en Python
+
+- **Problème.** Des attentes écrites par la même main que le moteur peuvent contenir la même erreur.
+- **Choix.** `outils/temoin_nova0.py`, seconde implémentation écrite depuis le contrat seul, avec une autre méthode d'analyse et des entiers sans limite. Il vérifie le corpus, puis se compare au moteur Rust sur des programmes tirés au hasard.
+- **Écarté.** Une relecture manuelle seule, impossible à rejouer.
+- **Conséquences.** Le témoin reste figé sur NOVA-0. Il n'a pas à suivre le langage.
+- **À revoir si** NOVA change de contrat : décider alors d'un nouveau témoin ou d'un autre contrôle indépendant.

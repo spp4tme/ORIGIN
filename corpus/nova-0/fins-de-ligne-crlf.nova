@@ -1,0 +1,2 @@
+let tours = 6;
+print(tours * 7);

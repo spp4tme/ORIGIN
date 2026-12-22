@@ -24,6 +24,16 @@ Aucun prérequis. Elles ne modifient rien.
 | `git status --short --branch` | `## main...origin/main` | `not a git repository` : mauvais répertoire |
 | `py -3 outils/relais.py` | Code 0, « Registre et cible cohérents » | Code 1 : écart de suivi décrit. Code 2 : document illisible |
 
+### Vérifier le contrat NOVA-0 sans moteur Rust
+
+Prérequis : Python 3.8 ou plus.
+
+```powershell
+py -3 outils/temoin_nova0.py
+```
+
+Résultat de référence : `Corpus NOVA-0 : 79 cas, 0 écart(s).`, code 0. En cas d'écart, l'outil affiche le cas, l'attente et ce qu'il a obtenu. L'erreur est alors dans `corpus/nova-0/attendus.tsv`, dans le contrat ou dans le témoin.
+
 ### Changer de machine
 
 GitHub sert de relais entre PC-A et PC-B. Avant de travailler :

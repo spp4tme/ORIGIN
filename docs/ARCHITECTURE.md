@@ -37,6 +37,7 @@ Trois façons d'exécuter, à ne pas confondre :
 | Compilateur | Arbre vérifié | Octets `.nvc` | `crates/nova` | Prévu, NOVA-04 |
 | VM NOVA | Octets `.nvc` et mémoire prêtée par l'appelant | Valeurs affichées ou erreur | `crates/nova-vm` | Prévue, NOVA-05 |
 | Commande `nova` | Arguments et fichiers | Sorties, diagnostics, code de retour | `crates/nova` | Prévue, NOVA-02 |
+| Témoin NOVA-0 | Corpus ou programmes au hasard | Écarts avec les attentes ou le moteur | `outils/temoin_nova0.py` | Existe |
 | Correcteur EVE | Fragment candidat | Verdict motivé | `crates/eve-bench` | Prévu, EVE-01 |
 | Générateur EVE | Consigne publique | Fragment candidat | À définir | Prévu, EVE-02 |
 | Noyau ORIGIN OS | Image contenant un `.nvc` | Sortie série | À définir | Prévu, OS-02 puis INT-01 |

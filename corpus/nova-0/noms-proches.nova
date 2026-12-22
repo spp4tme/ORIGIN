@@ -1,0 +1,5 @@
+let let1 = 1;
+let Let = 2;
+let printer = 3;
+let _x = 4;
+print(let1 + Let * printer - _x);

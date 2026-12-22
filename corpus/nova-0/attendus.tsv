@@ -1,0 +1,80 @@
+cas	resultat	position	sortie	intention
+produit	ok	-	42\n	Premier calcul
+produit-autre-valeur	ok	-	63\n	Le résultat suit la valeur
+tours-6	ok	-	42\n	Exemple de référence
+tours-9	ok	-	63\n	Même programme avec 9 tours
+priorite-produit	ok	-	14\n	* avant +
+parentheses	ok	-	20\n	Les parenthèses changent l'ordre
+soustraction-gauche	ok	-	4\n	De gauche à droite à priorité égale
+soustraction-parenthesee	ok	-	8\n	Contre-exemple du cas précédent
+priorites-melangees	ok	-	-16\n	2*3 + 4*5 - 6*7
+resultat-negatif	ok	-	-7\n	Une soustraction peut être négative
+produit-negatif	ok	-	-42\n	Produit d'un négatif
+zero	ok	-	0\n	Le chiffre 0 seul est bien écrit
+programme-vide	ok	-	-	Aucun octet
+espaces-seuls	ok	-	-	Aucun jeton
+plusieurs-affichages	ok	-	1\n2\n3\n	Ordre des affichages
+une-seule-ligne	ok	-	42\n13\n	Plusieurs instructions par ligne
+sans-espaces	ok	-	42\n	Les espaces sont facultatifs
+expression-sur-plusieurs-lignes	ok	-	42\n	Une instruction peut couvrir plusieurs lignes
+fin-sans-saut-de-ligne	ok	-	42\n	Dernière ligne sans LF
+fins-de-ligne-crlf	ok	-	42\n	Fichier Windows, sortie en LF
+bom-en-tete	ok	-	42\n	BOM ajouté par PowerShell 5.1
+tabulations	ok	-	42\n	Tabulation comme séparateur
+variable-dans-variable	ok	-	16\n	Une déclaration lit les précédentes
+noms-proches	ok	-	3\n	Majuscules distinctes, noms commençant par un mot réservé
+entier-maximal	ok	-	9223372036854775807\n	Plus grand entier écrit
+entier-minimal	ok	-	-9223372036854775808\n	Plus petit entier, atteint par calcul
+mot-64-caracteres	ok	-	42\n	Longueur maximale d'un nom
+imbrication-64	ok	-	7\n	Imbrication maximale
+encodage-invalide	N102	2:7	-	Octet Latin-1 dans un fichier UTF-8
+caractere-inattendu	N201	1:9	-	Symbole inconnu
+division-absente	N201	1:10	-	La division n'existe pas
+lettre-accentuee	N201	1:8	-	Noms en lettres sans accent
+espace-insecable	N201	1:8	-	Espace insécable collé depuis un texte
+retour-chariot-seul	N201	1:11	-	CR sans LF
+bom-au-milieu	N201	1:10	-	BOM ailleurs qu'en tête
+zero-superflu	N202	1:7	-	007
+entier-colle-a-un-mot	N202	1:7	-	12abc
+entier-trop-grand	N203	1:7	-	Un de plus que le maximum
+entier-mal-ecrit-et-trop-grand	N202	1:7	-	N202 l'emporte sur N203
+mot-65-caracteres	N204	1:5	-	Un caractère de trop
+point-virgule-manquant	N302	1:13	-	Signalé en fin de ligne, pas à la suivante
+point-virgule-manquant-fin	N302	1:10	-	Fin du fichier
+point-virgule-manquant-crlf	N302	2:13	-	Lignes comptées avec CR LF
+parenthese-non-refermee	N302	1:14	-	Il manque la parenthèse de print
+parenthese-non-refermee-fin	N302	1:12	-	Point d'insertion malgré les lignes vides
+parenthese-en-trop	N302	1:9	-	Point-virgule attendu à la place
+expression-vide	N303	1:7	-	print()
+operande-manquant	N303	1:11	-	Opérateur sans suite
+operande-manquant-fin	N303	1:12	-	Opérateur puis fin du fichier
+moins-unaire	N303	1:7	-	Pas de signe unaire
+deux-valeurs-sans-operateur	N302	1:8	-	6 7
+nom-manquant	N304	1:5	-	let sans nom
+nom-manquant-fin	N304	1:4	-	let puis fin du fichier
+mot-reserve-comme-nom	N304	1:5	-	while est réservé
+mot-reserve-dans-expression	N303	1:7	-	true est réservé
+egal-manquant	N302	1:6	-	let a 5
+parenthese-ouvrante-manquante	N302	1:6	-	print 42
+affectation-sans-let	N301	2:1	-	Une variable ne change pas
+instruction-vide	N301	1:10	-	Point-virgule isolé
+imbrication-65	N305	1:71	-	La 65e parenthèse
+nom-inconnu	N401	1:7	-	Variable absente
+nom-avant-declaration	N401	1:7	-	Lecture avant déclaration
+nom-dans-sa-declaration	N401	1:9	-	Visible seulement après
+redeclaration	N402	2:5	-	Doublon
+redeclaration-puis-inconnu	N402	2:5	-	Le nom déclaré est contrôlé en premier
+casse-differente	N401	2:7	-	Tours n'est pas tours
+bom-puis-erreur	N401	1:7	-	Le BOM ne décale pas les colonnes
+aucune-sortie-si-refus	N401	2:7	-	print(1) ne doit pas s'exécuter
+jetons-avant-syntaxe	N201	2:9	-	Le jeton fautif passe avant le ; oublié ligne 1
+syntaxe-avant-noms	N302	2:9	-	Le ; oublié passe avant le nom inconnu ligne 1
+noms-avant-execution	N401	2:7	-	Le nom inconnu passe avant le débordement ligne 1
+debordement-addition	N501	1:27	-	Maximum + 1
+debordement-soustraction	N501	1:31	-	En dessous du minimum
+debordement-multiplication	N501	1:18	-	2^32 * 2^31 vaut 2^63
+debordement-minimal-oppose	N501	2:15	-	Minimum * -1
+debordement-intermediaire	N501	1:27	-	Refusé même si la suite revient dans l'intervalle
+debordement-a-gauche-dabord	N501	1:27	-	L'opérande gauche est calculé en premier
+debordement-variable-inutile	N501	2:32	5\n	Une variable jamais lue est quand même calculée
+sorties-avant-debordement	N501	3:27	1\n2\n	Les affichages déjà faits restent acquis

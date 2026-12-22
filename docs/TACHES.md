@@ -5,8 +5,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | ID | Statut | Dépendances | Résultat à démontrer |
 | --- | --- | --- | --- |
 | ORG-01 | VALIDE | - | Environnement identifié, suivi opérationnel et architecture initiale |
-| NOVA-01 | PRET | ORG-01 | Grammaire et exemples de référence de NOVA-0 |
-| NOVA-02 | ATTENTE | NOVA-01 | Premier calcul depuis un vrai fichier, erreurs comprises |
+| NOVA-01 | VALIDE | ORG-01 | Grammaire et exemples de référence de NOVA-0 |
+| NOVA-02 | PRET | NOVA-01 | Premier calcul depuis un vrai fichier, erreurs comprises |
 | NOVA-03 | ATTENTE | NOVA-02 | Démo tours, tests positifs et négatifs, guide vérifié |
 | NOVA-04 | ATTENTE | NOVA-03 | Format .nvc versionné et compilation reproductible |
 | NOVA-05 | ATTENTE | NOVA-04 | Machine virtuelle bornée et comparaison à la référence |
@@ -54,6 +54,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 3. Écrire des cas de référence avec les résultats attendus, notamment 42, 63, 14, 20 et 4 selon le prompt de lancement. Ajouter les erreurs d’identifiant, de syntaxe et de dépassement de capacité.
 
 **Preuve.** Vérification manuelle de la concordance entre grammaire, exemples et attentes, documentée dans le journal. Ce contrôle ne valide pas l’interpréteur. Si Rust manque, les jeux de cas peuvent tout de même être préparés.
+
+**État.** VALIDE le 2026-12-22, voir l'entrée NOVA-01 du [journal](JOURNAL.md). Livrés : [contrat](NOVA-0.md), `examples/tours.nova`, 79 cas dans `corpus/nova-0/`, témoin `outils/temoin_nova0.py`. Aucun moteur Rust n'est concerné par cette preuve.
 
 ## NOVA-02 | Première exécution réelle
 

@@ -30,3 +30,12 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - `git push --force-with-lease` : RÉUSSI. Arbre final identique avant et après. Aucune mention restante dans `git log`.
 - **Repères.** Le commit du kit cité plus haut (`5fc35e8`) est désormais `8419a1d`. ORG-01 est `a5bed1f`.
 - **Règle durable.** Inscrite dans `CLAUDE.md` et appliquée par `.claude/settings.json`.
+
+### 2026-12-22 09:34 UTC | S01 | NOVA-01
+
+- **Changement.** `docs/NOVA-0.md`, `examples/tours.nova`, `corpus/nova-0/` (79 programmes et `attendus.tsv`), `outils/temoin_nova0.py`. Décisions D-008 et D-009.
+- **Méthode.** Attentes calculées à la main depuis le contrat, puis confrontées au témoin Python. Aucun moteur Rust n'existait.
+- `py -3 outils/temoin_nova0.py` (PowerShell, racine) : RÉUSSI, `79 cas, 0 écart(s)`, code 0.
+- Contrôle négatif sur une copie faussée, deux attentes modifiées et un fichier orphelin : RÉUSSI, 3 écarts plantés, 3 détectés.
+- **Limite.** Cette preuve porte sur le contrat et le corpus, pas sur l'interpréteur.
+- **Prochain geste.** NOVA-02, premier calcul par un exécutable Rust.
