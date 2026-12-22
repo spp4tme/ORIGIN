@@ -110,6 +110,38 @@ py -3 outils/temoin_nova0.py --comparer target/release/nova.exe --essais 2000
 
 **Si ça échoue.** Le test du corpus affiche tous les écarts d'un coup, avec l'attente et la valeur obtenue. Le témoin affiche le programme fautif, son avis et celui du moteur. Dans les deux cas, chercher la règle dans [NOVA-0](NOVA-0.md) : si le moteur la respecte, c'est le témoin ou l'attente qui a tort. Un même tirage se rejoue avec `--graine 1`.
 
+### V-03 | Bytecode `.nvc` (NOVA-04)
+
+**Prérequis.** V-02 réussie, Python.
+
+```powershell
+cargo test -p nova --test bytecode
+```
+
+```powershell
+py -3 outils/temoin_nvc.py
+```
+
+À la main, traduire l'exemple et regarder ses octets :
+
+```powershell
+cargo run -q -p nova -- compile examples/tours.nova target/tours.nvc
+```
+
+```powershell
+Format-Hex target/tours.nvc
+```
+
+**Attendu.**
+
+- Tests Rust : `4 passed; 0 failed`.
+- Témoin : `Format NVC-1 : 36 programmes valides, 38 fichiers invalides, 0 écart(s).`
+- Octets : ceux de l'exemple dans [NVC-1](NVC-1.md), suivis de `65 CB 52 FC`. 59 octets en tout.
+
+**En dépendent.** La machine virtuelle, puis l'exécution d'un programme dans le noyau.
+
+**Si ça échoue.** Le test affiche les octets attendus et obtenus pour chaque programme. Repérer le premier octet différent et chercher sa place dans le tableau « Fichier » de [NVC-1](NVC-1.md). Un écart sur les quatre derniers octets seulement désigne la somme de contrôle. Un écart dans les positions désigne l'analyseur. Ailleurs, c'est la traduction.
+
 ## Diagnostic
 
 ### Un test Rust échoue
@@ -143,6 +175,7 @@ cargo test -p nova nom_du_test -- --nocapture
 | [ ] | Machine préparée, versions notées dans [COMMANDES](COMMANDES.md) | ORG-01 | Toute la suite |
 | [ ] | V-01, premier calcul | NOVA-02 | V-02 |
 | [ ] | V-02, langage NOVA-0 complet | NOVA-03 | V-03 et le correcteur EVE |
+| [ ] | V-03, bytecode | NOVA-04 | V-04 |
 
 ## Consigner un résultat
 

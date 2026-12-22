@@ -16,7 +16,7 @@ Les étapes décrivent les résultats recherchés. Les statuts sont dans [le reg
 
 **INT-01.** Intégrer le bytecode à l’image. Pour chacun des deux programmes, reconstruire l’image, démarrer une VM neuve et vérifier la ligne de sortie du noyau. Contrôler qu’une image ou une sortie obsolète ne peut pas faire passer le test. La première intégration s’exécute dans le noyau, sans prétendre fournir une isolation utilisateur.
 
-**Avancement** au 2026-12-22. Plan de démarrage du noyau écrit (OS-01). Bytecode, machine virtuelle et noyau à développer.
+**Avancement** au 2026-12-22. Format `.nvc` et son témoin testés. Compilateur développé, compilé, vérifié statiquement et en attente de validation à domicile (NOVA-04). Machine virtuelle en cours (NOVA-05). Plan de démarrage du noyau écrit (OS-01), noyau à développer.
 
 ## 3. Une IA dont on peut évaluer les propositions
 

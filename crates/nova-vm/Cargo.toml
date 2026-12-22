@@ -1,0 +1,10 @@
+[package]
+name = "nova-vm"
+description = "Format .nvc et machine virtuelle NOVA, sans bibliothèque standard"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

@@ -8,8 +8,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | NOVA-01 | VALIDE | ORG-01 | Grammaire et exemples de référence de NOVA-0 | oui | - | oui | oui |
 | NOVA-02 | A_VALIDER | NOVA-01 | Premier calcul depuis un vrai fichier, erreurs comprises | oui | oui | oui | non |
 | NOVA-03 | A_VALIDER | NOVA-02 | Démo tours, tests positifs et négatifs, guide vérifié | oui | oui | oui | non |
-| NOVA-04 | PRET | NOVA-03 | Format .nvc versionné et compilation reproductible | non | non | non | non |
-| NOVA-05 | ATTENTE | NOVA-04 | Machine virtuelle bornée et comparaison à la référence | non | non | non | non |
+| NOVA-04 | A_VALIDER | NOVA-03 | Format .nvc versionné et compilation reproductible | oui | oui | oui | partiel |
+| NOVA-05 | EN_COURS | NOVA-04 | Machine virtuelle bornée et comparaison à la référence | non | non | non | non |
 | OS-01 | PRET | ORG-01 | Image x86-64 reproductible et plan de démarrage | plan | non | non | non |
 | OS-02 | ATTENTE | OS-01 | Nouveau démarrage QEMU et trace série vérifiée | non | non | non | non |
 | INT-01 | ATTENTE | OS-02, NOVA-05 | Même calcul sur l’hôte et le noyau pour deux programmes | non | non | non | non |
@@ -104,6 +104,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 3. Écrire le compilateur en Rust et la commande `nova compile`. Comparer ses octets à ceux du corpus.
 
 **Preuve.** Le compilateur Rust produit exactement les octets attendus pour chaque programme valide, deux compilations donnent le même fichier, et un source refusé ne produit aucun fichier.
+
+**État.** A_VALIDER le 2026-12-22. Testé sur PC-A : le contrat [NVC-1](NVC-1.md), son exemple et le corpus, par le témoin Python `outils/temoin_nvc.py`. Compilé et vérifié statiquement, jamais exécuté : le paquet `crates/nova-vm` (format), le compilateur et `nova compile`. À lancer : V-03 de la [validation à domicile](VALIDATION_MAISON.md).
 
 ## NOVA-05 | Machine virtuelle bornée
 

@@ -73,3 +73,13 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - Commandes PowerShell de préparation du guide essayées : RÉUSSI. Le témoin rend 42, 63 et N401 en 1:7 sur les fichiers produits. L'exemple d'origine est intact.
 - **État.** Comportement du moteur Rust : NON TESTÉ. Validation V-02 préparée.
 - **Prochain geste.** NOVA-04, contrat du format `.nvc`.
+
+### 2026-12-22 10:03 UTC | S01 | NOVA-04
+
+- **Changement.** Contrat `docs/NVC-1.md`, témoin `outils/temoin_nvc.py`, corpus `corpus/nvc-1/` (36 fichiers valides, 38 invalides), paquet `crates/nova-vm` (format), compilateur `crates/nova/src/compiler.rs`, commande `nova compile`, 4 tests. Décision D-012.
+- **Méthode.** Exemple du contrat et attentes des fichiers invalides écrits à la main, puis confrontés au témoin : 0 écart dès le premier passage.
+- `py -3 outils/temoin_nvc.py` (racine) : RÉUSSI, code 0. Pire pile de NOVA-0 mesurée : 131 valeurs. Les 59 fichiers tronqués et les 472 bits inversés de l'exemple sont tous refusés.
+- Contrôles négatifs sur une copie : attente faussée, exemple faussé, borne faussée. RÉUSSI, les trois sont détectés.
+- `cargo check`, `clippy -D warnings`, `test --no-run`, `build --release`, `fmt --check` : RÉUSSI. La valeur de référence du CRC-32 est vérifiée par le compilateur à chaque construction.
+- **État.** Format testé par le témoin. Compilateur Rust : NON TESTÉ. Validation V-03 préparée.
+- **Prochain geste.** NOVA-05, chargement contrôlé puis exécution.

@@ -5,3 +5,10 @@ version = 4
 [[package]]
 name = "nova"
 version = "0.1.0"
+dependencies = [
+ "nova-vm",
+]
+
+[[package]]
+name = "nova-vm"
+version = "0.1.0"

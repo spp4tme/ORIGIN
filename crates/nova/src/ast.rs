@@ -1,5 +1,7 @@
 //! Représentation en arbre d'un programme NOVA.
 
+pub use nova_vm::Operator;
+
 use crate::diagnostic::Position;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,21 +46,4 @@ pub struct Operation {
     /// Emplacement de l'opérateur, pour signaler un débordement.
     pub position: Position,
     pub operand: Expression,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Operator {
-    Add,
-    Subtract,
-    Multiply,
-}
-
-impl Operator {
-    pub const fn symbol(self) -> char {
-        match self {
-            Operator::Add => '+',
-            Operator::Subtract => '-',
-            Operator::Multiply => '*',
-        }
-    }
 }

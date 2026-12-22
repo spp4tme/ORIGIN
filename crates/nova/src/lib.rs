@@ -1,15 +1,17 @@
-//! Langage NOVA-0 : analyse et interpréteur de référence.
+//! Langage NOVA-0 : analyse, interpréteur de référence et compilateur.
 //!
-//! Le contrat est `docs/NOVA-0.md`. Cette bibliothèque ne lit aucun fichier et
+//! Les contrats sont `docs/NOVA-0.md` et `docs/NVC-1.md`. Cette bibliothèque ne lit aucun fichier et
 //! n'écrit sur aucun terminal, seule la commande `nova` le fait.
 
 pub mod ast;
+mod compiler;
 pub mod diagnostic;
 mod interpreter;
 mod lexer;
 mod names;
 mod parser;
 
+pub use compiler::compile;
 pub use interpreter::{RunError, interpret};
 pub use lexer::{MAX_SOURCE_BYTES, MAX_WORD_CHARS};
 pub use names::MAX_VARIABLES;

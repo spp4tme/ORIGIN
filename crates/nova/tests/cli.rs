@@ -1,25 +1,15 @@
 //! Vérifie le vrai exécutable : flux, codes de retour et fichiers réels.
 
+mod common;
+
 use std::fs;
-use std::path::PathBuf;
-use std::process::{Command, Output};
+use std::process::Output;
 
-fn nova(arguments: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_nova"))
-        .args(arguments)
-        .output()
-        .expect("l'exécutable nova doit démarrer")
-}
+use common::{nova, project, stderr, write_temporary};
 
-/// Écrit un source dans le dossier temporaire de Cargo et l'exécute.
 fn run_source(name: &str, source: &[u8]) -> Output {
-    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
-    fs::write(&path, source).expect("écriture du source de test");
-    nova(&["run", path.to_str().expect("chemin lisible")])
-}
-
-fn stderr(output: &Output) -> String {
-    String::from_utf8(output.stderr.clone()).expect("les messages sont en UTF-8")
+    let path = write_temporary(name, source);
+    nova(&["run".as_ref(), path.as_os_str()])
 }
 
 #[test]
@@ -64,8 +54,8 @@ fn missing_file_is_a_reading_error() {
 
 #[test]
 fn reference_example_follows_the_number_of_laps() {
-    let example = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/tours.nova");
-    let output = nova(&["run", example]);
+    let example = project("examples/tours.nova");
+    let output = nova(&["run".as_ref(), example.as_os_str()]);
     assert_eq!(
         (output.stdout.as_slice(), output.status.code()),
         (&b"42\n"[..], Some(0))

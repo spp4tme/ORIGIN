@@ -46,7 +46,9 @@ NOVA-0 connaît les entiers de 64 bits, les variables qui ne changent pas, `+`, 
 | --- | --- | --- | --- | --- | --- |
 | Contrat NOVA-0, corpus et témoin Python | oui | sans objet | oui | oui | Acquis |
 | Interpréteur NOVA et commande `nova` | oui | oui | oui | non | En attente de validation à domicile |
-| Bytecode et machine virtuelle | non | non | non | non | À développer |
+| Format `.nvc`, corpus et témoin Python | oui | sans objet | oui | oui | Acquis |
+| Compilateur vers `.nvc` | oui | oui | oui | non | En attente de validation à domicile |
+| Machine virtuelle | non | non | non | non | En cours |
 | Noyau ORIGIN OS | plan | non | non | non | À développer |
 | Correcteur EVE | non | non | non | non | À développer |
 
@@ -57,9 +59,10 @@ Le détail par lot est dans [le registre](docs/TACHES.md). Les tests à lancer s
 | Chemin | Contenu |
 | --- | --- |
 | `crates/nova` | Analyse du langage, interpréteur de référence, commande `nova` |
-| `corpus/nova-0` | 79 programmes et leurs résultats attendus |
+| `crates/nova-vm` | Format `.nvc`, sans bibliothèque standard |
+| `corpus` | 79 programmes NOVA et leurs résultats, 74 fichiers `.nvc` valides ou non |
 | `examples` | Programmes de démonstration |
-| `outils` | Contrôle du suivi et témoin indépendant du langage |
+| `outils` | Contrôle du suivi et témoins indépendants |
 | `docs` | Contrats, architecture, décisions, suivi |
 
 Pour reprendre le développement avec Claude Code, lire [LIREMOI](LIREMOI.md), puis [le point de reprise](docs/REPRISE.md).

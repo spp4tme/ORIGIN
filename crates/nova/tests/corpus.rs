@@ -1,13 +1,14 @@
 //! Rejoue `corpus/nova-0/` par la bibliothèque, puis par l'exécutable.
 //!
-//! Les attentes viennent de `attendus.tsv`, écrit avant tout moteur. Chaque test
-//! relève tous les écarts avant d'échouer, pour qu'un seul lancement suffise.
+//! Les attentes viennent de `attendus.tsv`, écrit avant tout moteur.
+
+mod common;
 
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
+use common::{assert_no_gap, nova, project, table};
 use nova::RunError;
 
 struct Case {
@@ -21,7 +22,7 @@ struct Case {
 
 impl Case {
     fn path(&self) -> PathBuf {
-        corpus().join(format!("{}.nova", self.name))
+        project(&format!("corpus/nova-0/{}.nova", self.name))
     }
 
     fn exit_code(&self) -> i32 {
@@ -33,26 +34,24 @@ impl Case {
     }
 }
 
-fn corpus() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/nova-0")
-}
-
 fn cases() -> Vec<Case> {
-    let table = fs::read_to_string(corpus().join("attendus.tsv")).expect("table des attentes");
-    let parse = |line: &str| {
-        let columns: Vec<&str> = line.split('\t').collect();
-        assert_eq!(columns.len(), 5, "cinq colonnes attendues dans : {line}");
+    let case = |[name, result, position, output, _]: [String; 5]| {
+        let output = if output == "-" {
+            String::new()
+        } else {
+            output.replace("\\n", "\n")
+        };
         Case {
-            name: columns[0].into(),
-            result: columns[1].into(),
-            position: columns[2].into(),
-            output: match columns[3] {
-                "-" => String::new(),
-                text => text.replace("\\n", "\n"),
-            },
+            name,
+            result,
+            position,
+            output,
         }
     };
-    table.lines().skip(1).map(parse).collect()
+    table("corpus/nova-0/attendus.tsv")
+        .into_iter()
+        .map(case)
+        .collect()
 }
 
 /// Résultat, position et sortie, dans la forme de la table.
@@ -75,34 +74,23 @@ fn observe(source: &[u8]) -> (String, String, String) {
     )
 }
 
-fn assert_no_gap(gaps: &[String], total: usize) {
-    assert!(
-        gaps.is_empty(),
-        "{} écart(s) sur {total} cas :\n{}",
-        gaps.len(),
-        gaps.join("\n")
-    );
-}
-
 #[test]
 fn every_program_is_described_and_every_description_has_a_program() {
     let described: BTreeSet<String> = cases().into_iter().map(|case| case.name).collect();
-    let present: BTreeSet<String> = fs::read_dir(corpus())
+    let stem = |path: &Path| {
+        path.file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+    };
+    let present: BTreeSet<String> = fs::read_dir(project("corpus/nova-0"))
         .expect("dossier du corpus")
         .map(|entry| entry.expect("entrée lisible").path())
         .filter(|path| {
             path.extension()
                 .is_some_and(|extension| extension == "nova")
         })
-        .map(|path| {
-            path.file_stem()
-                .expect("nom de fichier")
-                .to_string_lossy()
-                .into_owned()
-        })
+        .filter_map(|path| stem(&path))
         .collect();
     assert_eq!(described, present);
-    assert!(!described.is_empty());
 }
 
 #[test]
@@ -133,11 +121,7 @@ fn executable_matches_the_reference_corpus() {
     let mut gaps = Vec::new();
     for case in &cases {
         let path = case.path();
-        let run = Command::new(env!("CARGO_BIN_EXE_nova"))
-            .arg("run")
-            .arg(&path)
-            .output();
-        let run = run.expect("l'exécutable nova doit démarrer");
+        let run = nova(&["run".as_ref(), path.as_os_str()]);
         let message = String::from_utf8_lossy(&run.stderr);
         let first_line = match case.result.as_str() {
             "ok" => String::new(),

@@ -36,6 +36,14 @@ py -3 outils/temoin_nova0.py
 
 Résultat de référence : `Corpus NOVA-0 : 79 cas, 0 écart(s).`, code 0. En cas d'écart, l'outil affiche le cas, l'attente et ce qu'il a obtenu. L'erreur est alors dans `corpus/nova-0/attendus.tsv`, dans le contrat ou dans le témoin.
 
+### Vérifier le format `.nvc` sans moteur Rust
+
+```powershell
+py -3 outils/temoin_nvc.py
+```
+
+Résultat de référence : `Format NVC-1 : 36 programmes valides, 38 fichiers invalides, 0 écart(s).`, code 0. L'outil contrôle l'exemple du contrat, les deux tables de `corpus/nvc-1`, les bornes, tous les fichiers tronqués et tous les bits inversés de l'exemple. Après un changement voulu du contrat, `--ecrire-corpus` recrée les tables : relire alors le différentiel Git avant de l'accepter.
+
 ### Compiler et contrôler NOVA
 
 Prérequis : Rust 1.85 ou plus. Aucune dépendance à télécharger.

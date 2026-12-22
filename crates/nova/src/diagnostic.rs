@@ -1,18 +1,7 @@
 //! Erreurs du langage. Codes et positions sont fixés par `docs/NOVA-0.md`,
 //! le texte des messages est libre.
 
-/// Emplacement d'un caractère. Lignes et colonnes commencent à 1.
-///
-/// Le source est borné à 64 Kio, un `u32` suffit donc toujours.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Position {
-    pub line: u32,
-    pub column: u32,
-}
-
-impl Position {
-    pub const START: Position = Position { line: 1, column: 1 };
-}
+pub use nova_vm::Position;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Code {

@@ -88,3 +88,11 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Écarté.** Contourner ou désactiver la protection de Windows. Attendre PC-B sans rien développer.
 - **Risque accepté.** Une erreur trouvée dans un lot ancien peut en toucher plusieurs. Les validations se font donc dans l'ordre, de la couche la plus basse à la plus haute.
 - **À revoir si** PC-A obtient une exception ou si tout le développement passe sur PC-B.
+
+## D-012 | Adopté le 2026-12-22 | Un bytecode sans saut, contrôlé en une seule passe
+
+- **Problème.** Le noyau exécutera des fichiers venus d'ailleurs, un jour écrits par EVE. Il doit pouvoir les refuser avant d'afficher quoi que ce soit.
+- **Choix.** Huit instructions à opérandes de taille fixe, une pile, des variables écrites une seule fois et dans l'ordre. Un parcours unique prouve que la pile, les variables et les positions sont cohérentes. Contrat dans [NVC-1](NVC-1.md).
+- **Écarté.** Des entiers de taille variable, plus compacts mais avec plusieurs écritures possibles du même nombre. Des positions mêlées aux instructions, qui auraient alourdi le code exécuté. Une somme cryptographique : le CRC-32 suffit contre une corruption, et le contrôle du code protège du reste.
+- **Conséquences.** Conditions, boucles et fonctions demanderont des sauts, donc une version 2 du format et un contrôle plus riche. Un fichier de version inconnue est refusé, il suffit de recompiler le source.
+- **À revoir** avec NOVA-06.

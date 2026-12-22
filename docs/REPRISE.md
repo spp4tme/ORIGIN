@@ -1,18 +1,18 @@
 # ORIGIN | Point de reprise
 
-Cible : NOVA-04
+Cible : NOVA-05
 
 ## Situation
 
 - Constat du 2026-12-22, session S01, PC-A (poste de travail), racine du projet, branche `main`.
-- Testé : NOVA-01, contrat, corpus de 79 cas et témoin Python.
-- Compilé, NON TESTÉ : NOVA-02 et NOVA-03, tout le langage NOVA-0. PC-A n'a pas le droit de lancer ce qu'il compile, voir D-011.
-- Écrit : plan de démarrage du noyau, `docs/DEMARRAGE-OS.md`.
+- Testé : contrat NOVA-0 et format NVC-1, par les témoins Python `outils/temoin_nova0.py` et `outils/temoin_nvc.py`.
+- Compilé, NON TESTÉ : langage NOVA-0 et compilateur vers `.nvc` (NOVA-02 à NOVA-04). PC-A n'a pas le droit de lancer ce qu'il compile, voir D-011.
+- En cours : machine virtuelle dans `crates/nova-vm/src`, commandes `nova exec` et `nova dump`.
 
 ## Prochain geste
 
 - **Sur une machine autorisée (PC-B)** : suivre `docs/VALIDATION_MAISON.md` dans l'ordre, en commençant par V-01.
-- **Sur PC-A** : NOVA-04. Écrire le contrat `docs/NVC-1.md`, puis le témoin Python du format, puis le compilateur. Voir la fiche dans `docs/TACHES.md`.
+- **Sur PC-A** : NOVA-05. Écrire `program.rs` (contrôle du fichier) et `machine.rs` (exécution), puis les comparer au corpus. Succès : `cargo test --no-run` et Clippy passent.
 
 ## Changer de machine
 
