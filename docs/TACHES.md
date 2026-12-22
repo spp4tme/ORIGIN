@@ -36,8 +36,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | SYS-12 | VALIDE | SYS-10, SYS-11 | Terminal qui reste ouvert, avec ses sept commandes | oui | oui | oui | oui |
 | SYS-13 | VALIDE | SYS-12 | Programmes NOVA lancés depuis le terminal, interrompus au clavier | oui | oui | oui | oui |
 | SYS-14 | VALIDE | SYS-13 | ORIGIN OS démarré sous Windows d'un double-clic | oui | - | oui | oui |
-| SYS-07 | EN_COURS | SYS-05, SYS-06 | Plusieurs programmes NOVA à la fois, une erreur n'arrête que le sien | oui | oui | oui | oui |
-| SYS-08 | ATTENTE | SYS-07 | Programmes sans les droits du noyau, appels système contrôlés | non | non | non | non |
+| SYS-07 | VALIDE | SYS-05, SYS-06 | Plusieurs programmes NOVA à la fois, une erreur n'arrête que le sien | oui | oui | oui | oui |
+| SYS-08 | EN_COURS | SYS-07 | Programmes sans les droits du noyau, appels système contrôlés | non | non | non | non |
 | SYS-01 | ATTENTE | SYS-08 | Temps, mémoire, tâches et isolation : réunit SYS-04 à SYS-08 | non | non | non | non |
 | SYS-02 | ATTENTE | SYS-01, SYS-13 | Fichiers modifiables, shell complet et programmes utilisateurs | non | non | non | non |
 | SYS-03 | ATTENTE | SYS-02, NOVA-07 | Migration vérifiée d’un premier composant en NOVA | non | non | non | non |
@@ -375,4 +375,19 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Pas démontré.** Aucune isolation par le processeur : c'est SYS-08. Au vrai clavier : fiche V-09, NON TESTÉ.
 
-**État.** EN_COURS depuis le 2026-12-22, session S02, sur PC-B. Tout réussit ici, il reste à lire l'exécution de GitHub.
+**État.** VALIDE le 2026-12-22, [exécution n°21](https://github.com/spp4tme/ORIGIN/actions/runs/51173220024) et PC-B. Preuves au [journal](JOURNAL.md), entrées SYS-07.
+
+## SYS-08 | Programmes sans les droits du noyau
+
+**But.** Le processeur lui-même empêche un programme de toucher au noyau ou à un autre programme. Le contrat est [SEPARATION](SEPARATION.md).
+
+1. **Sur le PC.** Droit « utilisateur » dans les tables de pages, tables d'une tâche à côté de celles du noyau, lecture du fichier de l'exécuteur, demandes et refus. Chacun comparé à un modèle naïf.
+2. **Première tâche au niveau 3.** Un programme de sonde lit son propre niveau de privilège et revient au noyau.
+3. **NOVA au niveau 3.** `run`, `start` et la validation automatique passent par l'exécuteur. Le noyau ne lit plus de bytecode.
+4. **Plusieurs tâches.** Les démonstrations de SYS-07 rejouées, lecture et écriture croisées refusées.
+5. **Fautes.** Chaque faute d'une sonde n'arrête que la sonde. Celles du noyau gardent leur diagnostic.
+6. **Nettoyage.** Pages, numéros et registres repris après chaque fin, aucun reste chez la tâche suivante. Consommation comparée au repos et en charge.
+
+**Preuve.** Une image dont l'exécuteur est remplacé par une sonde hostile. Pendant chaque tentative, un calcul témoin continue jusqu'à son résultat et le terminal répond. QEMU, interrogé de l'extérieur, confirme le niveau 3 et les pages accessibles.
+
+**État.** EN_COURS depuis le 2026-12-22, session S02, sur PC-B.

@@ -406,3 +406,10 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - `cargo test --no-fail-fast` : 111 réussis, 0 échec. `cargo fmt --check`, Clippy hôte et noyau : RÉUSSI. Vingt-quatre images, `ouvrir.py --essai` avec quatre programmes, neuf programmes INT-01 avec `nova`, comparaisons à `nova.exe`, banc EVE, onze témoins et outils : 0 écart.
 - **Deux attentes corrigées dans les outils.** `stop -1` répond que les numéros commencent à 1. Deux commandes de plus dans l'historique du scénario `interactif`.
 - **Prochain geste.** Envoyer, lire l'exécution de GitHub, clore SYS-07, puis écrire la fiche SYS-08.
+
+### 2026-12-22 21:31 UTC | S02 | SYS-07 validé par GitHub, SYS-08 ouvert
+
+- **Preuve.** [Exécution n°21](https://github.com/spp4tme/ORIGIN/actions/runs/51173220024), commit `9f157e6` : RÉUSSIE. 111 tests Rust sous Windows et sous Linux, vingt-quatre images comme prévu dans QEMU sous Linux, quatre programmes dans l'image du lanceur, neuf programmes INT-01, onze outils à 0 écart. Noyaux de Windows et de Linux : 272 384 octets, 0 octet inexpliqué.
+- SYS-07 passe à `VALIDE`.
+- **SYS-08, contrat écrit avant le code** : `docs/SEPARATION.md`. L'exécuteur est un programme séparé au niveau 3, cinq services, la mémoire et les fautes ont chacune un propriétaire.
+- **Prochain geste.** Droit « utilisateur » et tables d'une tâche dans `system/src/address_space.rs`, comparés à un processeur naïf.

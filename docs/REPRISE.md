@@ -1,6 +1,6 @@
 # ORIGIN | Point de reprise
 
-Cible : SYS-07
+Cible : SYS-08
 
 ## Session S02, PC-B, branche `main`
 
@@ -8,13 +8,13 @@ Cible : SYS-07
 - Ordre retenu : SYS-07, SYS-08, SYS-01, NOVA-10, NOVA-11, puis NOVA utilisable hors du système, EVE-04, consolidation, NOVA-12 et NOVA-13.
 - PC-B exécute les tests Rust, `nova.exe` et le noyau dans QEMU.
 
-**Fait.** SYS-07 est écrit et réussit sur PC-B : 111 tests, vingt-quatre images, démonstration `taches`, `ORIGIN.cmd --demo`. Preuves au [journal](JOURNAL.md).
+**Fait.** SYS-07 est validé, `.\ORIGIN.cmd --demo` le montre. Le contrat de SYS-08 est écrit : [SEPARATION](SEPARATION.md).
 
-**Prochain geste.** Lire l'exécution de GitHub pour cet envoi, `py -3 outils/validation.py --attendre --detail`. Si elle réussit, passer SYS-07 à `VALIDE` et ouvrir SYS-08 : sa fiche, puis les droits « utilisateur » dans `system/src/address_space.rs`.
+**Prochain geste.** Étape 1 de la fiche SYS-08 : droit « utilisateur » et tables d'une tâche dans `system/src/address_space.rs`, puis lecture de l'exécuteur, mémoire d'une tâche et services, toujours dans `system`. Contrôle : `cargo test -p origin-system`.
 
 ## Situation
 
-- Validés et exécutés : NOVA-01 à NOVA-05, NOVA-08, NOVA-09, OS-01, OS-02, SYS-04 à SYS-06, SYS-09 à SYS-14, INT-01, EVE-01, CI-01.
+- Validés et exécutés : NOVA-01 à NOVA-05, NOVA-08, NOVA-09, OS-01, OS-02, SYS-04 à SYS-07, SYS-09 à SYS-14, INT-01, EVE-01, CI-01.
 - Contrôles du noyau : `py -3 outils/demarrer.py --demarrer`, `py -3 outils/integration.py --moteur target/release/nova.exe`, `py -3 outils/ouvrir.py --essai`.
 - PC-A ne lance ni `nova.exe` ni les tests Rust, GitHub les exécute : `py -3 outils/validation.py --attendre --detail`, après chaque envoi de code.
 - `origin_uefi.py`, à la racine de PC-A, appartient à Anthony et n'est pas dans le dépôt.
