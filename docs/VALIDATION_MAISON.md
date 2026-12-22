@@ -10,7 +10,7 @@ PC-A compile le projet mais n'a pas le droit de lancer ce qu'il compile. GitHub 
 | V-07, premier démarrage | - | Réussi, QEMU 8.2.2 | À faire, QEMU pour Windows |
 | V-08, NOVA dans le noyau | - | Réussi | À faire, QEMU pour Windows |
 
-Dernier résultat lu : [exécution n°7](https://github.com/spp4tme/ORIGIN/actions/runs/51059857398), 2026-12-22. Pour connaître le plus récent :
+Dernier résultat lu : [exécution n°8](https://github.com/spp4tme/ORIGIN/actions/runs/51066477963), 2026-12-22. Pour connaître le plus récent :
 
 ```powershell
 py -3 outils/validation.py
@@ -325,9 +325,9 @@ py -3 outils/image.py --construire
 
 **Attendu.**
 
-- `Constructeur d'image : 6 volumes relus, 0 écart(s).`
-- Trois images et leur empreinte, puis `Images : deux constructions comparées, 0 écart(s).` Celle de `vide.img` est la même sur toutes les machines : `5db84269068294b75b9f68273465b74964a6a2a17237fb38ce71e1f5ad385f32`.
-- Une empreinte de noyau, à noter au journal. Avec la même version de Rust, une autre machine du même système retrouve la même. Avec Rust 1.100.1 et le code de NOVA-09 : `ac8ef1bd…` sous Windows, `5d091995…` sous Linux.
+- `Constructeur d'image : 7 volumes relus, 0 écart(s).`
+- Sept images et leur empreinte, puis `Images : deux constructions comparées, 0 écart(s).` Celle de `vide.img` est la même sur toutes les machines : `5db84269068294b75b9f68273465b74964a6a2a17237fb38ce71e1f5ad385f32`.
+- Une empreinte de noyau, à noter au journal. Avec la même version de Rust, une autre machine du même système retrouve la même. Avec Rust 1.100.1 et le code de SYS-04 : `e11c110b…` sous Windows, `074fffc6…` sous Linux.
 
 Entre Windows et Linux, seuls changent les séparateurs de chemins et l'empreinte interne (D-016). Pour comparer deux noyaux octet par octet : `py -3 outils/image.py --comparer A.efi B.efi`.
 
@@ -356,9 +356,9 @@ py -3 outils/demarrer.py --demarrer
 
 **Attendu.**
 
-- `Lanceur : 18 situations, 0 écart(s).`
-- `origin : RÉUSSI` avec ses quatre lignes, `panique : PANIQUE` avec le fichier et la ligne de la panique, `vide : DÉLAI DÉPASSÉ` au bout de 30 secondes.
-- `Démarrage : 3 image(s), 0 écart(s).`
+- `Lanceur : 31 situations, 0 écart(s).`
+- `origin : RÉUSSI` avec ses quatre lignes, `panique : PANIQUE` avec le fichier et la ligne de la panique, `instruction`, `division`, `page` et `pile` : FAUTE avec le nom de la faute, `vide : DÉLAI DÉPASSÉ` au bout de 30 secondes.
+- `Démarrage : 7 image(s), 0 écart(s).`
 - Noter au journal la version de QEMU, la durée d'`origin` et la mémoire annoncée.
 
 **En dépendent.** L'exécution de NOVA dans le noyau (INT-01), puis les fautes du processeur (SYS-04) et la suite du système.
@@ -453,7 +453,7 @@ cargo test -p nova nom_du_test -- --nocapture
 
 Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat attendu.
 
-### Sur GitHub, cochée d'après l'exécution n°7
+### Sur GitHub, cochée d'après l'exécution n°8
 
 - [x] **V-01, premier calcul** (NOVA-02). Débloque V-02.
   - [x] Bibliothèque : 13 tests
@@ -476,12 +476,12 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
   - [x] Banc avec `nova` : 48 candidats, 0 écart
   - [x] Réponse écrite à la main acceptée
 - [x] **V-06, image du noyau** (OS-01). Débloque V-07.
-  - [x] Constructeur : 6 volumes, 0 écart
+  - [x] Constructeur : 7 volumes, 0 écart
   - [x] Deux constructions identiques avec la cible UEFI
   - [x] Empreinte du noyau notée au journal
 - [x] **V-07, premier démarrage** (OS-02). Débloque INT-01 et SYS-01.
-  - [x] Lanceur : 18 situations, 0 écart
-  - [x] `origin` : RÉUSSI, `panique` : PANIQUE, `vide` : DÉLAI DÉPASSÉ
+  - [x] Lanceur : 31 situations, 0 écart
+  - [x] `origin` : RÉUSSI, `panique` : PANIQUE, quatre images : FAUTE, `vide` : DÉLAI DÉPASSÉ
   - [x] Version de QEMU et durée notées au journal
 - [x] **V-08, NOVA dans le noyau** (INT-01, NOVA-09). Débloque SYS-02 et INT-02.
   - [x] Enchaînement avec le noyau témoin : 23 essais, 0 écart
@@ -493,7 +493,7 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
 - [ ] **Machine prête.** Projet cloné ou à jour, versions de Rust et de Python notées dans [COMMANDES](COMMANDES.md)
 - [ ] **V-01 à V-05.** Parcours rapide : tous les tests réussis, 0 écart pour chaque témoin
 - [ ] **V-06.** Empreinte du noyau identique à celle de GitHub sous Windows, à version de Rust égale
-- [ ] **V-07.** Trois verdicts prévus avec QEMU pour Windows, version et durée notées au journal
+- [ ] **V-07.** Sept verdicts prévus avec QEMU pour Windows, version et durée notées au journal
 - [ ] **V-08.** Neuf programmes identiques sur le PC et dans le noyau
 
 ## Consigner un résultat

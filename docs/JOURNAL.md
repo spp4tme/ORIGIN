@@ -235,3 +235,11 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - **SYS-04.** L'exécution GitHub du commit `e41493a` n'était pas finie à cet instant : résultat NON LU.
 - **Arrêt.** Limite d'utilisation du compte atteinte, au milieu de SYS-05.
 - **Prochain geste.** `py -3 outils/validation.py --attendre --detail`. L'exécution de ce commit couvre SYS-04 et les tranches. Un seul test de plus est attendu, soit 60.
+
+### 2026-12-22 13:16 UTC | S01 | SYS-04, clôture
+
+- [Exécution n°8](https://github.com/spp4tme/ORIGIN/actions/runs/51066477963), commit `e41493a` : RÉUSSI, code 0, toutes les étapes, au premier essai.
+- **Fautes.** Instruction invalide en noyau+0x26e4, division impossible en noyau+0x263f, écriture en 0x700000000000 refusée en noyau+0x2530, faute double en noyau+0x2848 avec sa pile en 0x700000000000. Chaque machine s'éteint seule, en 2,3 à 3,1 secondes.
+- **Inchangé.** `origin` RÉUSSI, `panique` PANIQUE, `vide` DÉLAI DÉPASSÉ, neuf programmes identiques sur l'hôte et dans le noyau, 59 tests sous Windows et sous Linux.
+- **Noyau.** 27 136 octets. `e11c110b…` sous Windows, `074fffc6…` sous Linux, aucune différence inexpliquée.
+- **Prochain geste.** Lire l'exécution du commit `eaf0b93`, qui couvre les tranches de SYS-05, puis écrire l'horloge.

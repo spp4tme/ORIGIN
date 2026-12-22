@@ -65,7 +65,7 @@ Pour jouer le candidat, `py -3 eve/banc.py --enonce perimetre` affiche un énonc
 py -3 outils/image.py
 ```
 
-Résultat de référence : `Constructeur d'image : 6 volumes relus, 0 écart(s).`, code 0. Rust n'est pas nécessaire. L'outil écrit des volumes, les relit avec un lecteur indépendant et vérifie que toute retouche d'une zone de gestion est remarquée.
+Résultat de référence : `Constructeur d'image : 7 volumes relus, 0 écart(s).`, code 0. Rust n'est pas nécessaire. L'outil écrit des volumes, les relit avec un lecteur indépendant et vérifie que toute retouche d'une zone de gestion est remarquée.
 
 ```powershell
 py -3 outils/image.py --construire --controle
@@ -79,7 +79,7 @@ Résultat de référence : `Images de contrôle, à ne pas démarrer : deux cons
 py -3 outils/demarrer.py
 ```
 
-Résultat de référence : `Lanceur : 18 situations, 0 écart(s).`, code 0, en six secondes environ. Un faux QEMU joue chaque situation. Un écart montre le verdict obtenu et celui attendu.
+Résultat de référence : `Lanceur : 31 situations, 0 écart(s).`, code 0, en six secondes environ. Un faux QEMU joue chaque situation. Un écart montre le verdict obtenu et celui attendu.
 
 ```powershell
 py -3 outils/integration.py

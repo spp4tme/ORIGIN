@@ -27,7 +27,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | NOVA-13 | ATTENTE | NOVA-12 | Programme en plusieurs fichiers | non | non | non | non |
 | NOVA-06 | ATTENTE | NOVA-13 | Fonctions, types composés, modules et mémoire : réunit NOVA-10 à NOVA-13 | non | non | non | non |
 | NOVA-07 | ATTENTE | NOVA-06 | Compilation native et reconstruction du compilateur en NOVA | non | non | non | non |
-| SYS-04 | A_VALIDER | INT-01 | Fautes du processeur nommées dans la trace, puis arrêt propre | oui | oui | oui | non |
+| SYS-04 | VALIDE | INT-01 | Fautes du processeur nommées dans la trace, puis arrêt propre | oui | oui | oui | oui |
 | SYS-05 | EN_COURS | SYS-04 | Interruptions et horloge, programme NOVA arrêté après un temps fixé | partiel | partiel | partiel | non |
 | SYS-06 | ATTENTE | SYS-04 | Pages de mémoire distribuées et rendues, zones du noyau protégées | non | non | non | non |
 | SYS-09 | ATTENTE | SYS-06 | Texte sur l'écran graphique du micrologiciel, relu au pixel près | non | non | non | non |
@@ -220,7 +220,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Chaque image donne la faute prévue, par son nom et son numéro, puis une extinction propre. L'image normale et les neuf programmes d'INT-01 ne changent pas.
 
-**État.** A_VALIDER depuis le 2026-12-22. Écrit, compilé, relu dans l'assembleur. Résultat de GitHub pas encore lu, le commit est `e41493a`. Une fois lu : noter les lignes des quatre fautes au journal, compléter [DEMARRAGE-OS](DEMARRAGE-OS.md) et V-07 dans [la validation](VALIDATION_MAISON.md).
+**État.** VALIDE le 2026-12-22, [exécution n°8](https://github.com/spp4tme/ORIGIN/actions/runs/51066477963). Quatre fautes provoquées, quatre nommées, extinction propre. Les autres images et les neuf programmes d'INT-01 n'ont pas changé. Preuves au [journal](JOURNAL.md), entrées SYS-04.
 
 ## EVE-04 | Exercices à conditions et à boucles
 

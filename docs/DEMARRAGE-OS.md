@@ -32,7 +32,7 @@ L'ordre des étapes 3 et 4 compte. Un marqueur écrit avant `ExitBootServices` m
 py -3 outils/image.py --construire
 ```
 
-La commande compile le noyau deux fois depuis un dossier vide, compare les deux fichiers octet pour octet, puis produit trois images dans `target/image` :
+La commande compile le noyau deux fois depuis un dossier vide, compare les deux fichiers octet pour octet, puis produit sept images dans `target/image` :
 
 | Image | Contenu | Sert à |
 | --- | --- | --- |
@@ -71,14 +71,27 @@ QEMU enregistre le port série dans `trace.txt`. Le lanceur lit ce fichier et n'
 | Verdict | Condition, examinée dans cet ordre |
 | --- | --- |
 | PANIQUE | La trace contient une ligne `ORIGIN panique` |
+| FAUTE | La trace contient une ligne `ORIGIN faute` |
 | DÉLAI DÉPASSÉ | La VM tourne encore à la fin du délai, même si le marqueur est là |
 | LANCEMENT IMPOSSIBLE | QEMU, le micrologiciel ou l'image manque, ou QEMU rend une erreur |
 | RÉUSSI | Les lignes attendues, dans l'ordre et une seule fois, puis une extinction dans le délai |
 | TRACE INCORRECTE | La VM s'éteint sans cette trace exacte : ligne absente, répétée ou imprévue |
 
-Les trois images doivent donner trois verdicts : RÉUSSI pour `origin.img`, PANIQUE pour `panique.img`, DÉLAI DÉPASSÉ pour `vide.img`, où le micrologiciel attend en vain de quoi démarrer.
+Verdicts attendus : RÉUSSI pour `origin.img`, PANIQUE pour `panique.img`, FAUTE pour les quatre images de fautes, DÉLAI DÉPASSÉ pour `vide.img`, où le micrologiciel attend en vain de quoi démarrer. Après une panique ou une faute, la dernière ligne de la trace doit aussi être celle prévue.
 
-`py -3 outils/demarrer.py` éprouve le lanceur sans QEMU, avec un faux processus qui joue 18 situations : trace vide, trace d'un essai précédent, marqueur répété ou cité dans une autre ligne, panique, blocage, erreur, fichier manquant.
+`py -3 outils/demarrer.py` éprouve le lanceur sans QEMU, avec un faux processus qui joue 31 situations : trace vide, trace d'un essai précédent, marqueur répété ou cité dans une autre ligne, panique, blocage, erreur, fichier manquant.
+
+## Fautes du processeur
+
+Le noyau installe ses propres tables dès que le micrologiciel est écarté. Quand le processeur refuse une instruction, la trace dit laquelle et pourquoi, puis la machine s'éteint :
+
+```text
+ORIGIN faute 14 accès mémoire refusé, en noyau+0x2530, écriture en 0x700000000000, page absente
+```
+
+L'endroit est compté depuis le début du noyau, car le micrologiciel le place où il veut en mémoire. Une faute double, qui arrive quand la pile est inutilisable, est racontée depuis une pile de secours.
+
+Les essais demandent une faute précise avec `ORIGIN\BOOT.TXT`, un fichier de l'image (D-020). Sans ce fichier, le noyau se comporte comme décrit plus haut.
 
 ## Programme embarqué
 
