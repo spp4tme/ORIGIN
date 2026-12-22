@@ -105,3 +105,15 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - `cargo check`, `clippy -D warnings`, `test --no-run`, `build --release`, `fmt --check` : RÉUSSI. 48 tests Rust construits, aucun lancé.
 - **État.** Correcteur testé avec les témoins. Avec `nova` : NON TESTÉ, V-05 préparée. Rien n'est prouvé sur une IA.
 - **Prochain geste.** OS-01, noyau minimal et image.
+
+### 2026-12-22 10:35 UTC | S01 | OS-01
+
+- **Changement.** Paquet `kernel/` hors de l'espace hôte : point d'entrée UEFI, sortie du micrologiciel, port série, extinction (`machine.rs`), carte mémoire (`memory.rs`). Constructeur et lecteur d'image `outils/image.py`. Décision D-014, fiche V-06.
+- `py -3 outils/image.py` (racine) : RÉUSSI, code 0, 6 volumes relus, 0 écart. L'outil `file` reconnaît aussi un volume FAT16.
+- `py -3 outils/image.py --construire --controle` : ÉCHEC au premier essai, deux constructions donnaient deux noyaux différents. Cause : identifiant et chemin du fichier de débogage. `strip` ne suffit pas, `/debug:none` corrige. RÉUSSI ensuite, noyau de 11 264 octets, `206a3471…` à chaque passage et depuis un autre dossier.
+- `py -3 outils/image.py --construire` : refus attendu, cible UEFI absente.
+- Contrôle négatif : 15 défauts plantés dans des copies du constructeur et du lecteur. 4 échappaient à l'épreuve, complétée depuis. Les 15 sont signalés.
+- `cargo fmt --check` et `cargo clippy --target x86_64-pc-windows-msvc -- -D warnings` dans `kernel`, avec et sans `panic-test` : RÉUSSI.
+- Code machine du noyau relu avec `dumpbin` : champs `58h` et `60h` de la table système, appels `38h`, `E8h` et `68h`, second essai avec une nouvelle clé, ports `3F8h` à `3FDh`. Conforme à la spécification recoupée.
+- **État.** Le noyau n'a jamais démarré : NON TESTÉ. Avec la cible UEFI : NON TESTÉ, V-06 préparée.
+- **Prochain geste.** OS-02, lanceur et verdicts.

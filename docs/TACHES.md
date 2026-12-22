@@ -10,8 +10,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | NOVA-03 | A_VALIDER | NOVA-02 | Démo tours, tests positifs et négatifs, guide vérifié | oui | oui | oui | non |
 | NOVA-04 | A_VALIDER | NOVA-03 | Format .nvc versionné et compilation reproductible | oui | oui | oui | partiel |
 | NOVA-05 | A_VALIDER | NOVA-04 | Machine virtuelle bornée et comparaison à la référence | oui | oui | oui | non |
-| OS-01 | EN_COURS | ORG-01 | Image x86-64 reproductible et plan de démarrage | plan | non | non | non |
-| OS-02 | ATTENTE | OS-01 | Nouveau démarrage QEMU et trace série vérifiée | non | non | non | non |
+| OS-01 | A_VALIDER | ORG-01 | Image x86-64 reproductible et plan de démarrage | oui | partiel | oui | partiel |
+| OS-02 | EN_COURS | OS-01 | Nouveau démarrage QEMU et trace série vérifiée | non | non | non | non |
 | INT-01 | ATTENTE | OS-02, NOVA-05 | Même calcul sur l’hôte et le noyau pour deux programmes | non | non | non | non |
 | EVE-01 | A_VALIDER | NOVA-03 | Correcteur indépendant évalué sur des candidats contrôlés | oui | - | oui | partiel |
 | EVE-02 | ATTENTE | EVE-01, NOVA-05 | Première génération locale isolée et résultats de référence | non | non | non | non |
@@ -93,7 +93,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Deux constructions propres donnent la même empreinte, et le fichier relu dans l'image est identique à celui du compilateur. Le démarrage lui-même relève d'OS-02.
 
-**État.** [Plan](DEMARRAGE-OS.md) écrit, décision D-010 proposée. Noyau et image à écrire.
+**État.** A_VALIDER le 2026-12-22. Livrés : [plan](DEMARRAGE-OS.md), noyau minimal dans `kernel/`, constructeur et lecteur d'image `outils/image.py`. Testé sur PC-A avec le noyau de contrôle (D-014) : deux constructions identiques, y compris depuis un autre dossier, et fichier relu identique. Non fait : la même épreuve avec la cible UEFI, absente de PC-A. À lancer : V-06 de la [validation à domicile](VALIDATION_MAISON.md). D-010 reste proposée jusque-là.
 
 ## NOVA-04 | Bytecode versionné
 
@@ -130,3 +130,15 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 **Preuve.** Chaque candidat reçoit le verdict prévu : réponse exacte acceptée, constante, source invalide, redéclaration, sortie superflue ou manquante et dépassement de budget refusés. Le message rendu au candidat ne révèle aucun cas réservé. Ce lot ne prouve rien sur une IA.
 
 **État.** A_VALIDER le 2026-12-22. Livrés : [contrat](BANC-EVE.md), 6 exercices, 35 candidats écrits à la main et 4 aux limites, correcteur `eve/banc.py`. Testé sur PC-A avec les témoins Python : tous les verdicts prévus, message identique quels que soient les cas réservés. Pas encore testé avec `nova` : V-05 de la [validation à domicile](VALIDATION_MAISON.md). Le lot repose aussi sur NOVA-03, non validé.
+
+## OS-02 | Premier démarrage vérifié
+
+**But.** Démarrer l'image dans une machine virtuelle neuve et prouver, par sa trace série, que le noyau a pris la main puis s'est arrêté.
+
+1. Écrire un lanceur qui prépare un dossier neuf, borne l'attente et n'arrête que son propre processus. Fixer les verdicts avant de l'écrire.
+2. L'éprouver sans QEMU : trace vide, ancienne trace, marqueur répété ou cité, panique, blocage, erreur de lancement.
+3. Démarrer les trois images : le noyau, le noyau qui panique et l'image sans noyau.
+
+**Preuve.** Les trois verdicts prévus, obtenus avec QEMU sur des images reconstruites. La trace du noyau est lue dans un fichier que le lanceur n'écrit jamais.
+
+**État.** Lanceur en cours d'écriture.

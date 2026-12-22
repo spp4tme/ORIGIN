@@ -1,0 +1,34 @@
+# Paquet à part, hors de l'espace de travail hôte : `cargo test` à la racine ne doit
+# jamais essayer de le construire pour Windows.
+[workspace]
+
+[package]
+name = "origin-kernel"
+description = "Noyau d'ORIGIN OS"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[[bin]]
+name = "origin-kernel"
+test = false
+bench = false
+
+[features]
+# Panique volontaire, pour vérifier que le lanceur la reconnaît.
+panic-test = []
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+overflow-checks = true
+
+[lints.rust]
+unsafe_code = "deny" # permis dans src/machine.rs seulement
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"

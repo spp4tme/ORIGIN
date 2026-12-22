@@ -38,6 +38,8 @@ py -3 eve/banc.py --moteur target/release/nova.exe
 
 **Attendu.** 48 tests réussis en tout (11, 4, 10, 3, 5 et 15), aucun `FAILED`, puis `0 écart(s)` à la fin de chacune des trois autres commandes. Il reste alors les démonstrations à la main de V-02, V-03 et V-04. En cas d'échec, reprendre les fiches une par une, elles vont du plus simple au plus complexe.
 
+Le noyau a ses propres fiches, à partir de V-06. Elles demandent des outils en plus et ne dépendent pas des précédentes.
+
 ## Préparer la machine
 
 | Outil | Version minimale | Vérifier | Installer sous Windows |
@@ -46,6 +48,7 @@ py -3 eve/banc.py --moteur target/release/nova.exe
 | Rust | 1.85, projet écrit avec 1.100 | `rustc --version` | `winget install Rustlang.Rustup` |
 | Éditeur de liens C++ | Build Tools 2022, charge « Développement Desktop en C++ » | Une compilation Rust aboutit | `winget install Microsoft.VisualStudio.2022.BuildTools`, puis cocher la charge |
 | Python | 3.8 | `py -3 --version` | `winget install Python.Python.3.12` |
+| Cible Rust UEFI, 25,1 Mo, pour le noyau seulement | celle de Rust | `rustup target list --installed` | `rustup target add x86_64-unknown-uefi` |
 
 Première fois, dans le dossier parent de ton choix :
 
@@ -252,6 +255,35 @@ py -3 eve/banc.py --moteur target/release/nova.exe --corriger perimetre target/r
 
 **Si ça échoue.** Lancer la même commande sans `--moteur`. Si elle réussit, les deux moteurs ne sont pas d'accord : reprendre V-04. `Panne du moteur` avec le code 3 signifie que `nova` a répondu quelque chose d'imprévu, le candidat n'y est pour rien. Les règles de verdict sont dans [BANC-EVE](BANC-EVE.md).
 
+### V-06 | Image du noyau (OS-01)
+
+**Prérequis.** Rust, Python et la cible Rust UEFI du tableau ci-dessus. V-01 à V-05 ne sont pas nécessaires. QEMU non plus : rien ne démarre ici.
+
+```powershell
+py -3 outils/image.py
+```
+
+```powershell
+py -3 outils/image.py --construire
+```
+
+**Attendu.**
+
+- `Constructeur d'image : 6 volumes relus, 0 écart(s).`
+- Trois images et leur empreinte, puis `Images : deux constructions comparées, 0 écart(s).` Celle de `vide.img` est la même sur toutes les machines : `5db84269068294b75b9f68273465b74964a6a2a17237fb38ce71e1f5ad385f32`.
+- Noter au journal l'empreinte du noyau. Avec la même version de Rust, une autre machine doit retrouver la même.
+
+Cette réussite permet aussi d'adopter D-010 dans [les décisions](DECISIONS.md).
+
+**En dépendent.** Le premier démarrage (OS-02) et tout le système.
+
+**Si ça échoue.**
+
+- `La cible Rust x86_64-unknown-uefi n'est pas installée` : lancer la commande `rustup` du tableau.
+- `deux constructions donnent deux noyaux différents` : comparer les fichiers `origin-kernel.efi` de `target/kernel/essai-1` et `essai-2` avec `fc.exe /b`. Des écarts dans les premiers 200 octets désignent la date, ailleurs un chemin ou un identifiant de débogage. Les options sont dans `kernel/.cargo/config.toml`.
+- `undefined symbol` pendant la compilation : relever le nom. Une fonction de base attendue de la cible UEFI manque.
+- Un autre `ÉCART` nomme la règle non respectée. Elle est dans `defauts_efi` ou `lire_volume`, dans `outils/image.py`.
+
 ## Diagnostic
 
 ### Un test Rust échoue
@@ -304,6 +336,10 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
 - [ ] **V-05, correcteur d'EVE** (EVE-01). Débloque EVE-02.
   - [ ] Banc avec `nova` : 39 candidats, 0 écart
   - [ ] Réponse écrite à la main acceptée
+- [ ] **V-06, image du noyau** (OS-01). Débloque V-07.
+  - [ ] Constructeur : 6 volumes, 0 écart
+  - [ ] Deux constructions identiques avec la cible UEFI
+  - [ ] Empreinte du noyau notée au journal
 
 ## Consigner un résultat
 

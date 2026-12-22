@@ -76,7 +76,7 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Choix proposé.** Une application UEFI construite pour la cible Rust `x86_64-unknown-uefi`, posée sur un petit volume FAT écrit par un script du dépôt. Détail dans [le plan de démarrage](DEMARRAGE-OS.md).
 - **Écarté.** L'option `-kernel` de QEMU, propre à cet émulateur et qui demande de passer en mode 64 bits en assembleur. Limine, un programme tiers de plus dans la chaîne. La bibliothèque `bootloader`, qui exige un compilateur Rust instable et contredit D-007.
 - **Conséquences.** Une cible Rust à télécharger. Aucun autre code étranger que le micrologiciel de la machine virtuelle. Pas de calcul flottant dans le noyau au départ, NOVA n'en a pas besoin.
-- **Adoption** quand une première image aura été construite deux fois à l'identique.
+- **Adoption** quand une première image aura été construite deux fois à l'identique. Fait sur PC-A avec le noyau de contrôle (D-014), pas encore avec la cible UEFI.
 - **À revoir si** le projet doit démarrer sur une machine sans UEFI.
 
 ## D-011 | Adopté le 2026-12-22 | Développer sur PC-A, valider à domicile
@@ -104,3 +104,11 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Écarté.** Le paquet Rust. Des cas réservés écrits d'avance, plus faciles à retenir et à faire fuiter. Un verdict qui montre la sortie obtenue sur un cas réservé, car un fragment peut afficher ses entrées.
 - **Conséquences.** `nova exec` reçoit une option `--budget`. Les règles des exercices sont dans le dépôt : EVE-02 devra garder des familles à part.
 - **À revoir si** le nombre de corrections rend Python trop lent, ou si NOVA reçoit des instructions qui touchent au système.
+
+## D-014 | Adopté le 2026-12-22 | Un noyau de contrôle pour éprouver la construction
+
+- **Problème.** La cible Rust UEFI manque sur PC-A et son téléchargement attend un accord. Le constructeur d'image serait resté sans essai réel.
+- **Choix.** Compiler le même noyau pour la cible Windows, avec l'éditeur de liens et les options de la cible UEFI. On obtient un vrai en-tête et le vrai code, sans quelques fonctions de base que seule la cible UEFI fournit. Commande : `py -3 outils/image.py --construire --controle`.
+- **Écarté.** Un faux noyau écrit à la main. Il n'aurait pas montré que deux constructions donnaient deux fichiers différents, défaut trouvé et corrigé dès le premier essai.
+- **Conséquences.** Ces images s'appellent `controle-*.img`. Le lanceur ne les utilise jamais. Leur réussite ne valide pas OS-01.
+- **À retirer** quand toutes les machines du projet auront la cible UEFI.

@@ -1,0 +1,22 @@
+[build]
+target = "x86_64-unknown-uefi"
+target-dir = "../target/kernel"
+
+# Mêmes sources, mêmes octets : /brepro remplace la date du fichier par une empreinte,
+# et /debug:none écarte le fichier de débogage, qui contient le chemin de compilation.
+[target.x86_64-unknown-uefi]
+rustflags = ["-Clink-arg=/brepro", "-Clink-arg=/debug:none"]
+
+# Contrôle sur un poste qui n'a pas la cible UEFI : même éditeur de liens, mêmes
+# options. Il manque alors quelques fonctions de base, que seule la cible UEFI fournit.
+# Le fichier obtenu sert à éprouver le constructeur d'image. Il ne démarrerait pas.
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld"
+rustflags = [
+    "-Clink-arg=/brepro",
+    "-Clink-arg=/debug:none",
+    "-Clink-arg=/subsystem:efi_application",
+    "-Clink-arg=/entry:efi_main",
+    "-Clink-arg=/nodefaultlib",
+    "-Clink-arg=/force:unresolved",
+]

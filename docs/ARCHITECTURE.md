@@ -41,7 +41,8 @@ Trois façons d'exécuter, à ne pas confondre :
 | Témoin NVC-1 | Corpus ou programmes au hasard | Écarts avec le format ou la machine virtuelle | `outils/temoin_nvc.py` | Existe |
 | Correcteur EVE | Fragment candidat, exercice, moteur au choix | Verdict motivé | `eve/banc.py`, [contrat](BANC-EVE.md) | Testé avec les témoins, pas encore avec `nova` (EVE-01) |
 | Générateur EVE | Consigne publique | Fragment candidat | À définir | Prévu, EVE-02 |
-| Noyau ORIGIN OS | Image contenant un `.nvc` | Sortie série | Paquet à part, voir le [plan](DEMARRAGE-OS.md) | Plan écrit, rien de construit (OS-01) |
+| Noyau ORIGIN OS | Image contenant un `.nvc` | Sortie série | `kernel`, voir le [plan](DEMARRAGE-OS.md) | Noyau minimal écrit, jamais démarré (OS-01). Aucun `.nvc` pour l'instant |
+| Constructeur d'image | Noyau compilé et fichiers à embarquer | Volume FAT16 reproductible | `outils/image.py` | Testé, sauf avec la cible UEFI (OS-01) |
 | Laboratoire EVOLUTION | Référence et variante | Rapport comparatif | À définir | Prévu, EVO-01 |
 
 ## Dépendances interdites
@@ -53,6 +54,7 @@ Trois façons d'exécuter, à ne pas confondre :
 5. Aucun composant ne confie l'exécution d'un programme NOVA au shell ou à une évaluation de code de l'hôte.
 6. Le générateur EVE ne voit que la consigne publique d'un exercice. Il n'accède ni aux cas réservés, ni au code du correcteur.
 7. Le correcteur calcule les réponses attendues sans utiliser NOVA.
+8. Seul `kernel/src/machine.rs` contient du code `unsafe`.
 
 ## Entrées non fiables
 

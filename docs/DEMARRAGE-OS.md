@@ -1,6 +1,6 @@
 # ORIGIN | Plan de démarrage du noyau
 
-Ce plan sert OS-01 (construire l'image) et OS-02 (la démarrer). Le choix technique est la décision D-010, proposée dans [les décisions](DECISIONS.md) et adoptée à la première image reproductible.
+Ce plan sert OS-01 (construire l'image) et OS-02 (la démarrer). Le choix technique est la décision D-010, proposée dans [les décisions](DECISIONS.md) et adoptée à la première image reproductible. Le noyau est écrit dans `kernel/`. Il n'a encore jamais démarré.
 
 ## Voie retenue : une application UEFI en Rust
 
@@ -25,9 +25,25 @@ L'ordre des étapes 3 et 4 compte. Un marqueur écrit avant `ExitBootServices` m
 
 ## Image
 
-- Un petit volume FAT brut, écrit par un script du dépôt. Aucun outil externe, aucun disque monté.
-- Dates, numéro de série et ordre des fichiers fixes. Les mêmes sources donnent la même image, octet pour octet.
-- Contrôles possibles sans démarrer : en-tête PE32+ pour x86-64, sous-système « application EFI », fichier relu dans l'image identique à celui du compilateur, deux constructions depuis zéro avec la même empreinte SHA-256.
+`outils/image.py` écrit un volume FAT16 brut de 8 Mio. Aucun outil externe, aucun disque monté. Dates, numéro de série et ordre des fichiers sont fixes.
+
+```powershell
+py -3 outils/image.py --construire
+```
+
+La commande compile le noyau deux fois depuis un dossier vide, compare les deux fichiers octet pour octet, puis produit trois images dans `target/image` :
+
+| Image | Contenu | Sert à |
+| --- | --- | --- |
+| `origin.img` | Le noyau | Démarrer |
+| `panique.img` | Le noyau construit pour paniquer | Vérifier que le lanceur voit une panique |
+| `vide.img` | Rien | Vérifier que le lanceur ne croit pas un succès sans noyau |
+
+Sans rien démarrer, elle vérifie l'en-tête du noyau (PE32+ pour x86-64, application EFI, aucune bibliothèque extérieure, déplaçable en mémoire, point d'entrée dans le code) et relit chaque image avec un lecteur FAT écrit à part. Le fichier relu doit être identique à celui du compilateur.
+
+Deux options du compilateur rendent les octets reproductibles. `/brepro` remplace la date par une empreinte. `/debug:none` écarte le fichier de débogage, dont le chemin finissait dans le noyau.
+
+**Sans la cible UEFI**, `--construire --controle` compile le même noyau pour la cible Windows, avec l'éditeur de liens et les options de la cible UEFI (D-014). L'en-tête et le code sont vrais, mais quelques fonctions de base manquent. Ces images, nommées `controle-*.img`, éprouvent la construction. Elles ne démarreraient pas.
 
 ## Démarrage vérifié
 
@@ -45,8 +61,9 @@ Avant de croire un succès, le lanceur doit refuser une trace vide, une trace d'
 
 ## Contraintes du noyau
 
-- Il ne fait pas partie des commandes hôtes. `cargo test` ne doit jamais essayer de le construire pour Windows.
-- Il a besoin de code `unsafe` pour parler au port série et au micrologiciel. Ces lignes restent dans un seul module. Le reste du projet garde `unsafe_code = "forbid"`.
+- Il ne fait pas partie des commandes hôtes. `cargo test` ne doit jamais essayer de le construire pour Windows. `kernel/` est donc un paquet à part, avec son propre fichier `Cargo.toml`.
+- Il a besoin de code `unsafe` pour parler au port série et au micrologiciel. Ces lignes restent dans `kernel/src/machine.rs`. Le reste du noyau et du projet se l'interdit.
+- Le compilateur vérifie la place des cinq champs lus dans les tables du micrologiciel. Un décalage faux appellerait une autre fonction.
 - La cible UEFI désactive par défaut MMX, SSE et le calcul flottant. NOVA n'utilise que des entiers, ce n'est pas gênant.
 - Aucune allocation au départ. La VM NOVA est conçue pour s'en passer.
 - Pour INT-01, le micrologiciel peut lire un `.nvc` sur le volume avant `ExitBootServices`. Le noyau n'aurait pas besoin de son propre pilote FAT. À trancher à INT-01.

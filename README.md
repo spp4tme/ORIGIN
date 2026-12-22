@@ -59,7 +59,8 @@ NOVA-0 connaît les entiers de 64 bits, les variables qui ne changent pas, `+`, 
 | Format `.nvc`, corpus et témoin Python | oui | sans objet | oui | oui | Acquis |
 | Compilateur vers `.nvc` | oui | oui | oui | non | En attente de validation à domicile |
 | Machine virtuelle | oui | oui | oui | non | En attente de validation à domicile |
-| Noyau ORIGIN OS | plan | non | non | non | En cours |
+| Noyau ORIGIN OS, premier démarrage | oui | sans la cible UEFI | oui | non | En attente de validation à domicile |
+| Constructeur d'image | oui | sans objet | oui | sans la cible UEFI | En attente du même contrôle avec la cible UEFI |
 | Correcteur EVE | oui | sans objet | oui | avec les témoins | En attente du même contrôle avec `nova` |
 
 Le détail par lot est dans [le registre](docs/TACHES.md). Les tests à lancer sont dans [la validation à domicile](docs/VALIDATION_MAISON.md).
@@ -73,7 +74,8 @@ Le détail par lot est dans [le registre](docs/TACHES.md). Les tests à lancer s
 | `corpus` | 79 programmes NOVA et leurs résultats, 74 fichiers `.nvc` valides ou non |
 | `eve` | Exercices, candidats de contrôle et correcteur |
 | `examples` | Programmes de démonstration |
-| `outils` | Contrôle du suivi et témoins indépendants |
+| `kernel` | Noyau d'ORIGIN OS, construit à part |
+| `outils` | Contrôle du suivi, témoins indépendants, image du noyau |
 | `docs` | Contrats, architecture, décisions, suivi |
 
 Pour reprendre le développement avec Claude Code, lire [LIREMOI](LIREMOI.md), puis [le point de reprise](docs/REPRISE.md).

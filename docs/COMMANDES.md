@@ -54,6 +54,29 @@ Résultat de référence : `Banc EVE : 6 exercices, 39 candidats, graine 1, mote
 
 Pour jouer le candidat, `py -3 eve/banc.py --enonce perimetre` affiche un énoncé et `py -3 eve/banc.py --corriger perimetre target/reponse.nova` corrige une réponse. Code 0 : acceptée. Code 1 : refusée. Code 2 : mauvaise utilisation. Code 3 : moteur en panne, aucun verdict.
 
+### Construire l'image du noyau sans la cible UEFI
+
+```powershell
+py -3 outils/image.py
+```
+
+Résultat de référence : `Constructeur d'image : 6 volumes relus, 0 écart(s).`, code 0. Rust n'est pas nécessaire. L'outil écrit des volumes, les relit avec un lecteur indépendant et vérifie que toute retouche d'une zone de gestion est remarquée.
+
+```powershell
+py -3 outils/image.py --construire --controle
+```
+
+Résultat de référence : `Images de contrôle, à ne pas démarrer : deux constructions comparées, 0 écart(s).`, code 0. Un écart nomme la règle non respectée.
+
+### Contrôler le noyau
+
+Depuis le dossier `kernel`. La cible est donnée à la main, car la cible UEFI manque sur PC-A.
+
+| Commande | Résultat de référence sur PC-A |
+| --- | --- |
+| `cargo fmt --check` | Aucune sortie, code 0 |
+| `cargo clippy --target x86_64-pc-windows-msvc -- -D warnings` | `Finished`, aucun avertissement. De même avec `--features panic-test` |
+
 ### Compiler et contrôler NOVA
 
 Prérequis : Rust 1.85 ou plus. Aucune dépendance à télécharger.
@@ -83,5 +106,5 @@ Un refus signifie que les deux copies ont divergé. Ne rien forcer : lire `git l
 | Commande | But | Pourquoi elle attend |
 | --- | --- | --- |
 | Toutes celles de [VALIDATION_MAISON](VALIDATION_MAISON.md) | Tester les lots `A_VALIDER` | Exécution bloquée sur PC-A. À lancer sur une machine autorisée |
-| `rustup target add x86_64-unknown-uefi` | Construire le noyau (OS-01) | Téléchargement de 25,1 Mo depuis le serveur officiel de Rust, accord nécessaire |
+| `rustup target add x86_64-unknown-uefi`, puis `py -3 outils/image.py --construire` | Construire l'image démarrable (OS-01) | Téléchargement de 25,1 Mo depuis le serveur officiel de Rust, accord nécessaire |
 | `winget install SoftwareFreedomConservancy.QEMU` | Démarrer ORIGIN OS dans une VM (OS-02) | Installation de 190,0 Mo, version 11.2.0, accord nécessaire |

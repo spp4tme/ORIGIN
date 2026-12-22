@@ -1,0 +1,302 @@
+"""Image de démarrage d'ORIGIN OS : un volume FAT16 qui contient le noyau.
+
+Le plan est docs/DEMARRAGE-OS.md. Aucun disque n'est monté ni modifié, l'image est un
+simple fichier. Python 3.8+, bibliothèque standard.
+
+  py -3 outils/image.py                           éprouve l'écriture et la lecture du volume
+  py -3 outils/image.py --construire              construit tout deux fois et compare
+  py -3 outils/image.py --construire --controle   de même sans la cible UEFI, non démarrable
+"""
+import argparse
+import hashlib
+import re
+import shutil
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+RACINE = Path(__file__).resolve().parents[1]
+CIBLE_UEFI, CIBLE_CONTROLE = "x86_64-unknown-uefi", "x86_64-pc-windows-msvc"
+CHARGEUR = "EFI/BOOT/BOOTX64.EFI"  # nom imposé par la spécification UEFI
+
+# Volume de 8 Mio, un secteur par groupe.
+SECTEUR, SECTEURS = 512, 16384
+RESERVES, TABLES, SECTEURS_PAR_TABLE, ENTREES_RACINE = 1, 2, 64, 512
+DEBUT_DONNEES = RESERVES + TABLES * SECTEURS_PAR_TABLE + ENTREES_RACINE * 32 // SECTEUR
+DATE = 0x21  # 1er janvier 1980, pour que l'image ne dépende pas du jour
+FIN = 0xFFFF
+
+# Volume d'essai de référence. Ne change que si le format de l'image change volontairement.
+EMPREINTE_ESSAI = "07fba847e02ff1e8fc4f3191dae28bcc238a3c73c54616dfa4ce6a69818d86a7"
+
+
+def nom_court(nom):
+    if not re.fullmatch(r"[A-Z0-9_-]{1,8}(\.[A-Z0-9_-]{1,3})?", nom):
+        raise ValueError("nom impossible sur ce volume : %r" % nom)
+    base, _, extension = nom.partition(".")
+    return (base.ljust(8) + extension.ljust(3)).encode()
+
+
+def fiche(nom, attribut, groupe=0, taille=0):
+    """Entrée de 32 octets dans un dossier."""
+    return nom + struct.pack("<3B7HI", attribut, 0, 0, 0, DATE, DATE, 0, 0, DATE, groupe, taille)
+
+
+def ecrire_volume(fichiers):
+    """Volume complet, pour un dictionnaire chemin -> contenu. Toujours les mêmes octets."""
+    dossiers = sorted({chemin[:i] for chemin in fichiers for i, c in enumerate(chemin) if c == "/"})
+    contenus = {dossier: b"" for dossier in dossiers}
+    contenus.update(sorted(fichiers.items()))
+    enfants = {dossier: [c for c in contenus if c.rpartition("/")[0] == dossier] for dossier in ["", *dossiers]}
+    table, premiers = [0xFFF8, FIN], {"": 0}
+    for chemin, contenu in contenus.items():
+        taille = 32 * (2 + len(enfants[chemin])) if chemin in enfants else len(contenu)
+        groupes, debut = -(-taille // SECTEUR), len(table)
+        premiers[chemin] = debut if groupes else 0
+        if groupes:
+            table += [*range(debut + 1, debut + groupes), FIN]
+    if len(table) - 2 > SECTEURS - DEBUT_DONNEES:
+        raise ValueError("les fichiers ne tiennent pas dans le volume")
+
+    def lister(dossier):
+        for chemin in enfants[dossier]:
+            attribut, taille = (0x10, 0) if chemin in enfants else (0x20, len(contenus[chemin]))
+            yield fiche(nom_court(chemin.rpartition("/")[2]), attribut, premiers[chemin], taille)
+
+    racine = b"".join([fiche(b"ORIGIN     ", 0x08), *lister("")])
+    if len(racine) > ENTREES_RACINE * 32:
+        raise ValueError("trop de fichiers à la racine")
+    donnees = b""
+    for chemin, contenu in contenus.items():
+        if chemin in enfants:
+            parent = premiers[chemin.rpartition("/")[0]]
+            contenu = b"".join([fiche(b".          ", 0x10, premiers[chemin]),
+                                fiche(b"..         ", 0x10, parent), *lister(chemin)])
+        donnees += contenu + bytes(-len(contenu) % SECTEUR)
+    amorce = b"\xEB\x3C\x90" + b"ORIGIN  " + struct.pack(
+        "<HBHBHHBHHHII", SECTEUR, 1, RESERVES, TABLES, ENTREES_RACINE, SECTEURS, 0xF8,
+        SECTEURS_PAR_TABLE, 63, 255, 0, 0) + struct.pack("<3BI", 0x80, 0, 0x29, 0x4F524947)
+    amorce = (amorce + b"ORIGIN     FAT16   ").ljust(510, b"\0") + b"\x55\xAA"
+    octets_table = struct.pack("<%dH" % len(table), *table).ljust(SECTEURS_PAR_TABLE * SECTEUR, b"\0")
+    image = amorce + octets_table * TABLES + racine.ljust(ENTREES_RACINE * 32, b"\0") + donnees
+    return image.ljust(SECTEURS * SECTEUR, b"\0")
+
+
+def lire_volume(image):
+    """Relit un volume FAT16 d'après ses seuls octets, sans rien reprendre de l'écriture.
+
+    Renvoie un dictionnaire chemin -> contenu. Lève ValueError à la première incohérence.
+    """
+    def exiger(vrai, message):
+        if not vrai:
+            raise ValueError(message)
+
+    exiger(len(image) >= 512 and image[510:512] == b"\x55\xAA", "signature d'amorce absente")
+    exiger(image[0] == 0xEB and image[2] == 0x90, "saut initial absent")
+    secteur, par_groupe, reserves, tables, racine, total, support, par_table = struct.unpack_from(
+        "<HBHBHHBH", image, 11)
+    exiger(secteur == 512 and par_groupe in (1, 2, 4, 8, 16, 32, 64) and reserves and tables, "géométrie")
+    exiger(total * secteur == len(image), "taille annoncée différente de celle du fichier")
+    debut_racine = (reserves + tables * par_table) * secteur
+    debut_donnees = debut_racine + racine * 32
+    groupe_octets = par_groupe * secteur
+    groupes = (len(image) - debut_donnees) // groupe_octets
+    exiger(4085 <= groupes < 65525 and debut_donnees % secteur == 0, "ce n'est pas un volume FAT16")
+    exiger(par_table * secteur >= 2 * (groupes + 2), "table trop petite")
+    copies = [image[(reserves + i * par_table) * secteur:][:par_table * secteur] for i in range(tables)]
+    exiger(len(set(copies)) == 1, "les copies de la table diffèrent")
+    table = struct.unpack("<%dH" % (len(copies[0]) // 2), copies[0])
+    exiger(table[0] == 0xFF00 | support and table[1] == 0xFFFF, "début de table")
+    utilises, fichiers = set(), {}
+
+    def suivre(groupe):
+        morceaux = []
+        while groupe < 0xFFF8:
+            exiger(2 <= groupe < groupes + 2 and groupe not in utilises, "chaîne de groupes invalide")
+            utilises.add(groupe)
+            debut = debut_donnees + (groupe - 2) * groupe_octets
+            morceaux.append(image[debut:debut + groupe_octets])
+            groupe = table[groupe]
+        return b"".join(morceaux)
+
+    def parcourir(octets, chemin, numero, parent):
+        fiches = [octets[i:i + 32] for i in range(0, len(octets), 32)]
+        fin = next((i for i, f in enumerate(fiches) if f[0] == 0), len(fiches))
+        exiger(not any(any(f) for f in fiches[fin:]), "restes après la fin d'un dossier")
+        fiches = fiches[:fin]
+        if chemin:
+            attendu = [(b".          ", numero), (b"..         ", parent)]
+            exiger([(f[:11], struct.unpack_from("<H", f, 26)[0]) for f in fiches[:2]] == attendu,
+                   "liens « . » et « .. » de %s" % chemin)
+            fiches = fiches[2:]
+        for f in fiches:
+            attribut, (premier, taille) = f[11], struct.unpack_from("<HI", f, 26)
+            if attribut == 0x08:
+                continue
+            nom = f[:8].decode("ascii").rstrip() + ("." + f[8:11].decode("ascii")).rstrip(". ")
+            complet = chemin + nom
+            exiger(attribut in (0x10, 0x20) and complet not in fichiers, "fiche de %s" % complet)
+            contenu = suivre(premier) if premier else b""
+            if attribut == 0x10:
+                exiger(taille == 0 and contenu, "dossier %s" % complet)
+                parcourir(contenu, complet + "/", premier, numero)
+            else:
+                exiger(len(contenu) == -(-taille // groupe_octets) * groupe_octets
+                       and not any(contenu[taille:]), "taille de %s" % complet)
+                fichiers[complet] = contenu[:taille]
+
+    parcourir(image[debut_racine:debut_donnees], "", 0, 0)
+    exiger({g for g, suite in enumerate(table) if g > 1 and suite} == utilises, "groupes perdus")
+    return fichiers
+
+
+def defauts_efi(octets):
+    """Écarts entre un fichier et une application UEFI pour x86-64."""
+    if octets[:2] != b"MZ" or len(octets) < 0x40:
+        return ["ce n'est pas un exécutable PE"]
+    pe = struct.unpack_from("<I", octets, 0x3C)[0]
+    if octets[pe:pe + 4] != b"PE\0\0" or len(octets) < pe + 24 + 240:
+        return ["en-tête PE absent ou incomplet"]
+    machine, sections, _, _, _, taille, traits = struct.unpack_from("<HHIIIHH", octets, pe + 4)
+    options = pe + 24
+    magie, entree = struct.unpack_from("<H14xI", octets, options)
+    sous_systeme = struct.unpack_from("<H", octets, options + 68)[0]
+    importations, relocalisations = (struct.unpack_from("<II", octets, options + 112 + 8 * i) for i in (1, 5))
+    fiches = [struct.unpack_from("<8sIIII12xI", octets, options + taille + 40 * i) for i in range(sections)]
+    code = [f for f in fiches if f[5] & 0x20000000 and f[2] <= entree < f[2] + f[1]]
+    return [message for faux, message in (
+        (machine != 0x8664 or magie != 0x20B, "pas prévu pour x86-64"),
+        (sous_systeme != 10, "pas une application EFI"),
+        (importations != (0, 0), "dépend d'une bibliothèque extérieure"),
+        (traits & 1 or not relocalisations[1], "impossible à déplacer en mémoire"),
+        (not code, "point d'entrée hors du code"),
+        (any(f[3] and f[4] + f[3] > len(octets) for f in fiches), "fichier tronqué"),
+    ) if faux]
+
+
+def empreinte(octets):
+    return hashlib.sha256(octets).hexdigest()
+
+
+def eprouver():
+    """Contrôle le constructeur et le lecteur sans Rust. Renvoie les écarts."""
+    ecarts = []
+
+    def exiger(vrai, message):
+        if not vrai:
+            ecarts.append(message)
+
+    noyau = bytes(range(256)) * 90
+    essais = {
+        "vide": {},
+        "noyau seul": {CHARGEUR: noyau},
+        "tailles limites": {"T%d.BIN" % n: bytes([n % 251 + 1]) * n for n in (0, 1, 511, 512, 513, 1024, 70000)},
+        "dossier de plusieurs groupes": {"A/B/F%02d" % n: b"%d" % n for n in range(40)},
+        "noyau et programme": {CHARGEUR: noyau, "ORIGIN/DEMO.NVC": b"NVC\x1a"},
+        "volume plein": {"GROS.BIN": b"x" * (SECTEURS - DEBUT_DONNEES) * SECTEUR},
+    }
+    for nom, fichiers in essais.items():
+        image = ecrire_volume(fichiers)
+        exiger(lire_volume(image) == fichiers, "%s : contenu relu différent" % nom)
+        exiger(image == ecrire_volume(dict(reversed(list(fichiers.items())))), "%s : dépend de l'ordre" % nom)
+    for nom, fichiers in {"minuscules": {"efi/boot.efi": b""}, "nom long": {"TROPLONGUE.EFI": b""},
+                          "trop gros": {"GROS.BIN": b"x" * ((SECTEURS - DEBUT_DONNEES) * SECTEUR + 1)},
+                          "racine pleine": {"F%03d" % n: b"" for n in range(512)}}.items():
+        try:
+            ecrire_volume(fichiers)
+            exiger(False, "%s : aurait dû être refusé" % nom)
+        except ValueError:
+            pass
+
+    # Le lecteur doit remarquer toute retouche d'une zone de gestion utile du volume.
+    reference = essais["noyau et programme"]
+    image = ecrire_volume(reference)
+    exiger(empreinte(image) == EMPREINTE_ESSAI, "l'image de référence a changé : %s" % empreinte(image))
+    tables = [(RESERVES + i * SECTEURS_PAR_TABLE) * SECTEUR for i in range(TABLES)]
+    racine = tables[-1] + SECTEURS_PAR_TABLE * SECTEUR
+    zones = {"amorce": [[i] for i in (0, 2, *range(11, 24), 510, 511)],
+             "toutes les tables": [[debut + i for debut in tables] for i in range(110)],
+             "une seule table": [[tables[-1] + i] for i in range(110)],
+             "fiche du dossier EFI": [[racine + 32 + i] for i in (0, 11, 26, 28)]}
+    for zone, retouches in zones.items():
+        for places in retouches:
+            abimee = bytearray(image)
+            for place in places:
+                abimee[place] ^= 0x11
+            try:
+                exiger(lire_volume(bytes(abimee)) != reference,
+                       "%s : octet %d retouché sans être remarqué" % (zone, places[0]))
+            except (ValueError, UnicodeDecodeError):
+                pass
+    exiger(defauts_efi(b"MZ") and defauts_efi(noyau), "un fichier quelconque passe pour un noyau")
+    return ecarts, len(essais)
+
+
+def compiler(cible, essai, options=()):
+    """Compile le noyau dans un dossier vidé avant usage."""
+    dossier = RACINE / "target" / "kernel" / essai
+    shutil.rmtree(dossier, ignore_errors=True)
+    resultat = subprocess.run(["cargo", "build", "--quiet", "--release", "--target", cible,
+                               "--target-dir", str(dossier), *options],
+                              cwd=str(RACINE / "kernel"), stderr=subprocess.PIPE)
+    if resultat.returncode or cible == CIBLE_UEFI:  # le contrôle signale toujours des fonctions absentes
+        print(resultat.stderr.decode("utf-8", "replace"), end="")
+    resultat.check_returncode()
+    suffixe = ".efi" if cible == CIBLE_UEFI else ".exe"
+    return (dossier / cible / "release" / ("origin-kernel" + suffixe)).read_bytes()
+
+
+def construire(controle):
+    """Construit les images d'essai dans target/image et contrôle leur reproductibilité."""
+    cible = CIBLE_CONTROLE if controle else CIBLE_UEFI
+    bibliotheque = subprocess.run(["rustc", "--print", "target-libdir", "--target", cible],
+                                  capture_output=True, text=True, check=True).stdout.strip()
+    if not Path(bibliotheque).is_dir():
+        print("La cible Rust %s n'est pas installée. Voir docs/VALIDATION_MAISON.md, V-06." % cible)
+        return 1
+    premier, second = (compiler(cible, "essai-%d" % n) for n in (1, 2))
+    defauts = defauts_efi(premier)
+    if premier != second:
+        defauts.append("deux constructions donnent deux noyaux différents")
+    contenus = {"origin": {CHARGEUR: premier}, "vide": {},
+                "panique": {CHARGEUR: compiler(cible, "panique", ["--features", "panic-test"])}}
+    sortie = RACINE / "target" / "image"
+    sortie.mkdir(parents=True, exist_ok=True)
+    for nom, fichiers in contenus.items():
+        image = ecrire_volume(fichiers)
+        chemin = sortie / ("%s%s.img" % ("controle-" if controle else "", nom))
+        chemin.write_bytes(image)
+        if lire_volume(chemin.read_bytes()) != fichiers:
+            defauts.append("%s : contenu relu différent" % chemin.name)
+        print("%-20s %s" % (chemin.name, empreinte(image)))
+    print("Noyau : %d octets, %s" % (len(premier), empreinte(premier)))
+    for defaut in defauts:
+        print("ÉCART", defaut)
+    print("Images%s : deux constructions comparées, %d écart(s)." % (
+        " de contrôle, à ne pas démarrer" if controle else "", len(defauts)))
+    return 1 if defauts else 0
+
+
+def main():
+    options = argparse.ArgumentParser(description="Image de démarrage d'ORIGIN OS.")
+    options.add_argument("--construire", action="store_true", help="construit le noyau et les images")
+    options.add_argument("--controle", action="store_true", help="sans la cible UEFI, images non démarrables")
+    choix = options.parse_args()
+    if choix.construire:
+        try:
+            return construire(choix.controle)
+        except (FileNotFoundError, subprocess.CalledProcessError) as erreur:
+            print("Construction impossible : %s" % erreur)
+            return 1
+    ecarts, essais = eprouver()
+    for ecart in ecarts:
+        print("ÉCART", ecart)
+    print("Constructeur d'image : %d volumes relus, %d écart(s)." % (essais, len(ecarts)))
+    return 1 if ecarts else 0
+
+
+if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
+    raise SystemExit(main())
