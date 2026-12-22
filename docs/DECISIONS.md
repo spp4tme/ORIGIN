@@ -18,9 +18,9 @@ Une décision adoptée comporte la date UTC, son statut, le problème, l'option 
 - **Conséquences.** Le format demande un contrat, un vérificateur et des tests sur données invalides.
 - **À revoir si** NOVA dispose de fonctions et d'un modèle mémoire (NOVA-06).
 
-## D-003 | Proposé | Un noyau x86-64 testé dans QEMU
+## D-003 | Adopté le 2026-12-22 | Un noyau x86-64 testé dans QEMU
 
-Capturer une sortie série sur une machine virtuelle jetable permet de répéter le démarrage. La prise en charge d'un ordinateur réel reste à démontrer ultérieurement. Le chargeur et la méthode de création d'image sont proposés dans D-010. QEMU est absent de PC-A au 2026-12-22.
+Capturer une sortie série sur une machine virtuelle jetable permet de répéter le démarrage. La prise en charge d'un ordinateur réel reste à démontrer ultérieurement. Le chargeur et la méthode de création d'image sont décrits dans D-010. Premier démarrage réussi le 2026-12-22, sur une machine de GitHub (D-018).
 
 ## D-004 | Adopté le 2026-12-22 | Un correcteur EVE avant le premier modèle
 
@@ -44,7 +44,8 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Choix.** Un commit par étape validée sur `main`, aussitôt envoyé. Le dépôt distant, privé au moment du lancement, sert de relais entre machines.
 - **Écarté.** Garder tout en local, ce qui obligerait à recopier le dossier d'un PC à l'autre.
 - **Conséquences.** Rien de privé ne doit entrer dans le dépôt. Les commits utilisent l'adresse « noreply » du compte GitHub, pas une adresse personnelle. Aucun envoi forcé, aucune réécriture de l'historique. Les commits sont au nom d'Anthony seul : aucune mention de Claude comme co-auteur ou contributeur, à sa demande.
-- **À revoir si** le dépôt devient public ou si un second contributeur arrive.
+- **Revu le 2026-12-22.** Le dépôt est devenu public. Aucun secret, chemin personnel ou adresse privée n'y figure, contrôle refait avant chaque envoi. Sans fichier de licence, le code est lisible par tous mais personne n'a le droit de le réutiliser. En choisir une revient à Anthony.
+- **À revoir si** un second contributeur arrive.
 
 ## D-007 | Adopté le 2026-12-22 | Un espace de travail Rust sans dépendance externe
 
@@ -70,13 +71,13 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Conséquences.** Le témoin reste figé sur NOVA-0. Il n'a pas à suivre le langage.
 - **À revoir si** NOVA change de contrat : décider alors d'un nouveau témoin ou d'un autre contrôle indépendant.
 
-## D-010 | Proposé | Le noyau est une application UEFI écrite en Rust
+## D-010 | Adopté le 2026-12-22 | Le noyau est une application UEFI écrite en Rust
 
 - **Problème.** Choisir ce qui lance le noyau et la forme de l'image, sans multiplier les outils.
-- **Choix proposé.** Une application UEFI construite pour la cible Rust `x86_64-unknown-uefi`, posée sur un petit volume FAT écrit par un script du dépôt. Détail dans [le plan de démarrage](DEMARRAGE-OS.md).
+- **Choix.** Une application UEFI construite pour la cible Rust `x86_64-unknown-uefi`, posée sur un petit volume FAT écrit par un script du dépôt. Détail dans [le plan de démarrage](DEMARRAGE-OS.md).
 - **Écarté.** L'option `-kernel` de QEMU, propre à cet émulateur et qui demande de passer en mode 64 bits en assembleur. Limine, un programme tiers de plus dans la chaîne. La bibliothèque `bootloader`, qui exige un compilateur Rust instable et contredit D-007.
 - **Conséquences.** Une cible Rust à télécharger. Aucun autre code étranger que le micrologiciel de la machine virtuelle. Pas de calcul flottant dans le noyau au départ, NOVA n'en a pas besoin.
-- **Adoption** quand une première image aura été construite deux fois à l'identique. Fait sur PC-A avec le noyau de contrôle (D-014), pas encore avec la cible UEFI.
+- **Adoption.** Image construite deux fois à l'identique avec la cible UEFI, puis démarrée dans QEMU, le 2026-12-22 sur GitHub.
 - **À revoir si** le projet doit démarrer sur une machine sans UEFI.
 
 ## D-011 | Adopté le 2026-12-22 | Développer sur PC-A, valider à domicile
@@ -87,6 +88,7 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Conséquences pour les outils.** `outils/relais.py` connaît le nouveau statut. Il refuse toujours un lot `VALIDE` qui repose sur un lot non testé. Les outils annexes (témoins, constructeur d'image, lanceur, correcteur) sont écrits en Python quand rien ne s'y oppose, car ils peuvent être testés dès maintenant.
 - **Écarté.** Contourner ou désactiver la protection de Windows. Attendre PC-B sans rien développer.
 - **Risque accepté.** Une erreur trouvée dans un lot ancien peut en toucher plusieurs. Les validations se font donc dans l'ordre, de la couche la plus basse à la plus haute.
+- **Complété** par D-018 : GitHub exécute les tests, sans attendre PC-B.
 - **À revoir si** PC-A obtient une exception ou si tout le développement passe sur PC-B.
 
 ## D-012 | Adopté le 2026-12-22 | Un bytecode sans saut, contrôlé en une seule passe
@@ -127,12 +129,13 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Choix.** `kernel` devient membre de l'espace de travail, hors des paquets par défaut, avec son propre profil de compilation. La seconde construction part d'une copie des sources rangée sous un autre chemin.
 - **Écarté.** Imposer le même dossier sur toutes les machines. Recopier la machine virtuelle dans le noyau.
 - **Conséquences.** Un seul `Cargo.lock`. Les commandes lancées à la racine ignorent toujours le noyau, sauf `cargo fmt`, qui le met aussi en forme. L'option `--workspace` l'inclut et échoue : ne pas l'utiliser.
+- **Limite constatée le 2026-12-22.** Windows et Linux donnent deux empreintes. Sur 18 944 octets, 20 diffèrent : 12 séparateurs `\` ou `/` dans les chemins cités par les messages de panique, et les 4 octets de l'empreinte interne, écrits à deux endroits. Le code machine est identique. Une empreinte se compare donc entre machines du même système. GitHub refait ce contrôle à chaque envoi et échouerait sur tout autre écart.
 - **À revoir si** Cargo permet un jour de fixer la cible et la gestion des paniques paquet par paquet.
 
-## D-017 | Proposé le 2026-12-22 | NOVA-1 : décider et répéter
+## D-017 | Adopté le 2026-12-22 | NOVA-1 : décider et répéter
 
 - **Problème.** NOVA-0 ne sait ni choisir ni répéter. EVE n'a donc presque rien à apprendre, et aucun composant du système ne peut s'écrire en NOVA.
-- **Choix proposés.** Contrat complet dans [NOVA-1](NOVA-1.md). Points à confirmer par Anthony :
+- **Choix.** Contrat complet dans [NOVA-1](NOVA-1.md). Six points confirmés par Anthony :
   1. `&&`, `||` et `!` plutôt que `and`, `or` et `not`. Ces mots ne sont pas réservés : en faire des mots clés casserait des programmes valides.
   2. Un bloc ne redéclare pas un nom visible. C'est plus strict que Rust, mais un nom désigne toujours une seule chose.
   3. Deux types, l'entier et le booléen, jamais écrits et jamais convertis.
@@ -141,4 +144,15 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
   6. Caractères invisibles interdits dans les commentaires. Une personne qui relit voit ce qui s'exécute.
 - **Écarté.** Attendre les fonctions pour tout livrer d'un coup. Élargir NOVA-0, dont le corpus doit rester figé.
 - **Conséquences.** Un programme NOVA-0 valide garde son résultat. Le format `.nvc` demandera des sauts, donc une version 2.
-- **Adoption** par Anthony, après relecture. Aucun moteur Rust n'est écrit avant.
+- **Adoption** par Anthony le 2026-12-22, pour les six points. Les moteurs suivent dans NOVA-09.
+
+## D-018 | Adopté le 2026-12-22 | Valider sur les machines de GitHub
+
+- **Problème.** PC-A n'a pas le droit de lancer ce qu'il compile. Huit lots attendaient donc une soirée sur PC-B, et chaque nouveau lot reposait sur du code jamais lancé.
+- **Choix.** Sur proposition d'Anthony, [validation.yml](../.github/workflows/validation.yml) exécute V-01 à V-08 à chaque envoi de code sur `main`. Une exécution réussie vaut test. Le lot passe à `VALIDE` avec l'adresse de l'exécution au journal.
+- **Machines.** Windows pour le langage et EVE, comme les PC du projet. Linux pour démarrer le noyau, car QEMU s'y installe en quelques secondes. L'image est construite sur les deux.
+- **Garde-fous.** Droits de lecture seule, aucun secret, rien de publié. Une seule action externe, celle de GitHub, figée par son empreinte.
+- **Écarté.** Relier PC-B à GitHub comme machine de test : sur un dépôt public, un inconnu pourrait y faire exécuter son code. Télécharger QEMU pour Windows à chaque envoi, 190 Mo pris sur le serveur d'un bénévole.
+- **Conséquences.** `A_VALIDER` devient l'état entre l'envoi et la lecture du résultat. D-011 reste vraie pour PC-A, mais la suite n'attend plus PC-B.
+- **Limites.** Ces machines suivent la version de Rust choisie par GitHub. QEMU sous Windows reste à essayer sur PC-B.
+- **À revoir si** le dépôt redevient privé, le temps de calcul serait alors décompté du forfait.

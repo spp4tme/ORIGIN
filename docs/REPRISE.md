@@ -1,16 +1,21 @@
 # ORIGIN | Point de reprise
 
-Cible : CI-01
+Cible : NOVA-09
 
 ## En cours, session S01, PC-A, branche `main`
 
-- Demande d'Anthony : exécuter les tests sur une machine de GitHub, puisque PC-A ne peut pas lancer ce qu'il compile.
-- Fichiers visés : `outils/demarrer.py`, `.github/workflows/validation.yml`.
-- Test attendu : V-01 à V-08 sans écart sur GitHub, adresse de l'exécution au journal.
-- Prochain geste : envoyer la validation, lire ses annotations sur la page de l'exécution, corriger.
+- But : exécuter NOVA-1 dans l'interpréteur, le compilateur, la machine virtuelle et le noyau.
+- Ordre : contrat `docs/NVC-2.md`, témoin et corpus Python, analyse et interpréteur, compilateur et machine virtuelle, comparaisons, noyau, documents.
+- Test attendu : aucun écart sur les corpus NOVA-0 et NOVA-1 pour les deux moteurs, puis un programme à boucle identique sur l'hôte et dans le noyau.
+- Prochain geste : écrire `docs/NVC-2.md`.
 
-## Situation avant ce lot
+## Situation
 
-- Écrits, compilés, jamais lancés : NOVA-02 à NOVA-05, OS-01, OS-02, INT-01.
-- Testés sur PC-A : contrats, corpus et outils Python, proposition NOVA-1.
-- Réponse attendue d'Anthony : les six points de D-017 (NOVA-1).
+- Validés et exécutés : NOVA-01 à NOVA-05, NOVA-08, OS-01, OS-02, INT-01, EVE-01, CI-01.
+- PC-A compile sans pouvoir lancer. Après chaque envoi de code : `py -3 outils/validation.py --attendre`.
+
+## À décider par Anthony
+
+- Licence du dépôt, devenu public (D-006).
+- Modèle local pour EVE-02.
+- Sur PC-B : essayer QEMU pour Windows, voir [la validation](VALIDATION_MAISON.md).

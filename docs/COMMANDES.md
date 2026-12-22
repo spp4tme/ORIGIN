@@ -7,11 +7,13 @@ Sauf mention contraire, le terminal est PowerShell 5.1 et le répertoire est la 
 | Repère | Usage | Constaté le | Système et matériel | Outils présents | Outils absents |
 | --- | --- | --- | --- | --- | --- |
 | PC-A | Poste de travail | 2026-12-22 | Windows 11, Ryzen 7 7435HS, 16 Go, RTX 4050 Laptop 6 Go | Git 2.54, Rust 1.100 (MSVC), Clippy, rustfmt, Python 3.12, VirtualBox, VMware Workstation | QEMU, distribution WSL, cible Rust sans OS, modèle local |
+| GitHub Windows | Validation automatique | 2026-12-22 | Windows Server 2025, machine neuve à chaque fois | Rust 1.100.1, Python 3.12.10, cible UEFI installée au passage | QEMU |
+| GitHub Linux | Validation automatique, noyau | 2026-12-22 | Ubuntu 24.04, machine neuve à chaque fois | Rust 1.100.1, Python 3.12.3, QEMU 8.2.2 et la cible UEFI installés au passage | - |
 | PC-B | PC personnel d'Anthony | Jamais inspecté | RTX 5070 Ti annoncée dans le prompt | À relever sur place | À relever sur place |
 
 Un résultat obtenu sur une machine ne vaut pas pour l'autre. Relever PC-B avec les commandes d'inspection ci-dessous avant d'y travailler.
 
-**Limite de PC-A.** Une règle Microsoft Defender, posée par l'administrateur du poste, bloque les exécutables fraîchement compilés. On peut y compiler NOVA, pas y lancer ses tests. Ne pas désactiver la règle, ne pas déplacer les binaires pour y échapper. Détail au journal du 2026-12-22.
+**Limite de PC-A.** Une règle Microsoft Defender, posée par l'administrateur du poste, bloque les exécutables fraîchement compilés. On peut y compiler NOVA, pas y lancer ses tests : GitHub s'en charge. Ne pas désactiver la règle, ne pas déplacer les binaires pour y échapper. Détail au journal du 2026-12-22.
 
 ## Commandes testées
 
@@ -36,7 +38,7 @@ py -3 outils/temoin_nova0.py
 
 Résultat de référence : `Corpus NOVA-0 : 79 cas, 0 écart(s).`, code 0. En cas d'écart, l'outil affiche le cas, l'attente et ce qu'il a obtenu. L'erreur est alors dans `corpus/nova-0/attendus.tsv`, dans le contrat ou dans le témoin.
 
-### Essayer la proposition NOVA-1
+### Essayer NOVA-1 sans moteur Rust
 
 ```powershell
 py -3 outils/temoin_nova1.py
@@ -126,7 +128,37 @@ Prérequis : Rust 1.85 ou plus. Aucune dépendance à télécharger.
 | `cargo clippy --all-targets -- -D warnings` | `Finished`, aucun avertissement | Avertissement traité comme une erreur, à corriger |
 | `cargo build --release` | `Finished`, produit `target/release/nova.exe` | Erreur de compilation située |
 
-Ces contrôles ne disent rien du comportement du programme. Seul `cargo test`, plus bas, le fera.
+Ces contrôles ne disent rien du comportement du programme. Seule l'exécution le fait.
+
+### Exécuter NOVA et le noyau
+
+Sur une machine qui en a le droit, donc pas PC-A. Les commandes complètes sont dans [la validation](VALIDATION_MAISON.md).
+
+| Commande | Résultat de référence sur GitHub |
+| --- | --- |
+| `cargo test` | 48 tests réussis, sous Windows et sous Linux |
+| `cargo run -q -p nova -- run examples/tours.nova` | `42` |
+| `py -3 outils/image.py --construire` | `deux constructions comparées, 0 écart(s)` |
+| `python3 outils/demarrer.py --demarrer` (Linux) | `origin : RÉUSSI en 1.5 s`, `panique : PANIQUE`, `vide : DÉLAI DÉPASSÉ`, 0 écart |
+| `python3 outils/integration.py --moteur target/release/nova` (Linux) | 4 programmes, 0 écart |
+
+### Lire la validation automatique
+
+Chaque envoi de code sur `main` lance [la validation](https://github.com/spp4tme/ORIGIN/actions/workflows/validation.yml) sur les machines de GitHub. Un envoi qui ne change que la documentation n'en lance pas.
+
+1. Ouvrir la page ci-dessus et cliquer sur la dernière exécution. Vert : tout est conforme. Rouge : le nom de l'étape donne la fiche concernée.
+2. Le bas de la page montre les résultats de chaque étape, sans compte. Le détail complet demande d'être connecté à GitHub.
+3. Pour la relancer sans rien envoyer : **Run workflow**, à droite de la liste.
+
+Le même résultat se lit depuis le terminal, sans compte :
+
+```powershell
+py -3 outils/validation.py --attendre
+```
+
+Résultat de référence : `Exécution n°3, commit 719d9bc : RÉUSSIE`, code 0. Code 1 : échec, avec les messages de l'étape fautive. Code 2 : résultat inconnu, par exemple si GitHub est injoignable. `--detail` ajoute les traces de chaque étape. Sans compte, GitHub accorde 60 lectures par heure et un appel en demande cinq.
+
+C'est la seule façon d'exécuter `nova` ou le noyau depuis PC-A.
 
 ### Changer de machine
 
@@ -142,7 +174,5 @@ Un refus signifie que les deux copies ont divergé. Ne rien forcer : lire `git l
 
 | Commande | But | Pourquoi elle attend |
 | --- | --- | --- |
-| Toutes celles de [VALIDATION_MAISON](VALIDATION_MAISON.md) | Tester les lots `A_VALIDER` | Exécution bloquée sur PC-A. À lancer sur une machine autorisée |
-| `rustup target add x86_64-unknown-uefi`, puis `py -3 outils/image.py --construire` | Construire l'image démarrable (OS-01) | Téléchargement de 25,1 Mo depuis le serveur officiel de Rust, accord nécessaire |
-| `py -3 outils/integration.py --moteur target/release/nova.exe` | Même programme sur l'hôte et dans le noyau (INT-01) | Demande `nova`, la cible UEFI et QEMU |
-| `winget install SoftwareFreedomConservancy.QEMU`, puis `py -3 outils/demarrer.py --demarrer` | Démarrer ORIGIN OS dans une VM (OS-02) | Installation de 190,0 Mo, version 11.2.0, accord nécessaire |
+| Le parcours rapide de [la validation](VALIDATION_MAISON.md) sur PC-B | Vérifier la machine d'Anthony | Demande d'être devant PC-B |
+| `winget install SoftwareFreedomConservancy.QEMU`, puis `py -3 outils/demarrer.py --demarrer` | Démarrer ORIGIN OS sous Windows | Installation de 190,0 Mo, accord nécessaire. Sous Linux, c'est fait |

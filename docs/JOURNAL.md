@@ -158,3 +158,19 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - **Solidité.** 96 000 sources abîmées au hasard : aucune exception, toujours un code du contrat et une position située dans le fichier.
 - **Limite.** Contrat, attentes et témoin ont le même auteur. Ces résultats prouvent leur cohérence, pas la justesse des choix de langage.
 - **Prochain geste.** Relecture de D-017 par Anthony. Aucun moteur Rust modifié.
+
+### 2026-12-22 12:01 UTC | S01 | CI-01, V-01 à V-08 exécutées
+
+- **Changement.** `.github/workflows/validation.yml` exécute les huit validations sur les machines de GitHub. `outils/validation.py` en lit le résultat sans compte. Le lanceur reconnaît le micrologiciel d'Ubuntu.
+- **Exécution n°1**, commit `79cfa4a`, https://github.com/spp4tme/ORIGIN/actions/runs/51047465896 : ÉCHEC, 47 tests sur 48. `source_size_is_bounded` demandait une largeur de texte de 65 536, Rust s'arrête à 65 535. Défaut du test, pas du langage. Cette exécution prouve aussi qu'un échec est bien signalé.
+- **Exécution n°2**, commit `88a66d4`, https://github.com/spp4tme/ORIGIN/actions/runs/51048013538 : RÉUSSIE. **Exécution n°3**, commit `719d9bc`, https://github.com/spp4tme/ORIGIN/actions/runs/51049828633 : RÉUSSIE. Rust 1.100.1, Python 3.12.
+- V-01 à V-04 : 48 tests (11, 4, 10, 3, 5, 15) sous Windows et sous Linux, 0 échec. V-02 : 79 cas, 2 000 programmes, 0 écart. V-03 et V-04 : 36 fichiers valides, 38 invalides, 300 programmes, 0 écart. V-05 : 39 candidats avec `nova`, 0 écart.
+- Démonstrations du guide, sous PowerShell 5.1 : 42, 63, `target/faute.nova:1:7: erreur[N401]` avec le code 1, 59 octets finissant par `65 CB 52 FC`, sept instructions conformes au contrat, réponse acceptée par le banc.
+- V-06 : deux constructions identiques sur chaque système. Noyau de 18 944 octets, `121446ef994274b476a68b0b147b01711a225b64d128cde55d979ee389088796` sous Windows, `7d61aead65ca0232d4bfc2b7fd8278fd0eca82afd33d6ccc8d3a5c20208f7845` sous Linux.
+- V-07, QEMU 8.2.2 : `origin` RÉUSSI en 1,5 s, `panique` PANIQUE en 1,4 s (`kernel/src/main.rs:33:9`), `vide` DÉLAI DÉPASSÉ. **Premier démarrage d'ORIGIN OS.**
+- V-08 : 42 (`FC52CB65`) et 63 (`5D6BCCDF`) en 6 étapes, débordement en `2:27`, fichier abîmé refusé en `+55`. Même résultat sur l'hôte et dans le noyau, 0 écart.
+- **Pourquoi deux empreintes de noyau.** `outils/image.py --comparer` classe chaque octet. 20 octets diffèrent en 14 endroits : 12 séparateurs de chemins dans les messages de panique, et 2 fois 4 octets pour l'empreinte que l'éditeur de liens calcule sur le contenu. Le reste, code machine compris, est identique. Même taille, car `\` et `/` occupent un octet chacun. Le guide promettait la même empreinte partout : corrigé.
+- **Contrôle négatif.** Sept défauts plantés dans la comparaison, tous signalés, dont un seul octet de code changé.
+- **Décisions.** D-003, D-010, D-017 et D-018 adoptées. D-017 par Anthony, pour ses six points.
+- **Limites.** QEMU sous Windows et PC-B n'ont pas été essayés.
+- **Prochain geste.** NOVA-09, contrat du format NVC-2.

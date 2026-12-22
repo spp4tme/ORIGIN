@@ -1,6 +1,6 @@
 # ORIGIN | Plan de démarrage du noyau
 
-Ce plan sert OS-01 (construire l'image), OS-02 (la démarrer) et INT-01 (y exécuter un programme NOVA). Le choix technique est la décision D-010, proposée dans [les décisions](DECISIONS.md) et adoptée à la première image reproductible. Le noyau est écrit dans `kernel/`. Il n'a encore jamais démarré.
+Ce plan sert OS-01 (construire l'image), OS-02 (la démarrer) et INT-01 (y exécuter un programme NOVA). Le choix technique est la décision D-010, dans [les décisions](DECISIONS.md). Le noyau est écrit dans `kernel/`. Il a démarré pour la première fois le 2026-12-22, dans QEMU 8.2.2 sur une machine de GitHub.
 
 ## Voie retenue : une application UEFI en Rust
 
@@ -43,6 +43,8 @@ La commande compile le noyau deux fois depuis un dossier vide, compare les deux 
 Sans rien démarrer, elle vérifie l'en-tête du noyau (PE32+ pour x86-64, application EFI, aucune bibliothèque extérieure, déplaçable en mémoire, point d'entrée dans le code) et relit chaque image avec un lecteur FAT écrit à part. Le fichier relu doit être identique à celui du compilateur.
 
 Trois choix rendent les octets reproductibles, y compris d'un dossier à l'autre. L'option `/brepro` remplace la date par une empreinte. L'option `/debug:none` écarte le fichier de débogage, dont le chemin finissait dans le noyau. Le noyau et `crates/nova-vm` appartiennent au même espace de travail Cargo, qui les nomme alors par leur chemin relatif et non par leur place sur le disque (D-016). Pour le vérifier, la seconde construction part d'une copie des sources rangée ailleurs.
+
+Entre Windows et Linux, l'empreinte change sans que le code change : les messages de panique citent les sources avec `\` ou `/`, et l'empreinte interne suit. `py -3 outils/image.py --comparer A.efi B.efi` vérifie que rien d'autre ne diffère (D-016).
 
 **Sans la cible UEFI**, `--construire --controle` compile le même noyau pour la cible Windows, avec l'éditeur de liens et les options de la cible UEFI (D-014). L'en-tête et le code sont vrais, mais quelques fonctions de base manquent. Ces images, nommées `controle-*.img`, éprouvent la construction. Elles ne démarreraient pas.
 
@@ -121,14 +123,19 @@ Pour chacun, `nova` compile et exécute sur l'hôte, puis une image neuve démar
 | Cible Rust `x86_64-unknown-uefi` | Construire l'image | Serveur officiel de Rust, 25,1 Mo pour Rust 1.100.0 | Absente |
 | QEMU 11.2.0, micrologiciel compris | Démarrer l'image | `qemu.weilnetz.de`, source indiquée par qemu.org, 190,0 Mo | Absent |
 
-Rien n'est téléchargé sans l'accord d'Anthony. VirtualBox et VMware Workstation, présents sur PC-A, pourraient démarrer la même image. Ce n'est pas vérifié, et `CLAUDE.md` fixe QEMU : y recourir serait un écart à décider.
+Rien n'est téléchargé sur PC-A sans l'accord d'Anthony, et rien n'y est nécessaire : GitHub installe ces deux outils sur ses propres machines. VirtualBox et VMware Workstation, présents sur PC-A, pourraient démarrer la même image. Ce n'est pas vérifié, et `CLAUDE.md` fixe QEMU : y recourir serait un écart à décider.
 
-## Ce qui reste à confirmer au premier démarrage
+## Ce que les premiers démarrages ont montré
 
-- QEMU accepte les options du lanceur. Elles viennent de sa documentation, aucune n'a pu être essayée.
-- L'extinction par `ResetSystem` fonctionne avec le micrologiciel de QEMU. Il a le droit de ne rien faire. Le noyau met alors le processeur en attente et le lanceur conclut à un délai dépassé.
-- Le micrologiciel accepte un volume FAT sans table de partitions.
-- La durée réelle d'un démarrage, pour fixer le délai maximal. Valeur de départ : 60 secondes.
+Relevé sur GitHub avec QEMU 8.2.2, son émulation logicielle et le micrologiciel OVMF d'Ubuntu 24.04.
+
+- QEMU accepte toutes les options du lanceur.
+- Le micrologiciel lit un volume FAT sans table de partitions.
+- L'extinction par `ResetSystem` fonctionne.
+- Un démarrage complet prend 1,5 seconde. Le délai par défaut est passé de 60 à 30 secondes.
+- Le micrologiciel laisse environ 212 900 Kio libres sur les 256 Mio de la machine.
+
+Reste à confirmer : les mêmes résultats avec QEMU 11.2 sous Windows, sur PC-B.
 
 ## Sources
 

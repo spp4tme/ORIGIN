@@ -5,21 +5,21 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | ID | Statut | Dépendances | Résultat à démontrer | Développé | Compilé | Statique | Testé |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | ORG-01 | VALIDE | - | Environnement identifié, suivi opérationnel et architecture initiale | oui | - | oui | - |
-| CI-01 | EN_COURS | ORG-01 | Validations V-01 à V-08 exécutées par les machines de GitHub | non | - | non | non |
+| CI-01 | VALIDE | ORG-01 | Validations V-01 à V-08 exécutées par les machines de GitHub | oui | - | oui | oui |
 | NOVA-01 | VALIDE | ORG-01 | Grammaire et exemples de référence de NOVA-0 | oui | - | oui | oui |
-| NOVA-02 | A_VALIDER | NOVA-01 | Premier calcul depuis un vrai fichier, erreurs comprises | oui | oui | oui | non |
-| NOVA-03 | A_VALIDER | NOVA-02 | Démo tours, tests positifs et négatifs, guide vérifié | oui | oui | oui | non |
-| NOVA-04 | A_VALIDER | NOVA-03 | Format .nvc versionné et compilation reproductible | oui | oui | oui | partiel |
-| NOVA-05 | A_VALIDER | NOVA-04 | Machine virtuelle bornée et comparaison à la référence | oui | oui | oui | non |
-| OS-01 | A_VALIDER | ORG-01 | Image x86-64 reproductible et plan de démarrage | oui | partiel | oui | partiel |
-| OS-02 | A_VALIDER | OS-01 | Nouveau démarrage QEMU et trace série vérifiée | oui | partiel | oui | partiel |
-| INT-01 | A_VALIDER | OS-02, NOVA-05 | Même calcul sur l’hôte et le noyau pour deux programmes | oui | partiel | oui | partiel |
-| EVE-01 | A_VALIDER | NOVA-03 | Correcteur indépendant évalué sur des candidats contrôlés | oui | - | oui | partiel |
+| NOVA-02 | VALIDE | NOVA-01 | Premier calcul depuis un vrai fichier, erreurs comprises | oui | oui | oui | oui |
+| NOVA-03 | VALIDE | NOVA-02 | Démo tours, tests positifs et négatifs, guide vérifié | oui | oui | oui | oui |
+| NOVA-04 | VALIDE | NOVA-03 | Format .nvc versionné et compilation reproductible | oui | oui | oui | oui |
+| NOVA-05 | VALIDE | NOVA-04 | Machine virtuelle bornée et comparaison à la référence | oui | oui | oui | oui |
+| OS-01 | VALIDE | ORG-01 | Image x86-64 reproductible et plan de démarrage | oui | oui | oui | oui |
+| OS-02 | VALIDE | OS-01 | Nouveau démarrage QEMU et trace série vérifiée | oui | oui | oui | oui |
+| INT-01 | VALIDE | OS-02, NOVA-05 | Même calcul sur l’hôte et le noyau pour deux programmes | oui | oui | oui | oui |
+| EVE-01 | VALIDE | NOVA-03 | Correcteur indépendant évalué sur des candidats contrôlés | oui | - | oui | oui |
 | EVE-02 | ATTENTE | EVE-01, NOVA-05 | Première génération locale isolée et résultats de référence | non | non | non | non |
 | EVE-03 | ATTENTE | EVE-02 | Expérience d’adaptation avec comparaison indépendante | non | non | non | non |
 | INT-02 | ATTENTE | INT-01, EVE-02 | Candidat réellement généré puis exécuté et contrôlé dans la VM | non | non | non | non |
 | NOVA-08 | VALIDE | NOVA-01 | Proposition de contrat NOVA-1 (types, conditions, boucles) éprouvée par un témoin | oui | - | oui | oui |
-| NOVA-09 | ATTENTE | NOVA-08, NOVA-05 | Interpréteur, compilateur, format et machine virtuelle pour NOVA-1 | non | non | non | non |
+| NOVA-09 | EN_COURS | NOVA-08, NOVA-05 | Interpréteur, compilateur, format et machine virtuelle pour NOVA-1 | non | non | non | non |
 | NOVA-06 | ATTENTE | NOVA-09 | Fonctions, types composés, modules et mémoire, à décomposer | non | non | non | non |
 | NOVA-07 | ATTENTE | NOVA-06 | Compilation native et reconstruction du compilateur en NOVA | non | non | non | non |
 | SYS-01 | ATTENTE | OS-02 | Temps, mémoire, tâches et isolation à décomposer | non | non | non | non |
@@ -30,7 +30,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 ## Comment tenir ce registre
 
 - `ATTENTE` correspond à un lot futur ou dépendant d’un autre résultat. `PRET` signifie que les prérequis sont satisfaits et que le lot est suffisamment défini.
-- `A_VALIDER` signifie « en attente de validation à domicile » : le lot est écrit, compilé et vérifié statiquement, mais ses tests n'ont pas été exécutés. On peut développer la suite dessus. Il ne compte jamais comme réussi. Les commandes à lancer sont dans [la validation à domicile](VALIDATION_MAISON.md).
+- `A_VALIDER` signifie que le lot est écrit, compilé et vérifié statiquement, mais que le résultat de ses tests n'a pas encore été lu. GitHub les exécute à chaque envoi (D-018). On peut développer la suite dessus. Il ne compte jamais comme réussi.
 - `EN_COURS` identifie le seul lot actif. `BLOQUE` demande un motif et une condition de déblocage dans la fiche. Les travaux indépendants peuvent avancer.
 - Les quatre dernières colonnes disent ce qui est acquis. **Développé** : le code ou le document est écrit. **Compilé** : `cargo build` et `cargo test --no-run` réussissent. **Statique** : format conforme, Clippy sans avertissement, relecture face au contrat. **Testé** : le comportement a été observé en exécutant le lot. `partiel` renvoie à la fiche, `-` veut dire sans objet.
 - Pour passer à `VALIDE`, relier la fiche à une entrée datée du journal et montrer que tous ses critères sont satisfaits. Si le comportement régresse, rouvrir le lot concerné et signaler les preuves en aval à recontrôler.
@@ -72,7 +72,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Exécuter le binaire depuis le terminal sur les cas annoncés. Noter la commande, les résultats et les fonctionnalités que cette tranche n’implémente pas encore. Si la compilation est impossible, le lot reste ouvert.
 
-**État.** A_VALIDER le 2026-12-22. Code dans `crates/nova`, compilé et vérifié statiquement. Aucun test exécuté : PC-A bloque les exécutables fraîchement compilés. À lancer : V-01 de la [validation à domicile](VALIDATION_MAISON.md).
+**État.** VALIDE le 2026-12-22. 11 tests de bibliothèque et 10 de l'exécutable réussis sous Windows et sous Linux (V-01). Preuves au [journal](JOURNAL.md), entrée CI-01.
 
 ## NOVA-03 | Démonstration reproductible
 
@@ -84,7 +84,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Résultats réels et contrôles négatifs datés. Une fois la démo réussie, préparer NOVA-04. OS-01 ou EVE-01 peuvent avancer séparément lorsque leurs prérequis sont remplis.
 
-**État.** A_VALIDER le 2026-12-22. Déclarations, noms, priorités et diagnostics dans `crates/nova`. Corpus, bornes et commande couverts par 18 tests compilés, `README.md` écrit. Aucun test exécuté. À lancer : V-02 de la [validation à domicile](VALIDATION_MAISON.md).
+**État.** VALIDE le 2026-12-22. Corpus de 79 cas, bornes, démonstration 42 puis 63, faute située, et 2 000 programmes au hasard comparés au témoin Python : 0 écart (V-02). Preuves au [journal](JOURNAL.md), entrée CI-01.
 
 ## OS-01 | Image et plan de démarrage
 
@@ -96,7 +96,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Deux constructions propres donnent la même empreinte, et le fichier relu dans l'image est identique à celui du compilateur. Le démarrage lui-même relève d'OS-02.
 
-**État.** A_VALIDER le 2026-12-22. Livrés : [plan](DEMARRAGE-OS.md), noyau minimal dans `kernel/`, constructeur et lecteur d'image `outils/image.py`. Testé sur PC-A avec le noyau de contrôle (D-014) : deux constructions identiques, la seconde depuis une copie des sources rangée ailleurs (D-016), et fichier relu identique. Non fait : la même épreuve avec la cible UEFI, absente de PC-A. À lancer : V-06 de la [validation à domicile](VALIDATION_MAISON.md). D-010 reste proposée jusque-là.
+**État.** VALIDE le 2026-12-22. Avec la cible UEFI, deux constructions identiques, sous Windows comme sous Linux. Entre les deux systèmes, 20 octets diffèrent et tous sont expliqués, voir D-016 (V-06). [Plan](DEMARRAGE-OS.md), constructeur `outils/image.py`. Preuves au [journal](JOURNAL.md), entrée CI-01.
 
 ## NOVA-04 | Bytecode versionné
 
@@ -108,7 +108,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Le compilateur Rust produit exactement les octets attendus pour chaque programme valide, deux compilations donnent le même fichier, et un source refusé ne produit aucun fichier.
 
-**État.** A_VALIDER le 2026-12-22. Testé sur PC-A : le contrat [NVC-1](NVC-1.md), son exemple et le corpus, par le témoin Python `outils/temoin_nvc.py`. Compilé et vérifié statiquement, jamais exécuté : le paquet `crates/nova-vm` (format), le compilateur et `nova compile`. À lancer : V-03 de la [validation à domicile](VALIDATION_MAISON.md).
+**État.** VALIDE le 2026-12-22. Les 36 programmes valides du corpus donnent exactement les octets du témoin Python. Contrat [NVC-1](NVC-1.md) (V-03). Preuves au [journal](JOURNAL.md), entrée CI-01.
 
 ## NOVA-05 | Machine virtuelle bornée
 
@@ -120,7 +120,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Même sortie et même erreur, position comprise, pour les deux moteurs. Aucun fichier invalide n'est exécuté ni ne provoque de panique.
 
-**État.** A_VALIDER le 2026-12-22. Contrôle du fichier, machine et commandes `nova exec` et `nova dump` dans `crates/nova-vm` et `crates/nova`. Sans `unsafe`, sans allocation, sans bibliothèque standard. 14 tests compilés, aucun exécuté. À lancer : V-04 de la [validation à domicile](VALIDATION_MAISON.md).
+**État.** VALIDE le 2026-12-22. Mêmes résultats que l'interpréteur sur 5 000 programmes, 20 000 fichiers abîmés sans panique, 300 programmes comparés au témoin : 0 écart (V-04). Preuves au [journal](JOURNAL.md), entrée CI-01.
 
 ## EVE-01 | Correcteur et candidats contrôlés
 
@@ -132,7 +132,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Chaque candidat reçoit le verdict prévu : réponse exacte acceptée, constante, source invalide, redéclaration, sortie superflue ou manquante et dépassement de budget refusés. Le message rendu au candidat ne révèle aucun cas réservé. Ce lot ne prouve rien sur une IA.
 
-**État.** A_VALIDER le 2026-12-22. Livrés : [contrat](BANC-EVE.md), 6 exercices, 35 candidats écrits à la main et 4 aux limites, correcteur `eve/banc.py`. Testé sur PC-A avec les témoins Python : tous les verdicts prévus, message identique quels que soient les cas réservés. Pas encore testé avec `nova` : V-05 de la [validation à domicile](VALIDATION_MAISON.md). Le lot repose aussi sur NOVA-03, non validé.
+**État.** VALIDE le 2026-12-22. Les 39 candidats reçoivent le verdict prévu, avec les témoins Python comme avec `nova` (V-05). [Contrat](BANC-EVE.md), 6 exercices, correcteur `eve/banc.py`. Aucune IA évaluée. Preuves au [journal](JOURNAL.md), entrée CI-01.
 
 ## OS-02 | Premier démarrage vérifié
 
@@ -144,7 +144,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Les trois verdicts prévus, obtenus avec QEMU sur des images reconstruites. La trace du noyau est lue dans un fichier que le lanceur n'écrit jamais.
 
-**État.** A_VALIDER le 2026-12-22. Lanceur `outils/demarrer.py` écrit et testé sur PC-A avec de faux QEMU : 18 situations, les cinq verdicts observés. Le noyau est celui d'OS-01. Aucun démarrage réel : QEMU et la cible UEFI manquent sur PC-A. À lancer : V-07 de la [validation à domicile](VALIDATION_MAISON.md).
+**État.** VALIDE le 2026-12-22. Premier démarrage dans QEMU 8.2.2 en 1,5 seconde. Les trois images donnent les trois verdicts prévus (V-07). QEMU sous Windows reste à essayer sur PC-B. Preuves au [journal](JOURNAL.md), entrée CI-01.
 
 ## INT-01 | Le même programme sur le PC et dans le noyau
 
@@ -156,7 +156,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** 42 puis 63 affichés par le noyau, sur deux images reconstruites, avec l'empreinte du `.nvc` compilé. Même erreur que sur l'hôte pour les deux autres. Le programme tourne avec les droits du noyau : ce lot ne prouve aucune isolation.
 
-**État.** A_VALIDER le 2026-12-22. Lecture et exécution d'un `.nvc` dans `kernel/`, épreuve complète `outils/integration.py`. Compilé et contrôlé avec le noyau de contrôle (D-014). L'enchaînement est testé sur PC-A avec un noyau témoin en Python : 4 programmes, et 9 défauts plantés tous reconnus. Le vrai noyau n'a rien exécuté. À lancer : V-08 de la [validation à domicile](VALIDATION_MAISON.md).
+**État.** VALIDE le 2026-12-22. Le noyau affiche 42 puis 63, avec l'empreinte du fichier compilé et le même nombre d'étapes que l'hôte. Même erreur que l'hôte pour le débordement et le fichier abîmé (V-08). Aucune isolation prouvée. Preuves au [journal](JOURNAL.md), entrée CI-01.
 
 ## NOVA-08 | Proposer le contrat de NOVA-1
 
@@ -168,7 +168,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Le témoin donne les résultats écrits d'avance, tout programme NOVA-0 valide garde son résultat, et le corpus remarque chaque défaut planté. Aucun moteur Rust n'est modifié.
 
-**État.** VALIDE le 2026-12-22 comme proposition éprouvée, voir l'entrée NOVA-08 du [journal](JOURNAL.md). Livrés : [proposition NOVA-1](NOVA-1.md), 198 cas dans `corpus/nova-1`, témoin `outils/temoin_nova1.py`. Le contrat lui-même attend l'accord d'Anthony (D-017).
+**État.** VALIDE le 2026-12-22, voir l'entrée NOVA-08 du [journal](JOURNAL.md). Livrés : [contrat NOVA-1](NOVA-1.md), 198 cas dans `corpus/nova-1`, témoin `outils/temoin_nova1.py`. Anthony a adopté les six points de D-017 le même jour.
 
 ## NOVA-09 | Exécuter NOVA-1
 
@@ -180,7 +180,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Aucun écart sur les deux corpus pour les deux moteurs, puis un même programme à boucle sur l'hôte et dans le noyau.
 
-**État.** ATTENTE. Demande l'accord d'Anthony sur D-017 et la validation de NOVA-02 à NOVA-05.
+**État.** EN_COURS depuis le 2026-12-22.
 
 ## CI-01 | Valider sur GitHub
 
@@ -191,3 +191,5 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 3. Lire les résultats, corriger, puis seulement changer le statut des lots concernés.
 
 **Preuve.** Une exécution dont l'adresse est au journal et dont chaque étape donne le résultat attendu. Une exécution avec un défaut doit échouer.
+
+**État.** VALIDE le 2026-12-22. [Exécution n°3](https://github.com/spp4tme/ORIGIN/actions/runs/51049828633) réussie. Une exécution précédente, avec un test en échec, a bien été signalée en échec. Lire un résultat : `py -3 outils/validation.py`. Preuves au [journal](JOURNAL.md), entrée CI-01.

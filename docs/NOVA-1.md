@@ -1,6 +1,6 @@
-# NOVA-1 | Proposition de contrat
+# NOVA-1 | Contrat du langage
 
-**Statut : proposé.** Aucun moteur Rust ne l'applique encore. Les choix à confirmer sont réunis dans D-017, au registre des [décisions](DECISIONS.md).
+**Statut : adopté** par Anthony le 2026-12-22, voir D-017 au registre des [décisions](DECISIONS.md). Les moteurs Rust sont en cours d'écriture (NOVA-09).
 
 NOVA-1 ajoute à NOVA-0 de quoi décider et répéter. Tout ce que dit le [contrat NOVA-0](NOVA-0.md) reste vrai, sauf ce que ce document remplace.
 

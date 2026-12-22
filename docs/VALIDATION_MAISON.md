@@ -1,14 +1,28 @@
 # ORIGIN | Validation à domicile
 
-Le poste de travail (PC-A) compile le projet mais n'a pas le droit de lancer un exécutable fraîchement compilé. Ce fichier liste tout ce qui reste à exécuter sur une machine qui en a le droit.
+PC-A compile le projet mais n'a pas le droit de lancer ce qu'il compile. GitHub exécute donc V-01 à V-08 à chaque envoi de code (D-018), et cette page sert de guide pour les rejouer sur sa propre machine.
 
-**Aucune validation de cette page n'a encore été exécutée.** Un lot ne passe à `VALIDE` qu'après son test, jamais avant.
+| Validation | GitHub, Windows | GitHub, Linux | PC-B |
+| --- | --- | --- | --- |
+| V-01 à V-04, langage et machine virtuelle | Réussi | Réussi, tests Rust seulement | À faire |
+| V-05, correcteur d'EVE | Réussi | - | À faire |
+| V-06, image du noyau | Réussi | Réussi | À faire |
+| V-07, premier démarrage | - | Réussi, QEMU 8.2.2 | À faire, QEMU pour Windows |
+| V-08, NOVA dans le noyau | - | Réussi | À faire, QEMU pour Windows |
+
+Dernier résultat lu : [exécution n°3](https://github.com/spp4tme/ORIGIN/actions/runs/51049828633), 2026-12-22. Pour connaître le plus récent :
+
+```powershell
+py -3 outils/validation.py
+```
+
+**Reste à faire à domicile.** Rejouer le parcours rapide sur PC-B, puis essayer QEMU pour Windows. Rien d'autre n'en dépend : le développement continue sans attendre.
 
 ## Comment s'en servir
 
 1. Préparer la machine, une seule fois.
 2. Lancer les validations dans l'ordre. Si l'une échoue, s'arrêter : les suivantes reposent sur elle.
-3. Pour chaque réussite, cocher la case, noter la commande et le résultat dans [le journal](JOURNAL.md), puis passer le lot à `VALIDE` dans [le registre](TACHES.md).
+3. Pour chaque réussite, cocher la case de PC-B, puis noter la commande et le résultat dans [le journal](JOURNAL.md).
 
 Avec Claude Code, ouvrir le dossier et écrire `/origin-reprise` suffit : la session lira ce fichier et déroulera les commandes.
 
@@ -239,7 +253,7 @@ py -3 outils/temoin_nvc.py --comparer target/release/nova.exe
 
 ### V-05 | Correcteur d'EVE avec le vrai moteur (EVE-01)
 
-**Prérequis.** V-04 réussie, `target/release/nova.exe` à jour, Python. Le banc réussit déjà avec les témoins Python sur PC-A. Il reste à obtenir les mêmes verdicts avec la machine virtuelle.
+**Prérequis.** V-04 réussie, `target/release/nova.exe` à jour, Python. Sans `--moteur`, le banc utilise les témoins Python. Les verdicts doivent être les mêmes.
 
 ```powershell
 py -3 eve/banc.py --moteur target/release/nova.exe
@@ -286,9 +300,9 @@ py -3 outils/image.py --construire
 
 - `Constructeur d'image : 6 volumes relus, 0 écart(s).`
 - Trois images et leur empreinte, puis `Images : deux constructions comparées, 0 écart(s).` Celle de `vide.img` est la même sur toutes les machines : `5db84269068294b75b9f68273465b74964a6a2a17237fb38ce71e1f5ad385f32`.
-- Noter au journal l'empreinte du noyau. Avec la même version de Rust, une autre machine doit retrouver la même.
+- Une empreinte de noyau, à noter au journal. Avec la même version de Rust, une autre machine du même système retrouve la même. Avec Rust 1.100.1 : `121446ef…` sous Windows, `7d61aead…` sous Linux.
 
-Cette réussite permet aussi d'adopter D-010 dans [les décisions](DECISIONS.md).
+Entre Windows et Linux, seuls changent les séparateurs de chemins et l'empreinte interne (D-016). Pour comparer deux noyaux octet par octet : `py -3 outils/image.py --comparer A.efi B.efi`.
 
 **En dépendent.** Le premier démarrage (V-07) et tout le système.
 
@@ -297,7 +311,7 @@ Cette réussite permet aussi d'adopter D-010 dans [les décisions](DECISIONS.md)
 - `La cible Rust x86_64-unknown-uefi n'est pas installée` : lancer la commande `rustup` du tableau.
 - `deux constructions donnent deux noyaux différents` : comparer les fichiers `origin-kernel.efi` de `target/kernel/essai-1` et `essai-2` avec `fc.exe /b`. Des écarts limités aux premiers 200 octets désignent la date. Des écarts dispersés désignent un nom interne qui dépend du dossier : la seconde construction part d'une copie des sources. Voir D-016 et `kernel/.cargo/config.toml`.
 - `le noyau contient un chemin de cette machine` : une option de compilation ou un paquet hors de l'espace de travail l'y a inscrit.
-- L'empreinte du noyau diffère d'une autre machine alors que les deux constructions locales sont identiques : comparer `rustc --version` sur les deux.
+- L'empreinte du noyau diffère d'une autre machine du même système : comparer `rustc --version` sur les deux, puis les deux fichiers avec `--comparer`, qui montre chaque octet inexpliqué.
 - `undefined symbol` pendant la compilation : relever le nom. Une fonction de base attendue de la cible UEFI manque.
 - Un autre `ÉCART` nomme la règle non respectée. Elle est dans `defauts_efi` ou `lire_volume`, dans `outils/image.py`.
 
@@ -316,7 +330,7 @@ py -3 outils/demarrer.py --demarrer
 **Attendu.**
 
 - `Lanceur : 18 situations, 0 écart(s).`
-- `origin : RÉUSSI` avec ses quatre lignes, `panique : PANIQUE` avec le fichier et la ligne de la panique, `vide : DÉLAI DÉPASSÉ` au bout d'une minute.
+- `origin : RÉUSSI` avec ses quatre lignes, `panique : PANIQUE` avec le fichier et la ligne de la panique, `vide : DÉLAI DÉPASSÉ` au bout de 30 secondes.
 - `Démarrage : 3 image(s), 0 écart(s).`
 - Noter au journal la version de QEMU, la durée d'`origin` et la mémoire annoncée.
 
@@ -363,8 +377,6 @@ py -3 outils/integration.py --moteur target/release/nova.exe
 
 - `Intégration : 4 programmes, 0 écart(s).`
 
-Une fois V-07 et V-08 réussies, adopter aussi D-003 dans [les décisions](DECISIONS.md).
-
 **En dépendent.** Console, fichiers et shell (SYS-02), exécution d'un programme écrit par EVE (INT-02).
 
 **Si ça échoue.** Le dossier de l'épreuve est affiché. Il contient les sources, les `.nvc`, les images et un sous-dossier par démarrage.
@@ -408,40 +420,47 @@ cargo test -p nova nom_du_test -- --nocapture
 
 Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat attendu.
 
-- [ ] **Machine prête** (ORG-01). Débloque toute la suite.
-  - [ ] Projet cloné ou à jour
-  - [ ] Versions de Rust et de Python notées dans [COMMANDES](COMMANDES.md)
-- [ ] **V-01, premier calcul** (NOVA-02). Débloque V-02.
-  - [ ] Bibliothèque : 11 tests
-  - [ ] Exécutable : 10 tests
-- [ ] **V-02, langage NOVA-0 complet** (NOVA-03). Débloque V-03.
-  - [ ] Corpus : 3 tests, bornes : 5 tests
-  - [ ] Démonstration : 42, puis 63
-  - [ ] Faute volontaire : erreur N401, code 1
-  - [ ] Témoin : 2 000 programmes, 0 écart
-- [ ] **V-03, bytecode** (NOVA-04). Débloque V-04.
-  - [ ] Compilateur : 4 tests
-  - [ ] Octets de l'exemple conformes au contrat
-- [ ] **V-04, machine virtuelle** (NOVA-05). Débloque V-05, INT-01 et EVE-02.
-  - [ ] Machine : 15 tests
-  - [ ] Démonstration sans le source : 42, puis 63
-  - [ ] Instructions de l'exemple conformes au contrat
-  - [ ] Témoin : 300 programmes, 0 écart
-- [ ] **V-05, correcteur d'EVE** (EVE-01). Débloque EVE-02.
-  - [ ] Banc avec `nova` : 39 candidats, 0 écart
-  - [ ] Réponse écrite à la main acceptée
-- [ ] **V-06, image du noyau** (OS-01). Débloque V-07.
-  - [ ] Constructeur : 6 volumes, 0 écart
-  - [ ] Deux constructions identiques avec la cible UEFI
-  - [ ] Empreinte du noyau notée au journal
-- [ ] **V-07, premier démarrage** (OS-02). Débloque INT-01 et SYS-01.
-  - [ ] Lanceur : 18 situations, 0 écart
-  - [ ] `origin` : RÉUSSI, `panique` : PANIQUE, `vide` : DÉLAI DÉPASSÉ
-  - [ ] Version de QEMU et durée notées au journal
-- [ ] **V-08, NOVA dans le noyau** (INT-01). Débloque SYS-02 et INT-02.
-  - [ ] Enchaînement avec le noyau témoin : 13 essais, 0 écart
-  - [ ] 42 puis 63, identiques sur le PC et dans le noyau
-  - [ ] Débordement et fichier abîmé : même erreur que sur le PC
+### Sur GitHub, cochée d'après l'exécution n°3
+
+- [x] **V-01, premier calcul** (NOVA-02). Débloque V-02.
+  - [x] Bibliothèque : 11 tests
+  - [x] Exécutable : 10 tests
+- [x] **V-02, langage NOVA-0 complet** (NOVA-03). Débloque V-03.
+  - [x] Corpus : 3 tests, bornes : 5 tests
+  - [x] Démonstration : 42, puis 63
+  - [x] Faute volontaire : erreur N401, code 1
+  - [x] Témoin : 2 000 programmes, 0 écart
+- [x] **V-03, bytecode** (NOVA-04). Débloque V-04.
+  - [x] Compilateur : 4 tests
+  - [x] Octets de l'exemple conformes au contrat
+- [x] **V-04, machine virtuelle** (NOVA-05). Débloque V-05, INT-01 et EVE-02.
+  - [x] Machine : 15 tests
+  - [x] Démonstration sans le source : 42, puis 63
+  - [x] Instructions de l'exemple conformes au contrat
+  - [x] Témoin : 300 programmes, 0 écart
+- [x] **V-05, correcteur d'EVE** (EVE-01). Débloque EVE-02.
+  - [x] Banc avec `nova` : 39 candidats, 0 écart
+  - [x] Réponse écrite à la main acceptée
+- [x] **V-06, image du noyau** (OS-01). Débloque V-07.
+  - [x] Constructeur : 6 volumes, 0 écart
+  - [x] Deux constructions identiques avec la cible UEFI
+  - [x] Empreinte du noyau notée au journal
+- [x] **V-07, premier démarrage** (OS-02). Débloque INT-01 et SYS-01.
+  - [x] Lanceur : 18 situations, 0 écart
+  - [x] `origin` : RÉUSSI, `panique` : PANIQUE, `vide` : DÉLAI DÉPASSÉ
+  - [x] Version de QEMU et durée notées au journal
+- [x] **V-08, NOVA dans le noyau** (INT-01). Débloque SYS-02 et INT-02.
+  - [x] Enchaînement avec le noyau témoin : 13 essais, 0 écart
+  - [x] 42 puis 63, identiques sur le PC et dans le noyau
+  - [x] Débordement et fichier abîmé : même erreur que sur le PC
+
+### Sur PC-B, à domicile
+
+- [ ] **Machine prête.** Projet cloné ou à jour, versions de Rust et de Python notées dans [COMMANDES](COMMANDES.md)
+- [ ] **V-01 à V-05.** Parcours rapide : tous les tests réussis, 0 écart pour chaque témoin
+- [ ] **V-06.** Empreinte du noyau identique à celle de GitHub sous Windows, à version de Rust égale
+- [ ] **V-07.** Trois verdicts prévus avec QEMU pour Windows, version et durée notées au journal
+- [ ] **V-08.** 42 puis 63, identiques sur le PC et dans le noyau
 
 ## Consigner un résultat
 

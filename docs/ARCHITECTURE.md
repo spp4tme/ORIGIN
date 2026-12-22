@@ -32,20 +32,21 @@ Trois façons d'exécuter, à ne pas confondre :
 
 | Composant | Reçoit | Produit | Emplacement | État |
 | --- | --- | --- | --- | --- |
-| Frontal NOVA | Octets d'un source | Arbre vérifié ou diagnostic situé | `crates/nova` | Compilé, NON TESTÉ (NOVA-03) |
-| Interpréteur de référence | Arbre vérifié | Valeurs affichées ou erreur | `crates/nova` | Compilé, NON TESTÉ (NOVA-03) |
-| Compilateur | Arbre vérifié | Octets `.nvc` | `crates/nova` | Compilé, NON TESTÉ (NOVA-04) |
-| VM NOVA | Octets `.nvc` et mémoire prêtée par l'appelant | Valeurs affichées ou erreur | `crates/nova-vm` | Compilée, NON TESTÉE (NOVA-05) |
-| Commande `nova` | Arguments et fichiers | Sorties, diagnostics, code de retour | `crates/nova` | Compilée, NON TESTÉE (NOVA-03) |
+| Frontal NOVA | Octets d'un source | Arbre vérifié ou diagnostic situé | `crates/nova` | Testé (NOVA-03) |
+| Interpréteur de référence | Arbre vérifié | Valeurs affichées ou erreur | `crates/nova` | Testé (NOVA-03) |
+| Compilateur | Arbre vérifié | Octets `.nvc` | `crates/nova` | Testé (NOVA-04) |
+| VM NOVA | Octets `.nvc` et mémoire prêtée par l'appelant | Valeurs affichées ou erreur | `crates/nova-vm` | Testée (NOVA-05) |
+| Commande `nova` | Arguments et fichiers | Sorties, diagnostics, code de retour | `crates/nova` | Testée (NOVA-03) |
 | Témoin NOVA-0 | Corpus ou programmes au hasard | Écarts avec les attentes ou le moteur | `outils/temoin_nova0.py` | Existe |
-| Témoin NOVA-1 | Programmes de la [proposition NOVA-1](NOVA-1.md) | Résultat, écarts avec les attentes et avec NOVA-0 | `outils/temoin_nova1.py` | Testé, aucun moteur Rust (NOVA-08) |
+| Témoin NOVA-1 | Programmes du [contrat NOVA-1](NOVA-1.md) | Résultat, écarts avec les attentes et avec NOVA-0 | `outils/temoin_nova1.py` | Testé, aucun moteur Rust (NOVA-08) |
 | Témoin NVC-1 | Corpus ou programmes au hasard | Écarts avec le format ou la machine virtuelle | `outils/temoin_nvc.py` | Existe |
-| Correcteur EVE | Fragment candidat, exercice, moteur au choix | Verdict motivé | `eve/banc.py`, [contrat](BANC-EVE.md) | Testé avec les témoins, pas encore avec `nova` (EVE-01) |
+| Correcteur EVE | Fragment candidat, exercice, moteur au choix | Verdict motivé | `eve/banc.py`, [contrat](BANC-EVE.md) | Testé avec les témoins et avec `nova` (EVE-01) |
 | Générateur EVE | Consigne publique | Fragment candidat | À définir | Prévu, EVE-02 |
-| Noyau ORIGIN OS | `ORIGIN\INIT.NVC`, lu sur le volume de démarrage | Sortie série | `kernel`, voir le [plan](DEMARRAGE-OS.md) | Écrit avec la machine virtuelle, jamais démarré (OS-02, INT-01) |
-| Constructeur d'image | Noyau compilé et fichiers à embarquer | Volume FAT16 reproductible | `outils/image.py` | Testé, sauf avec la cible UEFI (OS-01) |
-| Lanceur du noyau | Images, QEMU et son micrologiciel | Verdict et trace série | `outils/demarrer.py` | Testé avec de faux QEMU (OS-02) |
-| Épreuve d'intégration | Programmes, `nova`, noyau et QEMU | Écarts entre hôte et noyau | `outils/integration.py` | Testée avec un noyau témoin (INT-01) |
+| Noyau ORIGIN OS | `ORIGIN\INIT.NVC`, lu sur le volume de démarrage | Sortie série | `kernel`, voir le [plan](DEMARRAGE-OS.md) | Démarré dans QEMU, exécute NOVA (OS-02, INT-01) |
+| Constructeur d'image | Noyau compilé et fichiers à embarquer | Volume FAT16 reproductible | `outils/image.py` | Testé (OS-01) |
+| Lanceur du noyau | Images, QEMU et son micrologiciel | Verdict et trace série | `outils/demarrer.py` | Testé avec QEMU sous Linux (OS-02) |
+| Épreuve d'intégration | Programmes, `nova`, noyau et QEMU | Écarts entre hôte et noyau | `outils/integration.py` | Testée avec le vrai noyau (INT-01) |
+| Validation automatique | Chaque envoi de code | Résultat des validations V-01 à V-08 | `.github/workflows/validation.yml`, lue par `outils/validation.py` | En service (CI-01) |
 | Laboratoire EVOLUTION | Référence et variante | Rapport comparatif | À définir | Prévu, EVO-01 |
 
 ## Dépendances interdites

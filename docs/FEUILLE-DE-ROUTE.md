@@ -6,7 +6,7 @@ Les étapes décrivent les résultats recherchés. Les statuts sont dans [le reg
 
 **ORG-01 et NOVA-01 à NOVA-03.** Un fichier NOVA est lu par la commande locale. Pour 6 tours à 7 points, le programme affiche 42. Sur une copie modifiée à 9 tours, il affiche 63. Une variable absente déclenche un diagnostic localisé. Le lecteur peut relancer cette démo à partir du guide.
 
-**Avancement** au 2026-12-22. Contrat, corpus et témoin Python testés (NOVA-01). Langage NOVA-0 complet développé, compilé, vérifié statiquement et en attente de validation à domicile (NOVA-02 et NOVA-03).
+**Avancement** au 2026-12-22. Acquis. Langage NOVA-0 complet, testé sous Windows et sous Linux (NOVA-01 à NOVA-03).
 
 ## 2. Un programme qui voyage entre deux environnements
 
@@ -16,7 +16,7 @@ Les étapes décrivent les résultats recherchés. Les statuts sont dans [le reg
 
 **INT-01.** Intégrer le bytecode à l’image. Pour chacun des deux programmes, reconstruire l’image, démarrer une VM neuve et vérifier la ligne de sortie du noyau. Contrôler qu’une image ou une sortie obsolète ne peut pas faire passer le test. La première intégration s’exécute dans le noyau, sans prétendre fournir une isolation utilisateur.
 
-**Avancement** au 2026-12-22. Format `.nvc` et son témoin testés. Compilateur et machine virtuelle développés, compilés, vérifiés statiquement et en attente de validation à domicile (NOVA-04 et NOVA-05). Noyau minimal et constructeur d'image développés. La construction reproductible est testée sans la cible UEFI et en attente de validation avec elle (OS-01). Lanceur testé avec de faux QEMU, premier démarrage réel en attente (OS-02). Le noyau sait lire et exécuter un `.nvc`. L'épreuve complète est testée avec un noyau témoin et attend le vrai (INT-01).
+**Avancement** au 2026-12-22. Acquis. Le même fichier `.nvc` donne 42 puis 63 sur le PC et dans le noyau, démarré par QEMU sous Linux (NOVA-04, NOVA-05, OS-01, OS-02, INT-01). QEMU pour Windows reste à essayer sur PC-B.
 
 ## 3. Une IA dont on peut évaluer les propositions
 
@@ -26,7 +26,7 @@ Les étapes décrivent les résultats recherchés. Les statuts sont dans [le reg
 
 **INT-02.** Donner à EVE une consigne inédite. Compiler le candidat sur l’hôte, le lancer dans une copie jetable du système et vérifier automatiquement plusieurs entrées. Conserver une trace de la provenance du candidat, des critères et des résultats.
 
-**Avancement** au 2026-12-22. Correcteur développé et testé avec les témoins Python. Même contrôle avec le vrai moteur en attente de validation à domicile (EVE-01). Aucun modèle utilisé.
+**Avancement** au 2026-12-22. Correcteur testé avec le vrai moteur (EVE-01). Aucun modèle utilisé : EVE-02 attend le choix d'un modèle local.
 
 ## 4. Du prototype au système utilisable
 
@@ -38,7 +38,7 @@ Les étapes décrivent les résultats recherchés. Les statuts sont dans [le reg
 
 **SYS-03.** Migrer un premier composant non critique vers NOVA et comparer son comportement avec la version de référence. Étudier l’IDE, le bureau, le réseau et les autres architectures au rythme des besoins démontrés.
 
-**Avancement** au 2026-12-22. Proposition NOVA-1 écrite et éprouvée par un témoin Python, à relire par Anthony (NOVA-08). Aucun moteur ne l'applique encore.
+**Avancement** au 2026-12-22. Contrat NOVA-1 adopté (NOVA-08). Moteurs en cours d'écriture (NOVA-09).
 
 ## 5. Comparer les évolutions du système
 
