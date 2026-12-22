@@ -43,7 +43,7 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Problème.** Le kit interdit commits et envois sans accord. Anthony a donné cet accord au lancement et indiqué `https://github.com/spp4tme/ORIGIN.git`. Il travaille aussi sur deux PC.
 - **Choix.** Un commit par étape validée sur `main`, aussitôt envoyé. Le dépôt distant, privé au moment du lancement, sert de relais entre machines.
 - **Écarté.** Garder tout en local, ce qui obligerait à recopier le dossier d'un PC à l'autre.
-- **Conséquences.** Rien de privé ne doit entrer dans le dépôt. Les commits utilisent l'adresse « noreply » du compte GitHub, pas une adresse personnelle. Aucun envoi forcé, aucune réécriture de l'historique.
+- **Conséquences.** Rien de privé ne doit entrer dans le dépôt. Les commits utilisent l'adresse « noreply » du compte GitHub, pas une adresse personnelle. Aucun envoi forcé, aucune réécriture de l'historique. Les commits sont au nom d'Anthony seul : aucune mention de Claude comme co-auteur ou contributeur, à sa demande.
 - **À revoir si** le dépôt devient public ou si un second contributeur arrive.
 
 ## D-007 | Adopté le 2026-12-22 | Un espace de travail Rust sans dépendance externe

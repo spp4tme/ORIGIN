@@ -23,3 +23,10 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - `git push -u origin main` : RÉUSSI. Dépôt distant vide avant l'envoi, invisible sans authentification.
 - **Manquants.** QEMU, distribution WSL, cible Rust sans OS. Sans effet sur NOVA et EVE-01. OS-02 en dépend.
 - **Prochain geste.** NOVA-01, écrire `docs/NOVA-0.md` puis le corpus.
+
+### 2026-12-22 09:30 UTC | S01 | ORG-01, correction
+
+- **Changement.** À la demande d'Anthony, retrait de la ligne de co-auteur des deux premiers commits. Seule réécriture d'historique du projet, faite avec son accord sur deux commits que personne d'autre n'avait récupérés.
+- `git push --force-with-lease` : RÉUSSI. Arbre final identique avant et après. Aucune mention restante dans `git log`.
+- **Repères.** Le commit du kit cité plus haut (`5fc35e8`) est désormais `8419a1d`. ORG-01 est `a5bed1f`.
+- **Règle durable.** Inscrite dans `CLAUDE.md` et appliquée par `.claude/settings.json`.
