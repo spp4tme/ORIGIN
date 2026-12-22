@@ -1,0 +1,2 @@
+fn inverse(n: int) -> int { return 1 / n; }
+print(1);

@@ -1,0 +1,4 @@
+fn double(n: int) -> int { return n * 2; }
+fn vrai() -> bool { return true; }
+print(-double(3));
+print(!vrai());

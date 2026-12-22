@@ -1,0 +1,4 @@
+fn a(n: int) -> int { return n + 1; }
+fn b(n: int) -> int { return a(n) + a(n); }
+fn c(n: int) -> int { return b(n) + a(n); }
+print(c(1));

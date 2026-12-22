@@ -1,0 +1,10 @@
+fn factorielle(n: int) -> int {
+    let mut reste = n;
+    let mut produit = 1;
+    while reste > 1 {
+        produit = produit * reste;
+        reste = reste - 1;
+    }
+    return produit;
+}
+print(factorielle(5));

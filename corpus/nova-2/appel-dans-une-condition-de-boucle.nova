@@ -1,0 +1,4 @@
+fn encore(n: int) -> bool { return n < 3; }
+let mut n = 0;
+while encore(n) { n = n + 1; }
+print(n);

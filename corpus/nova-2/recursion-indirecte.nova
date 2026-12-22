@@ -1,0 +1,9 @@
+fn pair(n: int) -> bool {
+    if n == 0 { return true; }
+    return impair(n - 1);
+}
+fn impair(n: int) -> bool {
+    if n == 0 { return false; }
+    return pair(n - 1);
+}
+print(pair(4));

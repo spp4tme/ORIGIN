@@ -1,0 +1,5 @@
+fn a(n: int) -> int { let x = n + 1; return x; }
+fn b(n: int) -> int { let x = n * 10; return a(x) + x; }
+let x = 5;
+let n = 7;
+print(b(n) + x);

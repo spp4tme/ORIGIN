@@ -1,0 +1,4 @@
+fn quotient(a: int) -> int { // entier
+    return a / 0;
+}
+print(quotient(1));

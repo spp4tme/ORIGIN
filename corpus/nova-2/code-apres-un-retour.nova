@@ -1,0 +1,5 @@
+fn un() -> int {
+    return 1;
+    let inutile = 2;
+}
+print(un());

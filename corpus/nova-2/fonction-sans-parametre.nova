@@ -1,0 +1,2 @@
+fn reponse() -> int { return 42; }
+print(reponse());

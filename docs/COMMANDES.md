@@ -36,6 +36,7 @@ Prérequis : Python 3.8 ou plus. Chaque outil est une seconde implémentation d'
 | --- | --- |
 | `py -3 outils/temoin_nova0.py` | `Corpus NOVA-0 : 79 cas` |
 | `py -3 outils/temoin_nova1.py` | `Corpus NOVA-1 : 198 cas`, `Bornes NOVA-1 : 8 cas`, `Compatibilité NOVA-0 : 75 cas inchangés, 4 refus modifiés, 2000 programmes au hasard dont 705 valides` |
+| `py -3 outils/temoin_nova2.py` | `Corpus NOVA-2 : 113 cas`, `Bornes NOVA-2 : 21 cas`, `Compatibilité NOVA-1 : 271 cas inchangés, 2 refus modifiés, 2000 programmes au hasard dont 1424 valides`, `Programmes au hasard : 2000` |
 | `py -3 outils/temoin_nvc.py` | `Format NVC-1 : 36 programmes valides, 38 fichiers invalides` |
 | `py -3 outils/temoin_nvc2.py` | `Format NVC-2 : 121 programmes valides, 52 fichiers invalides, 19 fabriqués, 1067 programmes au hasard` |
 

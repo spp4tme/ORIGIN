@@ -1,0 +1,4 @@
+fn choisir(premier: bool, a: int, b: int) -> int {
+    if premier { return a; } else { return b; }
+}
+print(choisir(false, 1, 2));

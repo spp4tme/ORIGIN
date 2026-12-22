@@ -1,0 +1,2 @@
+fn moins(a: int, b: int) -> int { return a - b; }
+print(moins(10, 3));

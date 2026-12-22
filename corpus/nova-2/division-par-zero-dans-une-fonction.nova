@@ -1,0 +1,5 @@
+fn moyenne(total: int, nombre: int) -> int {
+    return total / nombre;
+}
+print(moyenne(10, 4));
+print(moyenne(10, 0));

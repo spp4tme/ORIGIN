@@ -1,0 +1,7 @@
+fn double_plus_un(n: int) -> int {
+    return double(n) + 1;
+}
+fn double(n: int) -> int {
+    return n * 2;
+}
+print(double_plus_un(20));

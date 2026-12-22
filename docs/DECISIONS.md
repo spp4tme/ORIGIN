@@ -276,3 +276,17 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Écarté.** Un indicateur logiciel « utilisateur » dans la machine virtuelle : il ne protège de rien si elle a un défaut. Donner au noyau ses propres adresses, loin des programmes : plus sûr contre les fuites par la durée des accès, mais inutile dans une machine virtuelle jetable.
 - **Remplace**, dans D-029, le tour de 1 000 étapes et les trois pages par tâche.
 - **À revoir** quand des programmes liront des fichiers (SYS-02), ou avec un second cœur.
+
+## D-031 | Adopté le 2026-12-22 | NOVA-2 : des fonctions sans récursion
+
+- **Problème.** Un calcul NOVA ne peut ni se nommer ni se réutiliser. EVE ne peut rendre qu'un programme entier, jamais une fonction que l'on vérifie sur mille entrées.
+- **Choix.** Contrat dans [NOVA-2](NOVA-2.md), format dans [NVC-3](NVC-3.md). La mission d'Anthony fixe les grandes lignes : types écrits dans la signature, résultat obligatoire, paramètres fixes, ni affichage ni variable extérieure, aucune récursion. Le reste relève des choix qu'elle délègue :
+  1. `int` et `bool` ne deviennent pas des mots réservés. Un ancien programme peut s'en servir comme noms.
+  2. Les fonctions s'écrivent avant les instructions. On sait ainsi où commence le programme sans mot de plus.
+  3. Fonctions et variables partagent les mêmes noms, comme D-017 le veut déjà : un nom désigne une seule chose.
+  4. 64 fonctions en cours et 256 valeurs en attente, contrôlées avant l'exécution. Un appel ne peut donc jamais échouer par manque de place, quelles que soient les valeurs.
+  5. Les erreurs d'emplacement partagent un code, N307 : `return`, `print` ou `fn` au mauvais endroit, comme `break`.
+- **Dans le bytecode.** Sans récursion, une fonction n'est jamais deux fois en cours : ses variables ont une place fixe, et un appel ne range que l'endroit où revenir. Le programme vient d'abord, puis les fonctions, chacune avant celles qu'elle appelle. Le contrôle reste en une lecture, sans mémoire supplémentaire, comme D-019.
+- **Écarté.** Deviner le type des paramètres : une erreur dans le corps serait signalée chez l'appelant. Une récursion bornée pendant l'exécution : le même programme échouerait ou non selon ses valeurs. Des variables rangées sur une pile d'appels : utiles seulement avec la récursion.
+- **Conséquences.** La version 3 n'est écrite que pour un source qui contient une fonction. Les autres programmes gardent leurs octets.
+- **À revoir** pour autoriser la récursion, avec un budget de profondeur explicite, ou pour des fonctions sans résultat.

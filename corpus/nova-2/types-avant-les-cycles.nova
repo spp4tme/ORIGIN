@@ -1,0 +1,2 @@
+fn f(n: int) -> int { return f(n); }
+fn g() -> int { return true; }

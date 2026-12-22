@@ -1,0 +1,114 @@
+cas	resultat	position	sortie	etapes	intention
+exemple-du-contrat	ok	-	42\ntrue\n	20	Exemple du contrat, 20 étapes
+fonction-sans-parametre	ok	-	42\n	4	Appel, valeur, retour, affichage : quatre étapes
+fonction-jamais-appelee	ok	-	1\n	2	Une définition ne coûte aucune étape
+fonctions-seules	ok	-	-	0	Un programme sans instruction ne fait rien
+fonction-ecrite-plus-loin	ok	-	41\n	12	Une fonction appelle celle qui la suit
+arguments-dans-l-ordre	ok	-	7\n	8	Le premier argument va au premier paramètre
+premier-argument-en-echec	N502	2:15	-	3	Les arguments se calculent de gauche à droite
+second-argument-en-echec	N502	2:18	-	4	Le premier argument est déjà calculé, la fonction ne commence pas
+argument-calcule-une-fois	ok	-	25\n	9	Le calcul de l'argument n'est pas refait à chaque lecture
+fonction-booleenne	ok	-	false\n	18	Un résultat booléen sert de condition
+parametre-booleen	ok	-	2\n	9	Paramètres de types différents
+appels-composes	ok	-	10\n	20	Des appels comme arguments
+appel-dans-un-calcul	ok	-	13\n	11	Un appel a la priorité d'une valeur
+signe-devant-un-appel	ok	-	-6\nfalse\n	13	Un signe porte sur le résultat
+appel-sur-plusieurs-lignes	ok	-	3\n	8	Espaces, lignes et commentaires entre les éléments
+fonction-collee	ok	-	5\n-5\n	17	Aucun espace superflu, pas de fin de ligne
+retour-depuis-une-boucle	ok	-	21\n	36	Un retour quitte aussi la boucle
+retour-avant-la-fin-d-une-boucle	ok	-	5\n13\n	117	La boucle est quittée une fois par le retour, une fois par sa condition
+break-et-continue-dans-une-fonction	ok	-	9\n	117	Les sauts restent dans la fonction
+retour-dans-chaque-branche	ok	-	1\n-1\n0\n	37	Toutes les branches garantissent le retour, le else compris
+code-apres-un-retour	ok	-	1\n	4	Permis, jamais exécuté
+choix-qui-retourne-puis-suite	ok	-	1\n	7	Un bloc garantit le retour si l'une de ses instructions le garantit
+memes-noms-dans-deux-fonctions	ok	-	146\n	24	Chaque appel a ses propres variables, le programme aussi
+copie-d-un-parametre	ok	-	120\n	65	Un paramètre est fixe, sa copie se modifie
+types-comme-noms	ok	-	4\nfalse\n	13	int et bool restent des noms, comme en NOVA-1
+types-comme-noms-dans-une-signature	ok	-	true\n	7	La place décide : nom, puis type
+depassement-dans-une-fonction	N501	1:37	8\n	12	L'erreur est signalée dans la fonction, l'affichage précédent reste acquis
+division-par-zero-dans-une-fonction	N502	2:18	2\n	14	Seul le second appel échoue
+appel-evite	ok	-	false\ntrue\n	12	La partie droite de && et de || n'appelle rien si la gauche suffit
+appel-dans-une-condition-de-boucle	ok	-	3\n	47	La fonction est rappelée à chaque tour
+fonction-partagee	ok	-	6\n	27	Plusieurs chemins vers une fonction ne font pas un cycle
+calcul-imbrique	ok	-	true\n	45	Appels, parenthèses, signes et logique ensemble
+fins-de-ligne-windows	N502	2:14	-	5	CR LF et commentaire ne décalent pas les positions
+signature-sans-nom	N304	1:4	-	-	Une fonction a un nom
+signature-nom-reserve	N304	1:4	-	-	Un mot réservé n'est pas un nom
+signature-sans-parenthese	N302	1:5	-	-	( absent, même sans paramètre
+parametre-sans-type	N302	1:7	-	-	: absent
+parametre-mut	N304	1:6	-	-	Un paramètre est toujours fixe
+type-inconnu	N308	1:9	-	-	Deux types seulement
+type-absent	N308	1:9	-	-	Rien après :
+parametres-virgule-finale	N304	1:13	-	-	Un nom est attendu après la virgule
+parametres-virgule-en-tete	N304	1:6	-	-	Ni nom ni parenthèse fermante
+parametres-virgule-absente	N302	1:12	-	-	Deux paramètres sans séparation
+parametres-non-fermes	N302	1:12	-	-	) absent
+resultat-non-annonce	N302	1:7	-	-	-> absent
+fleche-en-deux-morceaux	N302	1:7	-	-	- > n'est pas ->
+type-du-resultat-absent	N308	1:11	-	-	Rien après ->
+type-du-resultat-reserve	N308	1:11	-	-	Une valeur n'est pas un type
+fonction-sans-corps	N302	1:14	-	-	{ absent
+fonction-non-fermee	N307	4:1	-	-	Le programme se retrouve dans la fonction
+fonction-non-fermee-en-fin-de-fichier	N302	1:26	-	-	} absent
+point-virgule-apres-une-fonction	N301	1:28	-	-	Une fonction finit par son accolade
+fonction-apres-une-instruction	N307	2:1	-	-	Les fonctions viennent en tête
+fonction-dans-une-fonction	N307	2:5	-	-	Pas de fonction intérieure
+fonction-dans-un-bloc	N307	1:11	-	-	Pas de fonction locale
+affichage-dans-une-fonction	N307	2:5	-	-	Une fonction calcule, elle n'affiche pas
+retour-hors-d-une-fonction	N307	1:1	-	-	Rien à quitter
+retour-dans-une-boucle-du-programme	N307	1:14	-	-	Une boucle se quitte par break
+retour-sans-valeur	N303	1:23	-	-	Une fonction a toujours un résultat
+retour-sans-point-virgule	N302	1:25	-	-	; absent avant l'accolade
+break-dans-une-fonction-sans-boucle	N307	1:17	-	-	Le corps d'une fonction n'est pas une boucle
+appel-sans-emploi	N302	2:2	-	-	Un appel seul n'est pas une instruction
+appel-virgule-finale	N303	3:16	-	-	Une expression est attendue. Espaces et tabulations comptent pour une colonne chacun
+appel-virgule-absente	N302	2:10	-	-	Deux arguments sans séparation
+appel-premier-argument-absent	N303	2:9	-	-	Une virgule ne remplace pas une valeur
+appel-non-ferme	N302	2:10	-	-	) absent après l'argument
+affichage-non-ferme-apres-un-appel	N302	2:11	-	-	La parenthèse fermée est celle de l'appel
+appel-d-un-nombre	N302	1:8	-	-	Seul un nom s'appelle
+appel-d-un-resultat	N302	2:10	-	-	Un résultat ne s'appelle pas
+fleche-dans-un-calcul	N302	1:8	-	-	-> n'est pas un opérateur
+virgule-dans-un-let	N302	1:6	-	-	Une déclaration par let
+type-dans-un-let	N302	1:6	-	-	Une variable prend le type de sa valeur
+virgule-seule	N301	1:1	-	-	Symbole connu, pas une instruction
+fonction-en-double	N402	2:4	-	-	Un nom, une fonction
+fonctions-en-double-d-abord	N402	2:4	-	-	Les noms des fonctions passent avant les corps
+parametre-en-double	N402	1:14	-	-	Même avec un autre type
+parametre-du-nom-d-une-fonction	N402	1:6	-	-	Le nom d'une fonction est visible partout
+variable-du-nom-d-une-fonction	N402	2:5	-	-	Un seul espace de noms
+variable-du-nom-d-un-parametre	N402	1:27	-	-	Un paramètre est visible dans tout le corps
+variable-du-programme-dans-une-fonction	N401	1:34	-	-	Une fonction ne voit que ses paramètres
+variable-de-l-appelant	N401	2:24	-	-	Ni les variables de celle qui l'appelle
+parametre-hors-de-la-fonction	N401	2:7	-	-	Un paramètre disparaît avec sa fonction
+fonction-inconnue	N401	1:7	-	-	Le nom appelé avant ses arguments
+fonction-sans-appel	N406	2:7	-	-	Il manque les parenthèses
+fonction-affectee	N406	2:1	-	-	Une fonction n'est pas une variable
+variable-appelee	N406	2:7	-	-	Une variable n'est pas une fonction
+parametre-appele	N406	1:30	-	-	Un paramètre non plus
+parametre-modifie	N404	1:23	-	-	Il faut en faire une copie
+argument-en-trop	N407	2:7	-	-	Un paramètre, deux arguments
+argument-absent	N407	2:7	-	-	Deux paramètres, un argument
+argument-sans-parametre	N407	2:7	-	-	Aucun paramètre
+nombre-avant-les-types	N407	2:7	-	-	Le nombre d'abord
+contenu-avant-le-nombre	N401	2:12	-	-	Chaque argument est lu avant de compter
+argument-de-mauvais-type	N405	2:12	-	-	Premier jeton de l'argument
+deux-arguments-de-mauvais-type	N405	2:9	-	-	Le premier des deux
+retour-de-mauvais-type	N405	1:24	-	-	Le mot return impose le type
+resultat-de-mauvais-type	N405	2:11	-	-	Le résultat a le type annoncé
+resultat-qui-fixe-un-type	N405	3:1	-	-	La variable prend le type du résultat
+condition-de-mauvais-type	N405	2:1	-	-	1 n'est pas true
+signature-connue-d-avance	N405	1:26	-	-	La signature sert avant le corps, et la première fonction passe d'abord
+retour-non-garanti	N408	5:1	-	-	Un if sans else ne garantit rien
+retour-non-garanti-dans-une-branche	N408	9:1	-	-	Il manque un retour dans une branche
+retour-non-garanti-apres-une-boucle	N408	1:42	-	-	Une boucle ne garantit jamais le retour
+fonction-vide	N408	1:17	-	-	La fonction d'abord, le programme ensuite
+corps-avant-le-retour-garanti	N401	1:25	-	-	Le corps est contrôlé avant son retour
+recursion-directe	N409	3:16	-	-	Une fonction ne s'appelle pas elle-même
+recursion-indirecte	N409	3:12	-	-	Premier appel du source qui peut ramener à sa fonction
+appel-vers-un-cycle	N409	2:30	-	-	L'appel de g dans f n'est pas en faute
+recursion-dans-un-argument	N409	1:32	-	-	L'appel placé dans l'argument vient d'abord
+recursion-jamais-atteinte	N409	1:34	-	-	Le contrôle ne suppose rien de ce qui sera exécuté
+types-avant-les-cycles	N405	2:17	-	-	Les appels se contrôlent une fois tous les types vérifiés
+nova-1/fn-reserve	N302	1:7	-	-	fn commence une fonction, -> absent
+nova-1/return-reserve	N307	1:11	-	-	return existe, hors de sa place

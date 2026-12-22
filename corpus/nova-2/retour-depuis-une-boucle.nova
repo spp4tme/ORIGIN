@@ -1,0 +1,11 @@
+fn premier_multiple(pas: int, minimum: int) -> int {
+    let mut n = pas;
+    while true {
+        if n >= minimum {
+            return n;
+        }
+        n = n + pas;
+    }
+    return 0;
+}
+print(premier_multiple(7, 20));

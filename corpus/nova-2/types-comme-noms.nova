@@ -1,0 +1,5 @@
+let int = 4;
+let mut bool = int > 3;
+bool = !bool;
+print(int);
+print(bool);

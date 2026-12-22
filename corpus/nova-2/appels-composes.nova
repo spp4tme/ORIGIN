@@ -1,0 +1,2 @@
+fn plus(a: int, b: int) -> int { return a + b; }
+print(plus(plus(1, 2), plus(3, 4)));

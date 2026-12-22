@@ -1,0 +1,1 @@
+fn f(a:int,b:bool)->int{if b{return a;}return-a;}print(f(5,true));print(f(5,false));

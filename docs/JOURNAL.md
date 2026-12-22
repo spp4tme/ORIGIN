@@ -460,3 +460,19 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - **SYS-01 écrit.** `voisines` réunit maintenant temps, mémoire, tâches, fautes et séparation. `py -3 outils/demarrer.py --demarrer voisines` : RÉUSSI, invite revenue en 32 ms, horloge à 0,8 s de celle du PC après 5 s, limite 2 s. Tableau des propriétés dans `docs/DEMARRAGE-OS.md`.
 - Contrôles : `outils/separation.py`, `outils/demarrer.py`, `outils/taches.py` et les images `separation` et `voisines`, 0 écart.
 - **Prochain geste.** Lire l'exécution de GitHub, clore SYS-08 et SYS-01, puis le contrat des fonctions (NOVA-10).
+
+### 2026-12-22 22:54 UTC | S02 | SYS-08 et SYS-01 validés par GitHub, NOVA-10 ouvert
+
+- **Preuve.** [Exécution n°23](https://github.com/spp4tme/ORIGIN/actions/runs/51190449844), commit `4008ad6` : RÉUSSIE. 28 images comme prévu dans QEMU 8.2 sous Linux, dont les 58 tentatives de la sonde ; 120 tests Rust sous Windows et sous Linux ; quatre programmes dans l'image du lanceur, neuf programmes INT-01, onze outils à 0 écart. Noyau de 281 088 octets et exécuteur de 18 944 octets, construits sous Windows et sous Linux : 0 octet inexpliqué.
+- SYS-08 et SYS-01 passent à `VALIDE`. Les fondations du système sont réunies.
+- **NOVA-10 commencé.** Contrat écrit dans `docs/NOVA-2.md`, avant tout moteur et tout témoin.
+- **Prochain geste.** Cas de référence écrits à la main dans `corpus/nova-2/`, puis `outils/temoin_nova2.py`.
+
+### 2026-12-22 23:03 UTC | S02 | NOVA-10, contrat des fonctions éprouvé par un témoin
+
+- **Écrit.** `docs/NOVA-2.md`, `docs/NVC-3.md` (proposition du format), décision D-031, `corpus/nova-2/` (111 programmes et deux anciens refus qui changent), `outils/temoin_nova2.py`. Aucun fichier Rust modifié.
+- **Attentes écrites avant le témoin**, à la main, étapes comprises. Au premier passage, 112 cas sur 113 et 20 bornes sur 21 étaient d'accord. Les deux écarts étaient des erreurs de mon compte, relues puis corrigées : une colonne (`depassement-dans-une-fonction`, 1:37 et non 1:36) et un total d'étapes (266 et non 264).
+- **Preuve.** `py -3 outils/temoin_nova2.py` : 113 cas, 21 bornes, 271 anciens cas inchangés avec leurs étapes, 2 000 programmes au hasard comparés à NOVA-1 et 2 000 programmes à fonctions rejoués au budget exact puis avec une étape de moins, graine 1. 0 écart.
+- **Témoin éprouvé.** Douze défauts plantés dans une copie, dont les arguments inversés, une étape oubliée et des variables partagées entre deux appels. Tous remarqués.
+- `outils/temoin_nova1.py` est réorganisé pour être prolongé. Il tire les mêmes 5 000 programmes au hasard qu'avant.
+- **Prochain geste.** Lire l'exécution de GitHub, puis NOVA-11 : témoin du format NVC-3, puis les fonctions dans l'interpréteur Rust.

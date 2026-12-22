@@ -1,0 +1,4 @@
+fn pair(n: int) -> bool { return n % 2 == 0; }
+if pair(4) {
+    print(pair(7));
+}

@@ -38,7 +38,7 @@ Trois façons d'exécuter, à ne pas confondre :
 | Compilateur | Arbre vérifié | Octets `.nvc`, [version 2](NVC-2.md) | `nova` | Testé avec NOVA-1 (NOVA-09) |
 | VM NOVA | Octets `.nvc` de version 1 ou 2, mémoire prêtée par l'appelant, budget d'étapes | Valeurs affichées ou erreur | `nova-vm` | Testée avec NOVA-1 (NOVA-09) |
 | Commande `nova` | Arguments et fichiers | Sorties, diagnostics, code de retour | `nova` | Testée (NOVA-03) |
-| Témoins du langage | Corpus ou programmes au hasard | Écarts avec les attentes, entre NOVA-0 et NOVA-1, ou avec `nova` | `outils/temoin_nova0.py`, `outils/temoin_nova1.py` | Testés (NOVA-01, NOVA-08) |
+| Témoins du langage | Corpus ou programmes au hasard | Écarts avec les attentes, d'une version de NOVA à la suivante, ou avec `nova` | `outils/temoin_nova0.py`, `outils/temoin_nova1.py`, `outils/temoin_nova2.py` | Testés (NOVA-01, NOVA-08, NOVA-10) |
 | Témoins du format | Corpus, programmes au hasard ou fichiers abîmés | Écarts avec le format ou avec `nova` | `outils/temoin_nvc.py`, `outils/temoin_nvc2.py` | Testés (NOVA-04, NOVA-09) |
 | Correcteur EVE | Fragment candidat, exercice, moteur au choix | Verdict motivé | `eve/banc.py`, [contrat](BANC-EVE.md) | Testé avec les témoins et avec `nova` (EVE-01) |
 | Générateur EVE | Consigne publique | Fragment candidat | À définir | Prévu, EVE-02 |

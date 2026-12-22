@@ -1,0 +1,2 @@
+fn f(n: int) -> int { return n * 2; }
+print(!(f(1) + f(2) * (f(3) - 1) == 22) || f(f(f(1))) == 8);

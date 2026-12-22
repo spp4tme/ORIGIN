@@ -1,0 +1,2 @@
+fn bool(int: int) -> bool { return int != 0; }
+print(bool(3));

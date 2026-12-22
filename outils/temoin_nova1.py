@@ -2,7 +2,7 @@
 
 Il vérifie les attentes du corpus, les bornes, puis la compatibilité avec NOVA-0 :
 un programme valide doit garder exactement son résultat. Il peut ensuite comparer
-le moteur Rust à lui-même. Python 3.8+, bibliothèque standard.
+le moteur Rust à lui-même. Le témoin NOVA-2 le prolonge. Python 3.8+, bibliothèque standard.
 
   py -3 outils/temoin_nova1.py
   py -3 outils/temoin_nova1.py --executer mon-programme.nova
@@ -37,11 +37,11 @@ ENTIER, BOOLEEN = "entier", "booléen"
 BUDGET = 10**7
 
 
-def decouper(texte):
+def decouper(texte, motif=JETON):
     """Renvoie des jetons (genre, valeur, début, fin), terminés par « fin »."""
     jetons, i = [], 0
     while i < len(texte):
-        trouve = JETON.match(texte, i)
+        trouve = motif.match(texte, i)
         if not trouve:
             raise Erreur("N201", i)
         genre, valeur = trouve.lastgroup, trouve.group()
@@ -83,6 +83,14 @@ class Analyse:
             raise Erreur("N302", self.jetons[self.i - 1][3])
         return self.avancer()
 
+    def declarer(self):
+        """Nom que l'on donne à quelque chose, et sa place."""
+        genre, nom, debut, _ = self.jetons[self.i]
+        if genre != "mot" or nom in RESERVES:
+            raise Erreur("N304", debut)
+        self.avancer()
+        return nom, debut
+
     def suite(self, fin):
         """Instructions jusqu'à la fin du fichier ou jusqu'à l'accolade fermante."""
         instructions = []
@@ -117,10 +125,7 @@ class Analyse:
             modifiable = self.est("mut")
             if modifiable:
                 self.avancer()
-            genre, nom, debut, _ = self.jetons[self.i]
-            if genre != "mot" or nom in RESERVES:
-                raise Erreur("N304", debut)
-            self.avancer()
+            nom, debut = self.declarer()
             self.exiger("=")
             return self.terminer("let", debut, nom, self.expression(), modifiable)
         if mot == "print":
@@ -183,19 +188,25 @@ class Analyse:
             calcul = [("valeur", valeur == "true", debut)]
             self.avancer()
         elif genre == "mot" and valeur not in RESERVES:
-            calcul = [("nom", valeur, debut)]
             self.avancer()
+            calcul = self.nommer(valeur, debut)
         elif self.est("("):
-            self.parentheses += 1
-            if self.parentheses > 64:
-                raise Erreur("N305", debut)
-            self.avancer()
+            self.ouvrir()
             calcul = self.expression()
             self.exiger(")")
             self.parentheses -= 1
         else:
             raise Erreur("N303", debut)
         return calcul + [signe] if signe else calcul
+
+    def nommer(self, nom, debut):
+        return [("nom", nom, debut)]
+
+    def ouvrir(self):
+        self.parentheses += 1
+        if self.parentheses > 64:
+            raise Erreur("N305", self.jetons[self.i][2])
+        self.avancer()
 
 
 class Controle:
@@ -213,12 +224,8 @@ class Controle:
         """Renvoie le nom déclaré par l'instruction, s'il y en a un."""
         if genre == "let":
             nom, calcul, modifiable = reste
-            if nom in self.visibles:
-                raise Erreur("N402", debut)
-            if self.declarations == 1024:
-                raise Erreur("N403", debut)
+            self.declarer(nom, debut)
             self.visibles[nom] = (self.type_de(calcul), modifiable)
-            self.declarations += 1
             return nom
         if genre == "affecter":
             nom, calcul = reste
@@ -241,6 +248,13 @@ class Controle:
             self.bloc(sinon or [])
         return None
 
+    def declarer(self, nom, debut):
+        if nom in self.visibles:
+            raise Erreur("N402", debut)
+        if self.declarations == 1024:
+            raise Erreur("N403", debut)
+        self.declarations += 1
+
     @staticmethod
     def exiger(attendu, obtenu, debut):
         if attendu != obtenu:
@@ -252,9 +266,9 @@ class Controle:
             if genre == "valeur":
                 types.append(BOOLEEN if isinstance(valeur, bool) else ENTIER)
             elif genre == "nom":
-                if valeur not in self.visibles:
-                    raise Erreur("N401", debut)
-                types.append(self.visibles[valeur][0])
+                types.append(self.lire(valeur, debut))
+            elif genre == "appel":  # NOVA-2
+                types.append(self.appeler(valeur, debut, *droite))
             elif genre == "signe":
                 self.exiger(ENTIER if valeur == "-" else BOOLEEN, types[-1], debut)
             elif genre == "logique":
@@ -265,6 +279,11 @@ class Controle:
                 self.exiger((attendu, attendu), (premier, second), debut)
                 types.append(ENTIER if valeur in "+-*/%" else BOOLEEN)
         return types[0]
+
+    def lire(self, nom, debut):
+        if nom not in self.visibles:
+            raise Erreur("N401", debut)
+        return self.visibles[nom][0]
 
 
 class Execution:
@@ -300,11 +319,14 @@ class Execution:
             elif genre == "while":
                 self.boucler(debut, *reste)
             else:
-                self.compter()
-                saut = genre
+                saut = self.sauter(genre, *reste)
             if saut:
                 return saut
         return None
+
+    def sauter(self, genre):
+        self.compter()
+        return genre
 
     def choix(self, branches, sinon):
         for numero, (_, condition, corps) in enumerate(branches):
@@ -332,6 +354,9 @@ class Execution:
     def calculer(self, calcul):
         pile = []
         for genre, valeur, debut, *droite in calcul:
+            if genre == "appel":  # NOVA-2
+                pile.append(self.appeler(valeur, *droite))
+                continue
             self.compter()
             if genre == "valeur":
                 pile.append(valeur)
@@ -452,90 +477,108 @@ def verifier_compatibilite(essais, graine):
     return ecarts
 
 
-def programme_au_hasard(alea):
-    """Programme NOVA-1, le plus souvent valide. Certaines boucles ne finissent jamais."""
-    visibles = []  # (nom, type, modifiable)
-    compteur = [0]
+class Hasard:
+    """Programme NOVA-1 tiré au hasard, le plus souvent valide. Certaines boucles ne finissent jamais."""
 
-    def nommer():
-        compteur[0] += 1
-        return "v%d" % compteur[0]
+    BRUIT = [*" \n();{}=+-*/%<>!&|0a_é", "let ", "mut ", "if ", "else ", "while ", "break;", "continue;", "true",
+             "==", "&&", "//", "v1 = 1;"]
 
-    def valeur(genre, profondeur):
-        noms = [nom for nom, type_, _ in visibles if type_ == genre]
+    def __init__(self, alea):
+        self.alea, self.noms = alea, 0
+        self.visibles = []  # (nom, type, modifiable)
+
+    def nommer(self):
+        self.noms += 1
+        return "v%d" % self.noms
+
+    def valeur(self, genre, profondeur):
+        alea, noms = self.alea, [nom for nom, type_, _ in self.visibles if type_ == genre]
         if profondeur > 0 and alea.random() < 0.3:
-            return "(" + calcul(genre, profondeur - 1) + ")"
+            return "(" + self.calcul(genre, profondeur - 1) + ")"
         if noms and alea.random() < 0.7:
             return alea.choice(noms)
         if genre == BOOLEEN:
             return alea.choice(["true", "false"])
         return str(alea.choice([0, 1, 1, 2, 3, 5, 7, 10]) if alea.random() < 0.95 else alea.choice([MAXIMUM, 2**32]))
 
-    def calcul(genre, profondeur):
+    def calcul(self, genre, profondeur):
+        alea = self.alea
         if profondeur <= 0 or alea.random() < 0.3:
-            return ("" if alea.random() < 0.85 else "-" if genre == ENTIER else "!") + valeur(genre, profondeur)
+            return ("" if alea.random() < 0.85 else "-" if genre == ENTIER else "!") + self.valeur(genre, profondeur)
         if genre == ENTIER:
-            operateur, cote = alea.choice("++--**/%"), lambda: calcul(ENTIER, profondeur - 1)
+            operateur, cote = alea.choice("++--**/%"), lambda: self.calcul(ENTIER, profondeur - 1)
         elif alea.random() < 0.5:
-            operateur, cote = alea.choice(sorted(NIVEAUX[2])), lambda: calcul(ENTIER, profondeur - 2)
+            operateur, cote = alea.choice(sorted(NIVEAUX[2])), lambda: self.calcul(ENTIER, profondeur - 2)
         elif alea.random() < 0.3:
-            operateur, cote = alea.choice(["==", "!="]), lambda: valeur(BOOLEEN, profondeur - 1)
+            operateur, cote = alea.choice(["==", "!="]), lambda: self.valeur(BOOLEEN, profondeur - 1)
         else:
-            operateur, cote = alea.choice(["&&", "||"]), lambda: calcul(BOOLEEN, profondeur - 1)
+            operateur, cote = alea.choice(["&&", "||"]), lambda: self.calcul(BOOLEEN, profondeur - 1)
         espace = alea.choice([" ", " ", "", "\n"])
         return cote() + espace + operateur + espace + cote()
 
-    def bloc(niveau, boucle):
-        debut = len(visibles)
-        lignes = [instruction(niveau, boucle) for _ in range(alea.randint(0, 4 - niveau))]
-        del visibles[debut:]
+    def bloc(self, niveau, boucle):
+        debut = len(self.visibles)
+        lignes = [self.instruction(niveau, boucle) for _ in range(self.alea.randint(0, 4 - niveau))]
+        del self.visibles[debut:]
         return "{\n" + "".join(lignes) + "}"
 
-    def instruction(niveau, boucle):
+    def instruction(self, niveau, boucle):
+        alea = self.alea
         choix, genre = alea.random(), alea.choice([ENTIER, ENTIER, BOOLEEN])
-        modifiables = [(nom, type_) for nom, type_, modifiable in visibles if modifiable]
+        modifiables = [(nom, type_) for nom, type_, modifiable in self.visibles if modifiable]
         if boucle and choix < 0.12:
             return alea.choice(["break;", "continue;"]) + "\n"
         if modifiables and choix < 0.35:
             nom, genre = alea.choice(modifiables)
-            return "%s = %s;\n" % (nom, calcul(genre, 3))
+            return "%s = %s;\n" % (nom, self.calcul(genre, 3))
         if niveau < 3 and choix < 0.5:
-            texte = "if %s %s" % (calcul(BOOLEEN, 2), bloc(niveau + 1, boucle))
+            texte = "if %s %s" % (self.calcul(BOOLEEN, 2), self.bloc(niveau + 1, boucle))
             while alea.random() < 0.3:
-                texte += " else if %s %s" % (calcul(BOOLEEN, 2), bloc(niveau + 1, boucle))
-            return texte + (" else " + bloc(niveau + 1, boucle) if alea.random() < 0.5 else "") + "\n"
+                texte += " else if %s %s" % (self.calcul(BOOLEEN, 2), self.bloc(niveau + 1, boucle))
+            return texte + (" else " + self.bloc(niveau + 1, boucle) if alea.random() < 0.5 else "") + "\n"
         if niveau < 3 and choix < 0.6:
             if alea.random() < 0.2:
-                return "while %s %s\n" % (calcul(BOOLEEN, 2), bloc(niveau + 1, True))
-            nom = nommer()
-            visibles.append((nom, ENTIER, True))
-            tours, corps = alea.randint(0, 6), bloc(niveau + 1, True)[2:]
+                return "while %s %s\n" % (self.calcul(BOOLEEN, 2), self.bloc(niveau + 1, True))
+            nom = self.nommer()
+            self.visibles.append((nom, ENTIER, True))
+            tours, corps = alea.randint(0, 6), self.bloc(niveau + 1, True)[2:]
             return "let mut {0} = 0;\nwhile {0} < {1} {{\n{0} = {0} + 1;\n{2}\n".format(nom, tours, corps)
         if choix < 0.8:
-            texte, nom, modifiable = calcul(genre, 3), nommer(), alea.random() < 0.6
-            visibles.append((nom, genre, modifiable))
+            texte, nom, modifiable = self.calcul(genre, 3), self.nommer(), alea.random() < 0.6
+            self.visibles.append((nom, genre, modifiable))
             return "let %s%s = %s;\n" % ("mut " if modifiable else "", nom, texte)
-        return "print(%s);%s\n" % (calcul(genre, 3), alea.choice(["", "", " // note"]))
+        return self.conclure(genre, niveau)
 
-    texte = "".join(instruction(0, False) for _ in range(alea.randint(1, 7)))
-    if alea.random() < 0.3:
-        for _ in range(alea.randint(1, 2)):
-            i = alea.randint(0, len(texte))
-            morceau = alea.choice(list(" \n();{}=+-*/%<>!&|0a_é") + [
-                "let ", "mut ", "if ", "else ", "while ", "break;", "continue;", "true", "==", "&&", "//", "v1 = 1;"])
-            texte = texte[:i] + morceau + texte[i + alea.randint(0, 2):]
-    return (texte.replace("\n", "\r\n") if alea.random() < 0.1 else texte).encode("utf-8")
+    def conclure(self, genre, niveau):
+        return "print(%s);%s\n" % (self.calcul(genre, 3), self.alea.choice(["", "", " // note"]))
+
+    def texte(self):
+        return "".join(self.instruction(0, False) for _ in range(self.alea.randint(1, 7)))
+
+    def programme(self):
+        alea, texte = self.alea, self.texte()
+        if alea.random() < 0.3:
+            for _ in range(alea.randint(1, 2)):
+                i = alea.randint(0, len(texte))
+                morceau = alea.choice(self.BRUIT)
+                texte = texte[:i] + morceau + texte[i + alea.randint(0, 2):]
+        return (texte.replace("\n", "\r\n") if alea.random() < 0.1 else texte).encode("utf-8")
 
 
-def comparer_moteur(binaire, essais, graine, budget):
+def programme_au_hasard(alea):
+    return Hasard(alea).programme()
+
+
+def comparer_moteur(binaire, essais, graine, budget, tirages=(nova0.programme_au_hasard, programme_au_hasard),
+                    temoin=evaluer):
     """Compare « nova run » au témoin, sur autant d'anciens programmes que de nouveaux."""
     alea = random.Random(graine)
-    programmes = [alea.choice((nova0.programme_au_hasard, programme_au_hasard))(alea) for _ in range(essais)]
+    programmes = [alea.choice(tirages)(alea) for _ in range(essais)]
 
     def essayer(numero):
         octets, fichier = programmes[numero], Path(dossier, "essai-%d.nova" % numero)
         fichier.write_bytes(octets)
-        attendu = evaluer(octets, budget)
+        attendu = temoin(octets, budget)[:3]
         attendu += (0 if attendu[0] == "ok" else 4 if attendu[0][:2] in ("N5", "B3") else 1,)
         return attendu, nova0.lancer(binaire, "run", "--budget", budget, fichier)
 

@@ -1,0 +1,12 @@
+fn somme_des_impairs(limite: int) -> int {
+    let mut n = 0;
+    let mut somme = 0;
+    while true {
+        n = n + 1;
+        if n > limite { break; }
+        if n % 2 == 0 { continue; }
+        somme = somme + n;
+    }
+    return somme;
+}
+print(somme_des_impairs(5));

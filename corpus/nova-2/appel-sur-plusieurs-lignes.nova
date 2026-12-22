@@ -1,0 +1,10 @@
+fn plus(
+    a: int, // premier
+    b: int  // second
+) -> int {
+    return a + b;
+}
+print(plus (
+    1, // un
+    2
+));

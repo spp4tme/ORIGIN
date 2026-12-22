@@ -1,0 +1,1 @@
+fn print() -> int { return 1; }

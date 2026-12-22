@@ -21,8 +21,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | INT-02 | ATTENTE | INT-01, EVE-02 | Candidat réellement généré puis exécuté et contrôlé dans la VM | non | non | non | non |
 | NOVA-08 | VALIDE | NOVA-01 | Proposition de contrat NOVA-1 (types, conditions, boucles) éprouvée par un témoin | oui | - | oui | oui |
 | NOVA-09 | VALIDE | NOVA-08, NOVA-05 | Interpréteur, compilateur, format et machine virtuelle pour NOVA-1 | oui | oui | oui | oui |
-| NOVA-10 | PRET | NOVA-09 | Proposition de contrat pour les fonctions, éprouvée par un témoin | non | - | non | non |
-| NOVA-11 | ATTENTE | NOVA-10 | Fonctions dans les deux moteurs, le format et le noyau | non | non | non | non |
+| NOVA-10 | A_VALIDER | NOVA-09 | Contrat des fonctions (NOVA-2), éprouvé par un témoin | oui | - | oui | oui |
+| NOVA-11 | EN_COURS | NOVA-10 | Fonctions dans les deux moteurs, le format et le noyau | non | non | non | non |
 | NOVA-12 | ATTENTE | NOVA-11 | Textes et tableaux, avec leur mémoire | non | non | non | non |
 | NOVA-13 | ATTENTE | NOVA-12 | Programme en plusieurs fichiers | non | non | non | non |
 | NOVA-06 | ATTENTE | NOVA-13 | Fonctions, types composés, modules et mémoire : réunit NOVA-10 à NOVA-13 | non | non | non | non |
@@ -37,8 +37,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | SYS-13 | VALIDE | SYS-12 | Programmes NOVA lancés depuis le terminal, interrompus au clavier | oui | oui | oui | oui |
 | SYS-14 | VALIDE | SYS-13 | ORIGIN OS démarré sous Windows d'un double-clic | oui | - | oui | oui |
 | SYS-07 | VALIDE | SYS-05, SYS-06 | Plusieurs programmes NOVA à la fois, une erreur n'arrête que le sien | oui | oui | oui | oui |
-| SYS-08 | EN_COURS | SYS-07 | Programmes sans les droits du noyau, appels système contrôlés | non | non | non | non |
-| SYS-01 | ATTENTE | SYS-08 | Temps, mémoire, tâches et isolation : réunit SYS-04 à SYS-08 | non | non | non | non |
+| SYS-08 | VALIDE | SYS-07 | Programmes sans les droits du noyau, appels système contrôlés | oui | oui | oui | oui |
+| SYS-01 | VALIDE | SYS-08 | Temps, mémoire, tâches et isolation : réunit SYS-04 à SYS-08 | oui | oui | oui | oui |
 | SYS-02 | ATTENTE | SYS-01, SYS-13 | Fichiers modifiables, shell complet et programmes utilisateurs | non | non | non | non |
 | SYS-03 | ATTENTE | SYS-02, NOVA-07 | Migration vérifiée d’un premier composant en NOVA | non | non | non | non |
 | EVO-01 | ATTENTE | INT-02 | Comparaison reproductible d’une variante à la référence | non | non | non | non |
@@ -238,13 +238,26 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **But.** Permettre à un programme NOVA de nommer un calcul et de le réutiliser, sans changer un programme déjà valide. `fn` et `return` sont déjà réservés.
 
-1. Écrire la proposition et signaler les choix d'Anthony : types écrits ou devinés, fonction sans résultat, ordre des déclarations, récursion et profondeur maximale, accès aux variables extérieures.
-2. Écrire les cas de référence à la main, puis un témoin tiré du seul contrat.
-3. Prévoir la suite : appels et retours dans le format, contrôle toujours fait avant l'exécution, pile d'appels bornée.
+1. Écrire le contrat, [NOVA-2](NOVA-2.md). La mission d'Anthony en fixe les grandes lignes : types écrits dans la signature, résultat obligatoire, fonctions placées avant les instructions, ni récursion ni accès aux variables extérieures.
+2. Écrire les cas de référence à la main dans `corpus/nova-2/`, puis un témoin tiré du seul contrat, `outils/temoin_nova2.py`.
+3. Prévoir la suite dans [NVC-3](NVC-3.md) : appels et retours dans le format, contrôle toujours fait avant l'exécution, pile d'appels bornée.
 
 **Preuve.** La même que pour NOVA-08 : résultats écrits d'avance, anciens programmes inchangés, défauts plantés remarqués. Aucun moteur Rust n'est modifié.
 
-**État.** PRET. Première des quatre étapes de NOVA-06.
+**État.** Écrit et réussi sur PC-B, en attente de la CI. Première des quatre étapes de NOVA-06.
+
+## NOVA-11 | Exécuter les fonctions, du PC au noyau
+
+**But.** Le même programme à fonctions donne le même résultat avec `nova run`, avec `nova exec` et dans ORIGIN OS.
+
+1. Témoin du format : `outils/temoin_nvc3.py` et `corpus/nvc-3/`, tirés du seul contrat [NVC-3](NVC-3.md).
+2. Analyse, noms, types et interpréteur dans `nova/src/`, face au corpus `nova-2`.
+3. Compilateur, contrôle du fichier et machine virtuelle, dans `nova/src/` et `nova-vm/src/`. Un source sans fonction garde ses octets.
+4. Exemples, commande, exécuteur, image et noyau. Un programme à fonctions tourne dans QEMU à côté d'un autre.
+
+**Preuve.** Corpus `nova-2` et `nvc-3`, programmes au hasard comparés aux témoins, machine coupée en tranches à chaque étape, neuf programmes INT-01 et un programme à fonctions dans le noyau, puis la CI.
+
+**État.** EN_COURS depuis le 2026-12-22, session S02, sur PC-B.
 
 ## SYS-05 | Interruptions et horloge
 
@@ -388,7 +401,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Une image dont l'exécuteur est remplacé par une sonde hostile. Pendant chaque tentative, un calcul témoin continue jusqu'à son résultat et le terminal répond. QEMU, interrogé de l'extérieur, confirme le niveau 3 et les pages accessibles.
 
-**État.** EN_COURS depuis le 2026-12-22, session S02, sur PC-B.
+**État.** VALIDE le 2026-12-22, [exécution n°23](https://github.com/spp4tme/ORIGIN/actions/runs/51190449844) et PC-B. Preuves au [journal](JOURNAL.md), entrées SYS-08.
 
 ## SYS-01 | Les fondations ensemble
 
@@ -401,4 +414,4 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Pas démontré.** Fichiers modifiables, second cœur, vrai clavier (V-09).
 
-**État.** Écrit et réussi sur PC-B, en attente de la CI.
+**État.** VALIDE le 2026-12-22, [exécution n°23](https://github.com/spp4tme/ORIGIN/actions/runs/51190449844) et PC-B. Preuves au [journal](JOURNAL.md), entrées SYS-01.

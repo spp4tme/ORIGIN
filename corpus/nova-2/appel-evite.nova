@@ -1,0 +1,4 @@
+fn inverse(n: int) -> int { return 1 / n; }
+let n = 0;
+print(n != 0 && inverse(n) > 0);
+print(n == 0 || inverse(n) > 0);
