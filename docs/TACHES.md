@@ -28,8 +28,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | NOVA-06 | ATTENTE | NOVA-13 | Fonctions, types composés, modules et mémoire : réunit NOVA-10 à NOVA-13 | non | non | non | non |
 | NOVA-07 | ATTENTE | NOVA-06 | Compilation native et reconstruction du compilateur en NOVA | non | non | non | non |
 | SYS-04 | VALIDE | INT-01 | Fautes du processeur nommées dans la trace, puis arrêt propre | oui | oui | oui | oui |
-| SYS-05 | EN_COURS | SYS-04 | Interruptions et horloge, programme NOVA arrêté après un temps fixé | partiel | partiel | partiel | non |
-| SYS-06 | ATTENTE | SYS-04 | Pages de mémoire distribuées et rendues, zones du noyau protégées | non | non | non | non |
+| SYS-05 | A_VALIDER | SYS-04 | Interruptions et horloge, programme NOVA arrêté après un temps fixé | oui | oui | oui | partiel |
+| SYS-06 | EN_COURS | SYS-04 | Pages de mémoire distribuées et rendues, zones du noyau protégées | non | non | non | non |
 | SYS-09 | ATTENTE | SYS-06 | Texte sur l'écran graphique du micrologiciel, relu au pixel près | non | non | non | non |
 | SYS-10 | ATTENTE | SYS-05, SYS-09 | Écran de démarrage avec le logo ORIGIN | non | non | non | non |
 | SYS-11 | ATTENTE | SYS-05 | Clavier français, touches reconnues par interruption | non | non | non | non |
@@ -258,7 +258,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Piste.** Contrôleur 8259 déplacé sur les vecteurs 32 à 47, horloge 8254 à 100 Hz, table portée à 48 entrées dans `processor.rs`. Laisser passer le 8259 dans le contrôleur local : LINT0 en mode ExtINT, son minuteur masqué, d'après l'adresse lue dans le registre 0x1B. Essais `horloge` (tops entre deux secondes de l'horloge CMOS, 90 à 110 admis) et `temps` (`while true {}` arrêté après 2 secondes).
 
-**État.** EN_COURS depuis le 2026-12-22. Fait : `Machine::advance` dans `crates/nova-vm`, qui exécute par tranches, et ses tests, compilés mais NON TESTÉS. Reste : interruptions, horloge et arrêt après un temps fixé.
+**État.** A_VALIDER depuis le 2026-12-22. Horloge à 100 tops par seconde, interruption imprévue sans effet, boucle sans fin arrêtée après 2 secondes : obtenus sous QEMU 11.2.0 sur PC-A. Exécution GitHub à lire.
 
 ## SYS-06 | Gestion de la mémoire
 
@@ -272,7 +272,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Piste.** Une liste de plages libres plutôt qu'une carte de bits, dans un nouveau paquet `crates/system`, sans matériel ni `unsafe`, testé par `cargo test`. N'employer que la mémoire de type 7 : la pile et les tables du micrologiciel sont dans le type 4. Laisser exécutable le code de type 5, dont `ResetSystem` a besoin.
 
-**État.** ATTENTE de SYS-04.
+**État.** EN_COURS depuis le 2026-12-22.
 
 ## SYS-09 | Écran graphique
 

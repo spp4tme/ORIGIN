@@ -176,3 +176,11 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Écarté.** Un noyau par usage, choisi à la compilation : les tests porteraient sur un autre fichier que celui qu'on utilise. Un choix au clavier au démarrage : il ralentirait chaque test automatique.
 - **Conséquences.** Le noyau contient de quoi provoquer ses propres pannes, seulement si l'image le demande. L'option de compilation `panic-test` disparaît.
 - **À revoir si** l'image de démarrage peut un jour être modifiée par un programme.
+
+## D-021 | Adopté le 2026-12-22 | Le contrôleur 8259 et le minuteur 8254
+
+- **Problème.** Le noyau doit compter le temps et recevoir le clavier. Un PC propose deux générations de matériel pour cela.
+- **Choix.** La plus ancienne, que tout PC compatible et QEMU connaissent sans configuration. Le contrôleur propre au processeur laisse passer les signaux du 8259 et rien d'autre. L'horloge bat 100 fois par seconde.
+- **Écarté.** Le minuteur du processeur (APIC) et l'horloge HPET. Il faudrait lire les tables ACPI pour les trouver, puis régler le premier à l'aide du 8254.
+- **Conséquences.** Une durée est connue à un centième de seconde près. Un seul processeur travaille.
+- **À revoir** pour utiliser plusieurs processeurs, ou pour un PC qui n'aurait plus ces circuits.

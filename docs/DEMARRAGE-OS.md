@@ -1,6 +1,6 @@
 # ORIGIN | Plan de démarrage du noyau
 
-Ce plan sert OS-01 (construire l'image), OS-02 (la démarrer) et INT-01 (y exécuter un programme NOVA). Le choix technique est la décision D-010, dans [les décisions](DECISIONS.md). Le noyau est écrit dans `kernel/`. Il a démarré pour la première fois le 2026-12-22, dans QEMU 8.2.2 sur une machine de GitHub.
+Ce plan sert OS-01 (construire l'image), OS-02 (la démarrer) et INT-01 (y exécuter un programme NOVA). Le choix technique est la décision D-010, dans [les décisions](DECISIONS.md). Le noyau est écrit dans `kernel/`. Il a démarré pour la première fois le 2026-12-22, dans QEMU 8.2.2 sur une machine de GitHub, puis le même jour dans QEMU 11.2.0 sous Windows.
 
 ## Voie retenue : une application UEFI en Rust
 
@@ -32,13 +32,15 @@ L'ordre des étapes 3 et 4 compte. Un marqueur écrit avant `ExitBootServices` m
 py -3 outils/image.py --construire
 ```
 
-La commande compile le noyau deux fois depuis un dossier vide, compare les deux fichiers octet pour octet, puis produit sept images dans `target/image` :
+La commande compile le noyau deux fois depuis un dossier vide, compare les deux fichiers octet pour octet, puis produit une image par essai dans `target/image` :
 
 | Image | Contenu | Sert à |
 | --- | --- | --- |
 | `origin.img` | Le noyau, sans programme | Démarrer |
 | `panique.img` | Le noyau et l'ordre de paniquer | Vérifier que le lanceur voit une panique |
 | `instruction.img`, `division.img`, `page.img`, `pile.img` | Le noyau et l'ordre de commettre cette faute | Vérifier que le noyau la nomme |
+| `horloge.img` | Le noyau et l'ordre de mesurer son horloge | Comparer deux sources de temps du PC |
+| `temps.img` | Le noyau et une boucle sans fin | Vérifier qu'il l'arrête après 2 secondes |
 | `vide.img` | Rien | Vérifier que le lanceur ne croit pas un succès sans noyau |
 
 Sans rien démarrer, elle vérifie l'en-tête du noyau (PE32+ pour x86-64, application EFI, aucune bibliothèque extérieure, déplaçable en mémoire, point d'entrée dans le code) et relit chaque image avec un lecteur FAT écrit à part. Le fichier relu doit être identique à celui du compilateur.
@@ -77,9 +79,9 @@ QEMU enregistre le port série dans `trace.txt`. Le lanceur lit ce fichier et n'
 | RÉUSSI | Les lignes attendues, dans l'ordre et une seule fois, puis une extinction dans le délai |
 | TRACE INCORRECTE | La VM s'éteint sans cette trace exacte : ligne absente, répétée ou imprévue |
 
-Verdicts attendus : RÉUSSI pour `origin.img`, PANIQUE pour `panique.img`, FAUTE pour les quatre images de fautes, DÉLAI DÉPASSÉ pour `vide.img`, où le micrologiciel attend en vain de quoi démarrer. Après une panique ou une faute, la dernière ligne de la trace doit aussi être celle prévue.
+Verdicts attendus : RÉUSSI pour `origin.img`, `horloge.img` et `temps.img`, PANIQUE pour `panique.img`, FAUTE pour les quatre images de fautes, DÉLAI DÉPASSÉ pour `vide.img`, où le micrologiciel attend en vain de quoi démarrer. Après une panique ou une faute, la dernière ligne de la trace doit aussi être celle prévue.
 
-`py -3 outils/demarrer.py` éprouve le lanceur sans QEMU, avec un faux processus qui joue 31 situations : trace vide, trace d'un essai précédent, marqueur répété ou cité dans une autre ligne, panique, blocage, erreur, fichier manquant.
+`py -3 outils/demarrer.py` éprouve le lanceur sans QEMU, avec un faux processus qui joue une trentaine de situations : trace vide, trace d'un essai précédent, marqueur répété ou cité dans une autre ligne, panique, blocage, erreur, fichier manquant.
 
 ## Fautes du processeur
 
@@ -92,6 +94,19 @@ ORIGIN faute 14 accès mémoire refusé, en noyau+0x2530, écriture en 0x7000000
 L'endroit est compté depuis le début du noyau, car le micrologiciel le place où il veut en mémoire. Une faute double, qui arrive quand la pile est inutilisable, est racontée depuis une pile de secours.
 
 Les essais demandent une faute précise avec `ORIGIN\BOOT.TXT`, un fichier de l'image (D-020). Sans ce fichier, le noyau se comporte comme décrit plus haut.
+
+## Interruptions et horloge
+
+Le noyau règle ensuite le contrôleur d'interruptions et un minuteur qui le réveille 100 fois par seconde (D-021). Une interruption sauve les registres, avance le compteur de temps, puis rend la main au code interrompu. Celles que personne n'attend n'ont aucun effet.
+
+`horloge.img` compte les tops entre deux secondes de l'horloge du calendrier, qui a sa propre source de temps. Le résultat doit être de 100, à 10 près :
+
+```text
+ORIGIN interruption imprevue sans effet
+ORIGIN horloge 100 tops par seconde
+```
+
+`temps.img` contient `while true {}`. Le noyau exécute ce programme par tranches de 10 000 étapes, regarde l'heure entre deux, et l'arrête après 2 secondes. Le mode automatique garde sa limite en nombre d'étapes, qui donne toujours exactement le même résultat.
 
 ## Programme embarqué
 
@@ -119,6 +134,8 @@ ORIGIN programme fini 6 etapes
 py -3 outils/integration.py --moteur target/release/nova.exe
 ```
 
+Sur une machine qui ne peut pas lancer `nova`, `--moteur temoin` met le témoin Python à la place de l'hôte. Le noyau reste le vrai.
+
 Pour chacun, `nova` compile et exécute sur l'hôte, puis une image neuve démarre. Trois résultats doivent être identiques : celui calculé à la main, celui de l'hôte et celui du noyau. Le fichier compilé doit aussi être celui du témoin Python.
 
 ## Contraintes du noyau
@@ -134,10 +151,10 @@ Pour chacun, `nova` compile et exécute sur l'hôte, puis une image neuve démar
 
 | Outil | Sert à | Source et taille | PC-A |
 | --- | --- | --- | --- |
-| Cible Rust `x86_64-unknown-uefi` | Construire l'image | Serveur officiel de Rust, 25,1 Mo pour Rust 1.100.0 | Absente |
-| QEMU 11.2.0, micrologiciel compris | Démarrer l'image | `qemu.weilnetz.de`, source indiquée par qemu.org, 190,0 Mo | Absent |
+| Cible Rust `x86_64-unknown-uefi` | Construire l'image | Serveur officiel de Rust, 25,1 Mo pour Rust 1.100.0 | Présente |
+| QEMU 11.2.0, micrologiciel compris | Démarrer l'image | `qemu.weilnetz.de`, source indiquée par qemu.org, 190,0 Mo | Présent |
 
-Rien n'est téléchargé sur PC-A sans l'accord d'Anthony, et rien n'y est nécessaire : GitHub installe ces deux outils sur ses propres machines. VirtualBox et VMware Workstation, présents sur PC-A, pourraient démarrer la même image. Ce n'est pas vérifié, et `CLAUDE.md` fixe QEMU : y recourir serait un écart à décider.
+Anthony les a installés sur PC-A le 2026-12-22. GitHub les installe sur ses propres machines à chaque exécution.
 
 ## Ce que les premiers démarrages ont montré
 
@@ -150,7 +167,7 @@ Relevé sur GitHub avec QEMU 8.2.2, son émulation logicielle et le micrologicie
 - Une boucle sans fin, arrêtée à dix millions d'étapes, prend 3,5 secondes de l'allumage à l'extinction.
 - Le micrologiciel laisse environ 212 400 Kio libres sur les 256 Mio de la machine.
 
-Reste à confirmer : les mêmes résultats avec QEMU 11.2 sous Windows, sur PC-B.
+Avec QEMU 11.2.0 pour Windows, sur PC-A : mêmes verdicts et mêmes traces. `origin` prend 2,0 à 2,2 secondes et dispose de 206 592 Kio.
 
 ## Sources
 

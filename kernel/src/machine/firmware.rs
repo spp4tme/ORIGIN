@@ -12,8 +12,8 @@ use core::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 
 use nova_vm::format::MAX_FILE_BYTES;
 
-use super::processor;
 use super::reserved::Reserved;
+use super::{clock, interrupts, processor};
 use crate::memory::MemoryMap;
 use crate::{Boot, File as BootFile, ORDER_PATH, program};
 
@@ -160,6 +160,8 @@ extern "efiapi" fn efi_main(image: Handle, system: *const SystemTable) -> ! {
     let program = read_file(image, boot, program::PATH, &PROGRAM);
     let memory = leave_firmware(image, boot);
     processor::install();
+    clock::start();
+    interrupts::start();
     crate::start(Boot {
         memory,
         order,
@@ -265,6 +267,8 @@ fn leave_firmware(image: Handle, boot: *const BootServices) -> MemoryMap {
 pub fn shut_down() -> ! {
     // Une panne dans le micrologiciel ramènerait ici : la demande n'est faite qu'une fois.
     static ASKED: AtomicBool = AtomicBool::new(false);
+    // SAFETY: plus rien ne doit interrompre la fin du noyau.
+    unsafe { asm!("cli", options(nomem, nostack)) };
     let runtime = RUNTIME.load(Ordering::Relaxed);
     if !runtime.is_null() && !ASKED.swap(true, Ordering::Relaxed) {
         // SAFETY: cette table reste valide après la sortie du micrologiciel, et le noyau
@@ -273,6 +277,6 @@ pub fn shut_down() -> ! {
     }
     loop {
         // SAFETY: interruptions coupées, le processeur attend sans rien modifier.
-        unsafe { asm!("cli", "hlt", options(nomem, nostack)) };
+        unsafe { asm!("hlt", options(nomem, nostack)) };
     }
 }

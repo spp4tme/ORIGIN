@@ -4,7 +4,9 @@
 
 #![allow(unsafe_code)]
 
+pub mod clock;
 mod firmware;
+mod interrupts;
 mod ports;
 mod processor;
 mod reserved;

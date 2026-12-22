@@ -43,7 +43,7 @@ Trois façons d'exécuter, à ne pas confondre :
 | Générateur EVE | Consigne publique | Fragment candidat | À définir | Prévu, EVE-02 |
 | Noyau ORIGIN OS | `ORIGIN\INIT.NVC`, lu sur le volume de démarrage | Sortie série | `kernel`, voir le [plan](DEMARRAGE-OS.md) | Démarré dans QEMU, exécute NOVA (OS-02, INT-01) |
 | Constructeur d'image | Noyau compilé et fichiers à embarquer | Volume FAT16 reproductible | `outils/image.py` | Testé (OS-01) |
-| Lanceur du noyau | Images, QEMU et son micrologiciel | Verdict et trace série | `outils/demarrer.py` | Testé avec QEMU sous Linux (OS-02) |
+| Lanceur du noyau | Images, QEMU et son micrologiciel | Verdict et trace série | `outils/demarrer.py` | Testé avec QEMU sous Linux et sous Windows (OS-02) |
 | Épreuve d'intégration | Programmes, `nova`, noyau et QEMU | Écarts entre hôte et noyau | `outils/integration.py` | Testée avec le vrai noyau (INT-01) |
 | Validation automatique | Chaque envoi de code | Résultat des validations V-01 à V-08 | `.github/workflows/validation.yml`, lue par `outils/validation.py` | En service (CI-01) |
 | Laboratoire EVOLUTION | Référence et variante | Rapport comparatif | À définir | Prévu, EVO-01 |

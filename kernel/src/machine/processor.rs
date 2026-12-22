@@ -8,11 +8,12 @@ use core::mem::offset_of;
 use core::ops::Range;
 use core::ptr;
 
+use super::interrupts::{self, FIRST_VECTOR, LINES};
 use super::reserved::Reserved;
 use crate::fault::Fault;
 
-/// Fautes que le processeur sait signaler, numérotées à partir de zéro.
-const VECTORS: usize = 32;
+/// Les fautes du processeur, puis les lignes du matériel.
+const VECTORS: usize = (FIRST_VECTOR + LINES) as usize;
 const DOUBLE_FAULT: usize = 8;
 
 /// Place de chaque segment dans sa table.
@@ -184,8 +185,9 @@ unsafe extern "C" {
 
 const ENTRY_BYTES: usize = 16;
 
-// Une entrée par faute. Le processeur n'ajoute un code que pour certaines : les autres
-// reçoivent un zéro, pour que la pile ait toujours la même forme.
+// Une entrée par numéro. Le processeur n'ajoute un code que pour certaines fautes : les
+// autres entrées ajoutent un zéro, pour que la pile ait toujours la même forme. La cible
+// UEFI n'emploie aucun registre vectoriel, il n'y a donc que ceux-ci à sauver.
 global_asm!(
     "
     .balign {entry_bytes}
@@ -249,6 +251,9 @@ origin_dispatch:
 );
 
 extern "sysv64" fn on_interrupt(state: &State) {
+    if state.vector >= FIRST_VECTOR {
+        return interrupts::answer(state.vector);
+    }
     let address: u64;
     // SAFETY: lire ce registre ne change rien.
     unsafe { asm!("mov {}, cr2", out(reg) address, options(nomem, nostack, preserves_flags)) };
@@ -286,6 +291,8 @@ fn kernel() -> Range<u64> {
 pub mod provoke {
     use core::arch::asm;
 
+    use super::FIRST_VECTOR;
+
     /// Adresse bien au-delà de toute mémoire, à laquelle aucune page ne répond.
     const NOWHERE: u64 = 0x7000_0000_0000;
 
@@ -310,6 +317,32 @@ pub mod provoke {
     pub fn absent_page() {
         // SAFETY: aucune mémoire ne se trouve à cette adresse, rien ne peut être abîmé.
         unsafe { asm!("mov byte ptr [{}], 0", in(reg) NOWHERE, options(nostack)) };
+    }
+
+    /// Reçoit une interruption qu'aucun appareil n'a demandée. Vrai si le code interrompu
+    /// retrouve les registres qu'une fonction a le droit de modifier.
+    pub fn unexpected_interrupt() -> bool {
+        const UNUSED_LINE: u64 = 7;
+        let before = [1_u64, 2, 3, 4, 5, 6, 7, 8, 9];
+        let mut after = before;
+        let [rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11] = &mut after;
+        // SAFETY: le noyau répond à toutes les lignes, celle-ci comprise.
+        unsafe {
+            asm!(
+                "int {vector}",
+                vector = const FIRST_VECTOR + UNUSED_LINE,
+                inout("rax") *rax,
+                inout("rcx") *rcx,
+                inout("rdx") *rdx,
+                inout("rsi") *rsi,
+                inout("rdi") *rdi,
+                inout("r8") *r8,
+                inout("r9") *r9,
+                inout("r10") *r10,
+                inout("r11") *r11,
+            )
+        };
+        after == before
     }
 
     /// Prive le noyau de sa pile. La faute qui suit ne peut pas être racontée sans la

@@ -1,22 +1,22 @@
 # ORIGIN | Validation à domicile
 
-PC-A compile le projet mais n'a pas le droit de lancer ce qu'il compile. GitHub exécute donc V-01 à V-08 à chaque envoi de code (D-018), et cette page sert de guide pour les rejouer sur sa propre machine.
+GitHub exécute V-01 à V-08 à chaque envoi de code (D-018). Cette page sert de guide pour les rejouer sur sa propre machine. PC-A démarre le noyau dans QEMU, mais n'a pas le droit de lancer `nova.exe` ni les tests Rust.
 
-| Validation | GitHub, Windows | GitHub, Linux | PC-B |
-| --- | --- | --- | --- |
-| V-01 à V-04, langage et machine virtuelle | Réussi | Réussi, tests Rust seulement | À faire |
-| V-05, correcteur d'EVE | Réussi | - | À faire |
-| V-06, image du noyau | Réussi | Réussi | À faire |
-| V-07, premier démarrage | - | Réussi, QEMU 8.2.2 | À faire, QEMU pour Windows |
-| V-08, NOVA dans le noyau | - | Réussi | À faire, QEMU pour Windows |
+| Validation | GitHub, Windows | GitHub, Linux | PC-A | PC-B |
+| --- | --- | --- | --- | --- |
+| V-01 à V-04, langage et machine virtuelle | Réussi | Réussi, tests Rust seulement | Bloqué | À faire |
+| V-05, correcteur d'EVE | Réussi | - | Réussi avec les témoins | À faire |
+| V-06, image du noyau | Réussi | Réussi | Réussi | À faire |
+| V-07, démarrages et essais du noyau | - | Réussi, QEMU 8.2.2 | Réussi, QEMU 11.2.0 | À faire |
+| V-08, NOVA dans le noyau | - | Réussi | Réussi avec le témoin | À faire |
 
-Dernier résultat lu : [exécution n°8](https://github.com/spp4tme/ORIGIN/actions/runs/51066477963), 2026-12-22. Pour connaître le plus récent :
+Dernier résultat lu : [exécution n°9](https://github.com/spp4tme/ORIGIN/actions/runs/51066895541), 2026-12-22. Pour connaître le plus récent :
 
 ```powershell
 py -3 outils/validation.py
 ```
 
-**Reste à faire à domicile.** Rejouer le parcours rapide sur PC-B, puis essayer QEMU pour Windows. Rien d'autre n'en dépend : le développement continue sans attendre.
+**Reste à faire à domicile.** Rejouer le parcours rapide sur PC-B. Rien d'autre n'en dépend : le développement continue sans attendre.
 
 ## Comment s'en servir
 
@@ -269,7 +269,7 @@ py -3 outils/temoin_nvc2.py --comparer target/release/nova.exe
 
 **Attendu.**
 
-- Tests Rust : `16 passed; 0 failed`, puis `2 passed; 0 failed`. Ils comparent les deux moteurs sur 5 000 programmes, étapes comprises, et soumettent 20 000 fichiers abîmés à la machine.
+- Tests Rust : `17 passed; 0 failed`, puis `2 passed; 0 failed`. Ils comparent les deux moteurs sur 5 000 programmes, étapes comprises, et soumettent 20 000 fichiers abîmés à la machine.
 - Démonstration : `42`, puis `63`, puis la même liste de nombres premiers que l'interpréteur.
 - Instructions : les sept lignes de l'exemple `nova dump` dans [NVC-1](NVC-1.md).
 - Témoin : `Comparaison : 500 programmes, graine 1, budget 2000, 0 écart(s).`
@@ -326,7 +326,7 @@ py -3 outils/image.py --construire
 **Attendu.**
 
 - `Constructeur d'image : 7 volumes relus, 0 écart(s).`
-- Sept images et leur empreinte, puis `Images : deux constructions comparées, 0 écart(s).` Celle de `vide.img` est la même sur toutes les machines : `5db84269068294b75b9f68273465b74964a6a2a17237fb38ce71e1f5ad385f32`.
+- Chaque image et son empreinte, puis `Images : deux constructions comparées, 0 écart(s).` Celle de `vide.img` est la même sur toutes les machines : `5db84269068294b75b9f68273465b74964a6a2a17237fb38ce71e1f5ad385f32`.
 - Une empreinte de noyau, à noter au journal. Avec la même version de Rust, une autre machine du même système retrouve la même. Avec Rust 1.100.1 et le code de SYS-04 : `e11c110b…` sous Windows, `074fffc6…` sous Linux.
 
 Entre Windows et Linux, seuls changent les séparateurs de chemins et l'empreinte interne (D-016). Pour comparer deux noyaux octet par octet : `py -3 outils/image.py --comparer A.efi B.efi`.
@@ -356,9 +356,9 @@ py -3 outils/demarrer.py --demarrer
 
 **Attendu.**
 
-- `Lanceur : 31 situations, 0 écart(s).`
-- `origin : RÉUSSI` avec ses quatre lignes, `panique : PANIQUE` avec le fichier et la ligne de la panique, `instruction`, `division`, `page` et `pile` : FAUTE avec le nom de la faute, `vide : DÉLAI DÉPASSÉ` au bout de 30 secondes.
-- `Démarrage : 7 image(s), 0 écart(s).`
+- `Lanceur :` suivi du nombre de situations, puis `0 écart(s).`
+- `origin : RÉUSSI` avec ses quatre lignes, `panique : PANIQUE` avec le fichier et la ligne de la panique, `instruction`, `division`, `page` et `pile` : FAUTE avec le nom de la faute, `horloge` et `temps` : RÉUSSI, `vide : DÉLAI DÉPASSÉ` au bout de 10 secondes.
+- `Démarrage :` suivi du nombre d'images, puis `0 écart(s).`
 - Noter au journal la version de QEMU, la durée d'`origin` et la mémoire annoncée.
 
 **En dépendent.** L'exécution de NOVA dans le noyau (INT-01), puis les fautes du processeur (SYS-04) et la suite du système.
@@ -373,6 +373,7 @@ py -3 outils/demarrer.py --demarrer
 | TRACE INCORRECTE, aucune ligne `ORIGIN` | La VM s'est arrêtée avant le port série. Suspecter `leave_firmware` dans `kernel/src/machine/firmware.rs` |
 | TRACE INCORRECTE, lignes manquantes | Le défaut est juste après la dernière ligne reçue, dans `kernel/src/main.rs` |
 | PANIQUE sur `origin` | La ligne de panique donne le fichier et la ligne du noyau |
+| TRACE INCORRECTE sur `horloge` | Moins de 90 tops : machine trop chargée, relancer cet essai seul. Aucun top : voir `kernel/src/machine/interrupts.rs` |
 
 ### V-08 | Le même programme sur le PC et dans le noyau (INT-01, NOVA-09)
 
@@ -407,7 +408,9 @@ py -3 outils/integration.py --moteur target/release/nova.exe
 | `sans-fin` | `ORIGIN programme F78B3819`, `ORIGIN programme arrete +25: erreur[B301]` et la suite du message |
 | `abime` | `ORIGIN programme refuse +55: erreur[B107]` et la suite du message |
 
-- `Intégration : 9 programmes, 0 écart(s).` Sur GitHub, un démarrage prend 2,4 secondes, et 3,5 pour `sans-fin`.
+- `Intégration : 9 programmes, hôte nova, 0 écart(s).` Un démarrage prend 2,4 secondes, et 3,5 pour `sans-fin`.
+
+Si Windows refuse de lancer `nova.exe`, `py -3 outils/integration.py --moteur temoin` met le témoin Python à sa place.
 
 **En dépendent.** Console, fichiers et shell (SYS-02), exécution d'un programme écrit par EVE (INT-02).
 
@@ -453,7 +456,7 @@ cargo test -p nova nom_du_test -- --nocapture
 
 Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat attendu.
 
-### Sur GitHub, cochée d'après l'exécution n°8
+### Sur GitHub, cochée d'après l'exécution n°9
 
 - [x] **V-01, premier calcul** (NOVA-02). Débloque V-02.
   - [x] Bibliothèque : 13 tests
@@ -468,7 +471,7 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
   - [x] Compilateur : 5 tests, programmes NOVA-0 inchangés
   - [x] Octets de l'exemple conformes au contrat
 - [x] **V-04, machine virtuelle** (NOVA-05, NOVA-09). Débloque V-05, INT-01 et EVE-02.
-  - [x] Machine : 16 tests, programmes au hasard : 2 tests
+  - [x] Machine : 17 tests, programmes au hasard : 2 tests
   - [x] Démonstration sans le source : 42, puis 63, puis les nombres premiers
   - [x] Instructions de l'exemple conformes au contrat
   - [x] Témoin : 500 programmes, 0 écart
@@ -480,7 +483,7 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
   - [x] Deux constructions identiques avec la cible UEFI
   - [x] Empreinte du noyau notée au journal
 - [x] **V-07, premier démarrage** (OS-02). Débloque INT-01 et SYS-01.
-  - [x] Lanceur : 31 situations, 0 écart
+  - [x] Lanceur éprouvé, 0 écart
   - [x] `origin` : RÉUSSI, `panique` : PANIQUE, quatre images : FAUTE, `vide` : DÉLAI DÉPASSÉ
   - [x] Version de QEMU et durée notées au journal
 - [x] **V-08, NOVA dans le noyau** (INT-01, NOVA-09). Débloque SYS-02 et INT-02.
@@ -493,7 +496,7 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
 - [ ] **Machine prête.** Projet cloné ou à jour, versions de Rust et de Python notées dans [COMMANDES](COMMANDES.md)
 - [ ] **V-01 à V-05.** Parcours rapide : tous les tests réussis, 0 écart pour chaque témoin
 - [ ] **V-06.** Empreinte du noyau identique à celle de GitHub sous Windows, à version de Rust égale
-- [ ] **V-07.** Sept verdicts prévus avec QEMU pour Windows, version et durée notées au journal
+- [ ] **V-07.** Tous les verdicts prévus, version de QEMU et durée notées au journal
 - [ ] **V-08.** Neuf programmes identiques sur le PC et dans le noyau
 
 ## Consigner un résultat

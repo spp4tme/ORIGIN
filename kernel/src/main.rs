@@ -42,9 +42,9 @@ fn report(serial: &mut Serial, boot: Boot) -> fmt::Result {
     writeln!(serial, "\nORIGIN noyau {}", env!("CARGO_PKG_VERSION"))?;
     writeln!(serial, "ORIGIN memoire {} Kio", boot.memory.free_kib())?;
     match boot.order {
-        Ok(None) => program::report(boot.program, serial)?,
+        Ok(None) => program::report(boot.program, serial, program::Limit::Steps)?,
         Ok(Some(order)) => match order.trim_ascii().strip_prefix(b"essai ") {
-            Some(name) => trial::run(name, serial)?,
+            Some(name) => trial::run(name, boot.program, serial)?,
             None => writeln!(serial, "ORIGIN ordre inconnu")?,
         },
         Err(status) => writeln!(serial, "ORIGIN ordre illisible {status:#x}")?,

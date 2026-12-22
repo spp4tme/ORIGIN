@@ -243,3 +243,14 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - **Inchangé.** `origin` RÉUSSI, `panique` PANIQUE, `vide` DÉLAI DÉPASSÉ, neuf programmes identiques sur l'hôte et dans le noyau, 59 tests sous Windows et sous Linux.
 - **Noyau.** 27 136 octets. `e11c110b…` sous Windows, `074fffc6…` sous Linux, aucune différence inexpliquée.
 - **Prochain geste.** Lire l'exécution du commit `eaf0b93`, qui couvre les tranches de SYS-05, puis écrire l'horloge.
+
+### 2026-12-22 13:54 UTC | S01 | SYS-05, interruptions et horloge, testées sur PC-A
+
+- [Exécution n°9](https://github.com/spp4tme/ORIGIN/actions/runs/51066895541), commit `eaf0b93` : RÉUSSI, code 0. Les tranches de la machine virtuelle donnent les mêmes résultats qu'une exécution d'un trait. 60 tests sous Windows et sous Linux.
+- **PC-A a changé.** Anthony y a installé QEMU 11.2.0 et la cible Rust UEFI. Le noyau démarre donc ici : il s'exécute dans la machine virtuelle, pas sous Windows. La règle Microsoft Defender n'est pas touchée et bloque toujours `nova.exe`.
+- **QEMU pour Windows** est livré sans le fichier de réglages du micrologiciel. Essai de quatre façons de faire : sans ce fichier, le démarrage réussit en 2,0 secondes. Un fichier rempli de `0xFF` bloque plus de 40 secondes. Le lanceur s'en passe désormais, sauf avec le paquet `ovmf` de Linux, qui le fournit.
+- **Changement.** `kernel/src/machine/interrupts.rs` et `clock.rs`. La table passe à 48 entrées. L'horloge tourne dans tous les modes.
+- `py -3 outils/demarrer.py --demarrer` : RÉUSSI, neuf images. Horloge : 99 et 100 tops entre deux secondes de l'horloge du calendrier. Une interruption que personne n'a demandée laisse les registres intacts. `while true {}` arrêté après 2 secondes, machine éteinte en 4.
+- `py -3 outils/integration.py --moteur temoin` : RÉUSSI, neuf programmes. Nouveau : le témoin Python tient le rôle de l'hôte quand `nova` ne peut pas s'exécuter.
+- **Corrigé.** Le lanceur refusait la panique sous Windows, où le chemin cité contient `\`. Aucun registre vectoriel dans l'assembleur du noyau, donc rien d'autre à sauver pendant une interruption.
+- **Prochain geste.** Lire l'exécution de cet envoi, puis SYS-06.

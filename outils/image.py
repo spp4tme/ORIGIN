@@ -17,12 +17,16 @@ import subprocess
 import sys
 from pathlib import Path
 
+import temoin_nvc2 as nvc
+
 RACINE = Path(__file__).resolve().parents[1]
 CIBLE_UEFI, CIBLE_CONTROLE = "x86_64-unknown-uefi", "x86_64-pc-windows-msvc"
 CHARGEUR = "EFI/BOOT/BOOTX64.EFI"  # nom imposé par la spécification UEFI
 PROGRAMME = "ORIGIN/INIT.NVC"  # programme lancé par le noyau, voir kernel/src/program.rs
 ORDRE = "ORIGIN/BOOT.TXT"  # ce que le noyau doit faire, voir kernel/src/main.rs
-ESSAIS = ("panique", "instruction", "division", "page", "pile")  # voir kernel/src/trial.rs
+# Essais de kernel/src/trial.rs, avec le programme NOVA de ceux qui en ont un.
+ESSAIS = {"panique": None, "instruction": None, "division": None, "page": None, "pile": None,
+          "horloge": None, "temps": b"while true {}\n"}
 
 # Absences normales du noyau de contrôle. La cible UEFI fournit les premières et n'a pas
 # besoin des deux dernières. Toute autre absence serait un défaut du noyau.
@@ -347,7 +351,10 @@ def construire(controle):
     if any(str(chemin).encode("utf-8") in premier for chemin in (RACINE, Path.home())):
         defauts.append("le noyau contient un chemin de cette machine")
     contenus = {"origin": {CHARGEUR: premier}, "vide": {}}
-    contenus.update((essai, {CHARGEUR: premier, ORDRE: b"essai " + essai.encode()}) for essai in ESSAIS)
+    for essai, programme in ESSAIS.items():
+        contenus[essai] = {CHARGEUR: premier, ORDRE: b"essai " + essai.encode()}
+        if programme:
+            contenus[essai][PROGRAMME] = nvc.compiler(programme)
     sortie = RACINE / "target" / "image"
     sortie.mkdir(parents=True, exist_ok=True)
     for nom, fichiers in contenus.items():

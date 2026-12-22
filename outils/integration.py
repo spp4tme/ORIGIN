@@ -5,6 +5,7 @@ comparaison avec un résultat calculé à la main. Python 3.8+, bibliothèque st
 
   py -3 outils/integration.py                                    éprouve l'enchaînement, sans Rust ni QEMU
   py -3 outils/integration.py --moteur target/release/nova.exe   l'épreuve réelle
+  py -3 outils/integration.py --moteur temoin                    le vrai noyau, sans l'exécutable nova
 """
 import argparse
 import re
@@ -188,10 +189,11 @@ def eprouver():
 
 
 def integrer(binaire, choix_qemu, delai):
-    """L'épreuve réelle : `nova`, le vrai noyau et QEMU."""
+    """L'épreuve réelle, avec le vrai noyau et QEMU. L'hôte est `nova`, ou à défaut le témoin."""
+    temoin = binaire == "temoin"
     try:
         qemu, micrologiciel = demarrer.trouver_qemu(choix_qemu)
-        if not Path(binaire).is_file():
+        if not (temoin or Path(binaire).is_file()):
             raise FileNotFoundError("%s est introuvable, lancer cargo build --release" % binaire)
         image.exiger_cible(image.CIBLE_UEFI)
         noyau = image.compiler(image.CIBLE_UEFI, "integration")
@@ -200,9 +202,12 @@ def integrer(binaire, choix_qemu, delai):
         return 1
     dossier = image.RACINE / "target" / "integration" / time.strftime("%Y%m%d-%H%M%S")
     dossier.mkdir(parents=True)
+    moteur = moteur_temoin() if temoin else moteur_nova(binaire, dossier)
     ecarts = []
-    for cas in CAS:
-        nouveaux, essai, duree = suivre(cas, moteur_nova(binaire, dossier), noyau, ([qemu], micrologiciel), dossier, delai)
+    with ThreadPoolExecutor(3) as ensemble:
+        suivis = list(ensemble.map(
+            lambda cas: suivre(cas, moteur, noyau, ([qemu], micrologiciel), dossier, delai), CAS))
+    for cas, (nouveaux, essai, duree) in zip(CAS, suivis):
         verdict = "ÉCART" if nouveaux else "même résultat sur l'hôte et dans le noyau"
         print("\n%s : %s, démarrage de %.1f s" % (cas.nom, verdict, duree))
         trace = essai / "trace.txt" if essai else None
@@ -212,14 +217,14 @@ def integrer(binaire, choix_qemu, delai):
     print()
     for ecart in ecarts:
         print("ÉCART", ecart)
-    print("Intégration : %d programmes, %d écart(s). Dossier : %s" % (
-        len(CAS), len(ecarts), dossier.relative_to(image.RACINE)))
+    print("Intégration : %d programmes, hôte %s, %d écart(s). Dossier : %s" % (
+        len(CAS), "témoin Python" if temoin else "nova", len(ecarts), dossier.relative_to(image.RACINE)))
     return 1 if ecarts else 0
 
 
 def main():
     options = argparse.ArgumentParser(description="Même programme sur l'hôte et dans le noyau (INT-01).")
-    options.add_argument("--moteur", help="exécutable nova : lance l'épreuve réelle")
+    options.add_argument("--moteur", help="lance l'épreuve réelle avec cet exécutable nova, ou avec « temoin »")
     options.add_argument("--qemu", help="chemin de qemu-system-x86_64, s'il n'est pas trouvé seul")
     options.add_argument("--delai", type=int, default=30, help="secondes laissées à chaque machine")
     choix = options.parse_args()

@@ -35,6 +35,7 @@ class Attente(NamedTuple):
     """Verdicts admis pour une image, et trace exacte quand le noyau va jusqu'à sa dernière ligne."""
     verdicts: tuple
     trace: tuple = SANS_PROGRAMME
+    delai: float = float("inf")  # secondes au bout desquelles il ne se passera plus rien
 
 
 def panne(verdict, *lignes):
@@ -47,25 +48,30 @@ ICI = r"en noyau\+0x[0-9a-f]+"
 NULLE_PART = "0x700000000000"  # adresse sans mémoire, voir kernel/src/machine/processor.rs
 IMAGES = {
     "origin": Attente((REUSSI,)),
-    "vide": Attente((DELAI, INCORRECTE)),
-    "panique": panne(PANIQUE, r"ORIGIN panique panicked at kernel/src/trial\.rs:\d+:\d+:",
+    "vide": Attente((DELAI, INCORRECTE), delai=10),
+    "panique": panne(PANIQUE, r"ORIGIN panique panicked at kernel[/\\]src[/\\]trial\.rs:\d+:\d+:",
                      "panique demandée par l'essai"),
     "instruction": panne(FAUTE, "ORIGIN faute 6 instruction invalide, " + ICI),
     "division": panne(FAUTE, "ORIGIN faute 0 division impossible, " + ICI),
     "page": panne(FAUTE, "ORIGIN faute 14 accès mémoire refusé, %s, écriture en %s, page absente" % (ICI, NULLE_PART)),
     "pile": panne(FAUTE, "ORIGIN faute 8 faute double, %s, pile en %s" % (ICI, NULLE_PART)),
+    # Mesuré par le noyau avec une autre horloge du PC : 100 tops, à 10 près.
+    "horloge": Attente((REUSSI,), (*DEBUT, "ORIGIN interruption imprevue sans effet",
+                                   r"ORIGIN horloge (9\d|10\d|110) tops par seconde", *FIN)),
+    "temps": Attente((REUSSI,), (*DEBUT, "ORIGIN programme [0-9A-F]{8}",
+                                 "ORIGIN programme interrompu apres 2 s", *FIN)),
 }
 
-MICROLOGICIEL = ("edk2-x86_64-code.fd", "edk2-i386-vars.fd")  # livré avec QEMU
+MICROLOGICIEL = ("edk2-x86_64-code.fd",)  # livré avec QEMU, garde ses réglages en mémoire
 MICROLOGICIEL_DEBIAN = ("OVMF_CODE_4M.fd", "OVMF_VARS_4M.fd")  # paquet ovmf de Debian et d'Ubuntu
 # La machine n'a que ce qui est écrit ici, et ne voit que les fichiers de son essai.
 OPTIONS = (
     "-nodefaults", "-nic", "none", "-display", "none", "-no-reboot",
     "-machine", "q35", "-m", "256M", "-serial", "file:trace.txt",
     "-drive", "if=pflash,format=raw,unit=0,readonly=on,file=code.fd",
-    "-drive", "if=pflash,format=raw,unit=1,file=variables.fd",
     "-drive", "format=raw,file=image.img",
 )
+REGLAGES = ("-drive", "if=pflash,format=raw,unit=1,file=variables.fd")  # si le micrologiciel en a
 
 
 def trouver_qemu(choix=None):
@@ -82,7 +88,7 @@ def trouver_qemu(choix=None):
         fichiers = [dossier / nom for nom in noms]
         if all(fichier.is_file() for fichier in fichiers):
             return binaire, fichiers
-    raise FileNotFoundError("%s et %s sont introuvables près de QEMU" % MICROLOGICIEL)
+    raise FileNotFoundError("%s est introuvable près de QEMU" % MICROLOGICIEL)
 
 
 def lignes_noyau(trace):
@@ -123,9 +129,10 @@ def essayer(qemu, micrologiciel, source, delai, parent, attendu=SANS_PROGRAMME):
     debut = time.monotonic()
     with open(dossier / "qemu.txt", "wb") as messages:
         try:
-            for origine, nom in zip((*micrologiciel, source), ("code.fd", "variables.fd", "image.img")):
+            for origine, nom in zip((source, *micrologiciel), ("image.img", "code.fd", "variables.fd")):
                 shutil.copyfile(str(origine), str(dossier / nom))
-            processus = subprocess.Popen([*map(str, qemu), *OPTIONS], cwd=str(dossier),
+            reglages = REGLAGES if len(micrologiciel) > 1 else ()
+            processus = subprocess.Popen([*map(str, qemu), *OPTIONS, *reglages], cwd=str(dossier),
                                          stdin=subprocess.DEVNULL, stdout=messages, stderr=messages)
         except OSError as erreur:
             messages.write(str(erreur).encode("utf-8"))
@@ -188,6 +195,8 @@ def eprouver():
     # Une panne provoquée doit être la bonne, au bon endroit, et rien d'autre.
     lecture = (faute.replace("6 instruction invalide", "14 accès mémoire refusé")
                .replace("2b", "2b, lecture en 0x700000000000, page absente"))
+    rythme = complet.replace("programme absent", "interruption imprevue sans effet\r\n"
+                             "ORIGIN horloge %d tops par seconde")
     pannes = (
         ("instruction", FAUTE, faute, True),
         ("division", FAUTE, faute, False),
@@ -199,6 +208,10 @@ def eprouver():
         ("origin", REUSSI, complet, True),
         ("vide", DELAI, "", True),
         ("vide", REUSSI, complet, False),
+        ("horloge", REUSSI, rythme % 99, True),
+        ("horloge", REUSSI, rythme % 89, False),
+        ("horloge", REUSSI, rythme % 111, False),
+        ("horloge", REUSSI, rythme.replace("sans effet", "NUISIBLE") % 99, False),
     )
     ecarts = []
 
@@ -235,7 +248,7 @@ def eprouver():
             exiger("%s jugée sur %r" % (nom, trace[-60:]), repond(IMAGES[nom], verdict, trace.encode()), attendu)
         absent = base / "absent"
         for nom, qemu, fichiers, disque in (("QEMU absent", [absent], micrologiciel, source),
-                                            ("micrologiciel absent", [faux], [absent, absent], source),
+                                            ("micrologiciel absent", [faux], [absent], source),
                                             ("image absente", [faux], micrologiciel, absent)):
             exiger(nom, essayer(qemu, fichiers, disque, 60, essais)[0], IMPOSSIBLE)
         micrologiciel[0].unlink()
@@ -263,8 +276,9 @@ def demarrer(noms, choix, delai):
         print("Construction impossible : %s" % erreur)
         return 1
     def jouer(nom):
-        source = image.RACINE / "target" / "image" / (nom + ".img")
-        return essayer([qemu], micrologiciel, source, delai, image.RACINE / "target" / "demarrage", IMAGES[nom].trace)
+        source, attente = image.RACINE / "target" / "image" / (nom + ".img"), IMAGES[nom]
+        return essayer([qemu], micrologiciel, source, min(delai, attente.delai),
+                       image.RACINE / "target" / "demarrage", attente.trace)
 
     ecarts = 0
     with ThreadPoolExecutor(3) as ensemble:
