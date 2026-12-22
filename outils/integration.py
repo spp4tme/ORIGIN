@@ -13,20 +13,15 @@ import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Callable, NamedTuple
 
 import demarrer
 import image
 import temoin_nova0 as nova0
-import temoin_nvc as nvc
+import temoin_nvc2 as nvc
 
-TOURS = (image.RACINE / "examples" / "tours.nova").read_bytes()
-# Nom, source, puis code, position et affichages calculés à la main.
-CAS = (
-    ("tours-6", TOURS, "ok", "-", "42\n"),
-    ("tours-9", TOURS.replace(b"= 6;", b"= 9;"), "ok", "-", "63\n"),
-    ("deborde", b"print(7);\nprint(9223372036854775807 + 1);\n", "N501", "2:27", "7\n"),
-    ("abime", TOURS, "B107", "+55", ""),
-)
+EXEMPLES = image.RACINE / "examples"
+TOURS = (EXEMPLES / "tours.nova").read_bytes()
 # Même affichage et même nombre d'étapes que « tours-6 » : seule l'empreinte change.
 SOSIE = b"let tours = 7;\nprint(tours * 6);\n"
 
@@ -36,10 +31,51 @@ def abimer(fichier):
     return fichier[:32] + b"\x08" + fichier[33:]
 
 
+def vieillir(fichier):
+    """Le même programme dans l'ancien format : un source NOVA-0 y a le même code."""
+    return nvc.resceller(fichier[:4] + b"\x01" + fichier[5:])
+
+
+BUDGET = 10_000  # étapes accordées par les témoins, assez pour tous les programmes qui finissent
+
+
+class Cas(NamedTuple):
+    """Programme, puis code, position et affichages calculés à la main."""
+    nom: str
+    source: bytes
+    code: str
+    position: str
+    sortie: str
+    modifier: Callable = bytes  # ce que subit le fichier compilé, rien par défaut
+
+
+CAS = (
+    Cas("tours-6", TOURS, "ok", "-", "42\n"),
+    Cas("tours-9", TOURS.replace(b"= 6;", b"= 9;"), "ok", "-", "63\n"),
+    Cas("premiers", (EXEMPLES / "premiers.nova").read_bytes(), "ok", "-",
+        "2\n3\n5\n7\n11\n13\n17\n19\n23\n29\n10\n"),
+    Cas("booleens", b"let pair = 7 % 2 == 0;\nprint(pair);\nprint(!pair && -7 / 2 == -3);\n", "ok", "-",
+        "false\ntrue\n"),
+    Cas("ancien-format", TOURS, "ok", "-", "42\n", vieillir),
+    Cas("deborde", b"print(7);\nprint(9223372036854775807 + 1);\n", "N501", "2:27", "7\n"),
+    Cas("divise-par-zero", b"let mut n = 2;\nwhile true {\n    print(6 / n);\n    n = n - 1;\n}\n", "N502", "3:13",
+        "3\n6\n"),
+    # Trois instructions par tour, un budget qui est une puissance de dix : l'arrêt tombe
+    # avant la deuxième, JUMPZ.
+    Cas("sans-fin", b"while true {}\n", "B301", "+25", ""),
+    Cas("abime", TOURS, "B107", "+55", "", abimer),
+)
+
+
+def refuse(code):
+    """Vrai si le fichier n'est pas exécuté du tout."""
+    return code.startswith("B") and code != "B301"
+
+
 def trace_attendue(fichier, code, position, sortie):
     """Lignes que le noyau doit écrire, d'après ce que l'hôte vient d'observer."""
     erreur = r"%s: erreur\[%s\]: .+" % (re.escape(position), code)
-    if code.startswith("B"):
+    if refuse(code):
         return (*demarrer.DEBUT, "ORIGIN programme refuse " + erreur, *demarrer.FIN)
     fin = "fini %d etapes" % nvc.executer(fichier)[3] if code == "ok" else "arrete " + erreur
     return (*demarrer.DEBUT, "ORIGIN programme %08X" % int.from_bytes(fichier[-4:], "little"),
@@ -48,7 +84,7 @@ def trace_attendue(fichier, code, position, sortie):
 
 def moteur_temoin():
     """Compilation et exécution par le témoin Python."""
-    return lambda nom, source: nvc.compiler(source), lambda nom, fichier: nvc.executer(fichier)[:3]
+    return lambda nom, source: nvc.compiler(source), lambda nom, fichier: nvc.executer(fichier, BUDGET)[:3]
 
 
 def moteur_nova(binaire, dossier):
@@ -68,16 +104,15 @@ def moteur_nova(binaire, dossier):
 
 def suivre(cas, moteur, noyau, machine, dossier, delai):
     """Mène un programme du source à la trace du noyau. Renvoie (écarts, dossier d'essai)."""
-    nom, source, *attendu = cas
+    nom, attendu = cas.nom, (cas.code, cas.position, cas.sortie)
     compiler, executer = moteur
-    ecarts, fichier = [], compiler(nom, source)
-    if fichier != nvc.compiler(source):
+    ecarts, fichier = [], compiler(nom, cas.source)
+    if fichier != nvc.compiler(cas.source):
         return ["%s : le fichier compilé n'est pas celui du témoin" % nom], None
-    if nom == "abime":
-        fichier = abimer(fichier)
+    fichier = cas.modifier(fichier)
     hote = executer(nom, fichier)
-    if list(hote) != attendu:
-        ecarts.append("%s : l'hôte donne %s au lieu de %s" % (nom, list(hote), attendu))
+    if hote != attendu:
+        ecarts.append("%s : l'hôte donne %s au lieu de %s" % (nom, hote, attendu))
     volume = dossier / (nom + ".img")
     volume.write_bytes(image.ecrire_volume({image.CHARGEUR: noyau, image.PROGRAMME: fichier}))
     verdict, essai, _ = demarrer.essayer(*machine, volume, delai, dossier, trace_attendue(fichier, *hote))
@@ -96,17 +131,23 @@ def noyau_temoin(defaut):
         fichier = nvc.compiler(SOSIE)
     if defaut == "somme non vérifiée":
         fichier = nvc.resceller(fichier)
-    code, position, sortie, etapes = nvc.executer(fichier)
+    code, position, sortie, etapes = nvc.executer(fichier, BUDGET)
     etapes += defaut == "étapes fausses"
     position = "1:1" if defaut == "position fausse" else position
-    valeurs = [int(ligne) + (defaut == "valeur fausse") for ligne in sortie.splitlines()]
+    valeurs = sortie.splitlines()
+    if defaut == "valeur fausse":
+        valeurs[-1] = "43"
+    if defaut == "booléens en nombres":
+        valeurs = [{"false": "0", "true": "1"}.get(valeur, valeur) for valeur in valeurs]
+    if defaut == "affichage tronqué":
+        valeurs.pop()
     erreur = "%s: erreur[%s]: selon le témoin" % (position, code)
-    if code.startswith("B"):
+    if refuse(code):
         programme = ["ORIGIN programme refuse " + erreur]
     else:
         fini = code == "ok" or defaut == "erreur tue"
         programme = ["ORIGIN programme %08X" % int.from_bytes(fichier[-4:], "little"),
-                     *map(str, valeurs * (2 if defaut == "affichage répété" else 1)),
+                     *valeurs * (2 if defaut == "affichage répété" else 1),
                      "ORIGIN programme " + ("fini %d etapes" % etapes if fini else "arrete " + erreur)]
     lignes = ["", "ORIGIN noyau 0.1.0", "ORIGIN memoire 245000 Kio", *programme, "ORIGIN fin", ""]
     Path("trace.txt").write_bytes("\r\n".join(lignes).encode("utf-8"))
@@ -119,16 +160,16 @@ def eprouver():
     autre_fichier = (lambda nom, source: compiler(nom, SOSIE), executer)
     hote_faux = (compiler, lambda nom, fichier: ("ok", "-", "43\n"))
     # Programme, moteur de l'hôte, défaut planté dans le noyau, écart qui doit en résulter.
+    par_nom = {cas.nom: cas for cas in CAS}
     essais = [(cas, exact, "", None) for cas in CAS] + [
-        (CAS[0], exact, "autre programme", demarrer.INCORRECTE),
-        (CAS[0], exact, "valeur fausse", demarrer.INCORRECTE),
-        (CAS[0], exact, "affichage répété", demarrer.INCORRECTE),
-        (CAS[0], exact, "étapes fausses", demarrer.INCORRECTE),
-        (CAS[2], exact, "erreur tue", demarrer.INCORRECTE),
-        (CAS[2], exact, "position fausse", demarrer.INCORRECTE),
-        (CAS[3], exact, "somme non vérifiée", demarrer.INCORRECTE),
-        (CAS[0], autre_fichier, "", "n'est pas celui du témoin"),
-        (CAS[0], hote_faux, "valeur fausse", "l'hôte donne")]
+        (par_nom[nom], exact, defaut, demarrer.INCORRECTE) for nom, defaut in (
+            ("tours-6", "autre programme"), ("tours-6", "valeur fausse"), ("tours-6", "affichage répété"),
+            ("premiers", "affichage tronqué"), ("premiers", "étapes fausses"),
+            ("booleens", "booléens en nombres"), ("divise-par-zero", "erreur tue"),
+            ("deborde", "position fausse"), ("sans-fin", "erreur tue"), ("sans-fin", "position fausse"),
+            ("abime", "somme non vérifiée"))] + [
+        (par_nom["tours-6"], autre_fichier, "", "n'est pas celui du témoin"),
+        (par_nom["tours-6"], hote_faux, "valeur fausse", "l'hôte donne")]
     with tempfile.TemporaryDirectory() as temporaire:
         base = Path(temporaire)
         micrologiciel = [base / nom for nom in demarrer.MICROLOGICIEL]
@@ -166,7 +207,7 @@ def integrer(binaire, choix_qemu, delai):
     ecarts = []
     for cas in CAS:
         nouveaux, essai = suivre(cas, moteur_nova(binaire, dossier), noyau, ([qemu], micrologiciel), dossier, delai)
-        print("\n%s : %s" % (cas[0], "ÉCART" if nouveaux else "même résultat sur l'hôte et dans le noyau"))
+        print("\n%s : %s" % (cas.nom, "ÉCART" if nouveaux else "même résultat sur l'hôte et dans le noyau"))
         trace = essai / "trace.txt" if essai else None
         for ligne in demarrer.lignes_noyau(trace.read_bytes()) if trace and trace.is_file() else []:
             print("  | " + ligne)

@@ -1,63 +1,56 @@
 //! Étapes 1 et 2 : des octets au texte, puis du texte aux jetons.
 
-use crate::diagnostic::{Code, Diagnostic, Position, is_displayable};
+use std::fmt;
+
+use crate::diagnostic::{Code, Diagnostic, Position, is_misleading};
 
 pub const MAX_SOURCE_BYTES: usize = 65_536;
 pub const MAX_WORD_CHARS: usize = 64;
 
-/// Mots sans rôle dans NOVA-0, retenus pour les versions suivantes.
-const RESERVED_WORDS: [&str; 14] = [
-    "_", "break", "continue", "else", "false", "fn", "for", "if", "import", "mut", "return",
-    "struct", "true", "while",
+/// Mots qui ne peuvent pas nommer une variable. La seconde ligne n'a pas encore de rôle.
+#[rustfmt::skip]
+const RESERVED_WORDS: [&str; 16] = [
+    "break", "continue", "else", "false", "if", "let", "mut", "print", "true", "while",
+    "_", "fn", "for", "import", "return", "struct",
 ];
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum TokenKind {
-    Let,
-    Print,
-    Reserved(String),
-    Name(String),
+/// Les plus longs d'abord : `<=` se lit avant `<`.
+#[rustfmt::skip]
+const SYMBOLS: [&str; 20] = [
+    "&&", "||", "==", "!=", "<=", ">=",
+    "+", "-", "*", "/", "%", "<", ">", "!", "=", "(", ")", "{", "}", ";",
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TokenKind<'s> {
+    /// Mot réservé ou symbole.
+    Fixed(&'static str),
+    Name(&'s str),
     Integer(i64),
-    Plus,
-    Minus,
-    Star,
-    LeftParen,
-    RightParen,
-    Equal,
-    Semicolon,
     EndOfFile,
 }
 
-impl TokenKind {
-    /// Désignation dans un message, par exemple « l'entier 7 ».
-    pub(crate) fn describe(&self) -> String {
+/// Désignation dans un message, par exemple « l'entier 7 ».
+impl fmt::Display for TokenKind<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            TokenKind::Let => "« let »".into(),
-            TokenKind::Print => "« print »".into(),
-            TokenKind::Reserved(word) => format!("le mot réservé « {word} »"),
-            TokenKind::Name(name) => format!("le nom « {name} »"),
-            TokenKind::Integer(value) => format!("l'entier {value}"),
-            TokenKind::Plus => "« + »".into(),
-            TokenKind::Minus => "« - »".into(),
-            TokenKind::Star => "« * »".into(),
-            TokenKind::LeftParen => "« ( »".into(),
-            TokenKind::RightParen => "« ) »".into(),
-            TokenKind::Equal => "« = »".into(),
-            TokenKind::Semicolon => "« ; »".into(),
-            TokenKind::EndOfFile => "la fin du fichier".into(),
+            TokenKind::Fixed(text) => write!(formatter, "« {text} »"),
+            TokenKind::Name(name) => write!(formatter, "le nom « {name} »"),
+            TokenKind::Integer(value) => write!(formatter, "l'entier {value}"),
+            TokenKind::EndOfFile => formatter.write_str("la fin du fichier"),
         }
     }
 }
 
 /// Un jeton tient toujours sur une seule ligne.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Token {
-    pub kind: TokenKind,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Token<'s> {
+    pub kind: TokenKind<'s>,
     pub position: Position,
     pub width: u32,
 }
 
-impl Token {
+impl Token<'_> {
     /// Point d'insertion : colonne qui suit le dernier caractère du jeton.
     pub(crate) fn end(&self) -> Position {
         Position {
@@ -109,14 +102,14 @@ fn without_bom(text: &str) -> &str {
 
 /// Étape 2. La liste se termine toujours par [`TokenKind::EndOfFile`], placé
 /// juste après le dernier jeton.
-pub(crate) fn tokenize(text: &str) -> Result<Vec<Token>, Diagnostic> {
+pub(crate) fn tokenize(text: &str) -> Result<Vec<Token<'_>>, Diagnostic> {
     let mut lexer = Lexer {
         rest: text,
         position: Position::START,
     };
     let mut tokens: Vec<Token> = Vec::new();
     loop {
-        lexer.skip_blanks();
+        lexer.skip_blanks()?;
         let position = lexer.position;
         let Some(first) = lexer.rest.chars().next() else {
             break;
@@ -124,7 +117,7 @@ pub(crate) fn tokenize(text: &str) -> Result<Vec<Token>, Diagnostic> {
         let kind = match first {
             '0'..='9' => lexer.integer()?,
             'A'..='Z' | 'a'..='z' | '_' => lexer.word()?,
-            _ => lexer.symbol(first)?,
+            _ => lexer.symbol()?,
         };
         tokens.push(Token {
             kind,
@@ -147,16 +140,21 @@ struct Lexer<'s> {
 }
 
 impl<'s> Lexer<'s> {
-    fn skip_blanks(&mut self) {
+    /// Espaces, fins de ligne et commentaires.
+    fn skip_blanks(&mut self) -> Result<(), Diagnostic> {
         loop {
             let line_end = match self.rest.as_bytes() {
                 [b' ' | b'\t', ..] => {
                     self.take(1);
                     continue;
                 }
+                [b'/', b'/', ..] => {
+                    self.comment()?;
+                    continue;
+                }
                 [b'\n', ..] => 1,
                 [b'\r', b'\n', ..] => 2,
-                _ => return,
+                _ => return Ok(()),
             };
             self.take(line_end);
             self.position = Position {
@@ -164,6 +162,23 @@ impl<'s> Lexer<'s> {
                 column: 1,
             };
         }
+    }
+
+    /// Un commentaire s'arrête avant la fin de la ligne. Il ne doit rien cacher à la
+    /// personne qui relit le source.
+    fn comment(&mut self) -> Result<(), Diagnostic> {
+        let text = match self.rest.split_once('\n') {
+            Some((line, _)) => line.strip_suffix('\r').unwrap_or(line),
+            None => self.rest,
+        };
+        for c in text.chars() {
+            if is_misleading(c) {
+                return Err(unexpected_character(c, self.position));
+            }
+            self.position.column += 1;
+        }
+        self.rest = &self.rest[text.len()..];
+        Ok(())
     }
 
     /// Consomme `length` caractères ASCII.
@@ -180,7 +195,7 @@ impl<'s> Lexer<'s> {
         self.take(self.rest.bytes().take_while(is_word).count())
     }
 
-    fn integer(&mut self) -> Result<TokenKind, Diagnostic> {
+    fn integer(&mut self) -> Result<TokenKind<'s>, Diagnostic> {
         let position = self.position;
         let literal = self.take_word();
         let error =
@@ -201,7 +216,7 @@ impl<'s> Lexer<'s> {
         })
     }
 
-    fn word(&mut self) -> Result<TokenKind, Diagnostic> {
+    fn word(&mut self) -> Result<TokenKind<'s>, Diagnostic> {
         let position = self.position;
         let word = self.take_word();
         if word.len() > MAX_WORD_CHARS {
@@ -213,42 +228,43 @@ impl<'s> Lexer<'s> {
                 message,
             ));
         }
-        Ok(match word {
-            "let" => TokenKind::Let,
-            "print" => TokenKind::Print,
-            _ if RESERVED_WORDS.contains(&word) => TokenKind::Reserved(word.into()),
-            _ => TokenKind::Name(word.into()),
-        })
+        let reserved = RESERVED_WORDS.into_iter().find(|known| *known == word);
+        Ok(reserved.map_or(TokenKind::Name(word), TokenKind::Fixed))
     }
 
-    fn symbol(&mut self, symbol: char) -> Result<TokenKind, Diagnostic> {
-        let kind = match symbol {
-            '+' => TokenKind::Plus,
-            '-' => TokenKind::Minus,
-            '*' => TokenKind::Star,
-            '(' => TokenKind::LeftParen,
-            ')' => TokenKind::RightParen,
-            '=' => TokenKind::Equal,
-            ';' => TokenKind::Semicolon,
-            _ => return Err(unexpected_character(symbol, self.position)),
-        };
-        self.take(1);
-        Ok(kind)
+    fn symbol(&mut self) -> Result<TokenKind<'s>, Diagnostic> {
+        let known = SYMBOLS
+            .into_iter()
+            .find(|symbol| self.rest.starts_with(symbol));
+        if let Some(symbol) = known {
+            self.take(symbol.len());
+            return Ok(TokenKind::Fixed(symbol));
+        }
+        let c = self.rest.chars().next().unwrap_or_default();
+        Err(unexpected_character(c, self.position))
     }
 }
 
 fn unexpected_character(c: char, position: Position) -> Diagnostic {
-    let message = if is_displayable(c) {
+    let message = if c.is_ascii_graphic() || c.is_alphanumeric() {
         format!("caractère inattendu « {c} »")
     } else {
         format!("caractère inattendu U+{:04X}", c as u32)
     };
     let help = match c {
-        '/' => "NOVA-0 n'a ni division ni commentaire",
-        '\r' => "retour chariot isolé, une ligne se termine par LF ou CR LF",
-        '\u{A0}' | '\u{202F}' => "espace insécable, remplacez-la par une espace ordinaire",
-        _ if c.is_alphabetic() => "un nom s'écrit avec des lettres sans accent, des chiffres et _",
-        _ => "les symboles de NOVA-0 sont + - * ( ) = ;",
+        '&' => "« et » s'écrit &&".to_string(),
+        '|' => "« ou » s'écrit ||".to_string(),
+        '\r' => "retour chariot isolé, une ligne se termine par LF ou CR LF".to_string(),
+        '\u{A0}' | '\u{202F}' => {
+            "espace insécable, remplacez-la par une espace ordinaire".to_string()
+        }
+        _ if is_misleading(c) => {
+            "ce caractère invisible peut fausser l'affichage du source, retirez-le".to_string()
+        }
+        _ if c.is_alphabetic() => {
+            "un nom s'écrit avec des lettres sans accent, des chiffres et _".to_string()
+        }
+        _ => format!("les symboles de NOVA sont {}", SYMBOLS.join(" ")),
     };
     Diagnostic::new(Code::UnexpectedCharacter, position, 1, message).with_help(help)
 }
@@ -257,12 +273,10 @@ fn unexpected_character(c: char, position: Position) -> Diagnostic {
 mod tests {
     use super::*;
 
-    fn kinds(text: &str) -> Vec<TokenKind> {
-        tokenize(text)
-            .expect("jetons valides")
-            .into_iter()
-            .map(|token| token.kind)
-            .collect()
+    /// Jetons sous la forme employée dans les messages.
+    fn described(text: &str) -> Vec<String> {
+        let tokens = tokenize(text).expect("jetons valides");
+        tokens.iter().map(|token| token.kind.to_string()).collect()
     }
 
     fn failure(source: &[u8]) -> (&'static str, u32, u32) {
@@ -279,22 +293,24 @@ mod tests {
     #[test]
     fn splits_words_integers_and_symbols() {
         use TokenKind::*;
+        let tokens = tokenize("let x1=(6+7)-0*_y;").expect("jetons valides");
+        let kinds: Vec<_> = tokens.into_iter().map(|token| token.kind).collect();
         assert_eq!(
-            kinds("let x1=(6+7)-0*_y;"),
+            kinds,
             [
-                Let,
-                Name("x1".into()),
-                Equal,
-                LeftParen,
+                Fixed("let"),
+                Name("x1"),
+                Fixed("="),
+                Fixed("("),
                 Integer(6),
-                Plus,
+                Fixed("+"),
                 Integer(7),
-                RightParen,
-                Minus,
+                Fixed(")"),
+                Fixed("-"),
                 Integer(0),
-                Star,
-                Name("_y".into()),
-                Semicolon,
+                Fixed("*"),
+                Name("_y"),
+                Fixed(";"),
                 EndOfFile
             ]
         );
@@ -302,18 +318,28 @@ mod tests {
 
     #[test]
     fn reserved_words_are_case_sensitive_and_whole() {
-        use TokenKind::*;
-        assert_eq!(
-            kinds("print printer Let if _"),
-            [
-                Print,
-                Name("printer".into()),
-                Name("Let".into()),
-                Reserved("if".into()),
-                Reserved("_".into()),
-                EndOfFile
-            ]
-        );
+        let expected = "« print »|le nom « printer »|le nom « Let »|« if »|« _ »|la fin du fichier";
+        assert_eq!(described("print printer Let if _").join("|"), expected);
+    }
+
+    #[test]
+    fn a_symbol_extends_as_far_as_possible() {
+        let expected =
+            "« <= »|« < »|« = »|« == »|« = »|« != »|« ! »|« && »|« || »|la fin du fichier";
+        assert_eq!(described("<=< = ===!=!&&||").join("|"), expected);
+    }
+
+    #[test]
+    fn a_comment_ends_with_its_line() {
+        for text in ["1// é — « 2 »\n3", "1 // 2\r\n3", "1\n3//", "1 3 // 2 // 4"] {
+            assert_eq!(
+                described(text).join("|"),
+                "l'entier 1|l'entier 3|la fin du fichier",
+                "{text:?}"
+            );
+        }
+        assert_eq!(failure("1 // é\r".as_bytes()), ("N201", 1, 7));
+        assert_eq!(failure("// ab\u{202E}".as_bytes()), ("N201", 1, 6));
     }
 
     #[test]

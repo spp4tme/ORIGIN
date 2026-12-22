@@ -1,7 +1,7 @@
-//! Erreurs du langage. Codes et positions sont fixés par `docs/NOVA-0.md`,
-//! le texte des messages est libre.
+//! Erreurs du langage. Codes et positions sont fixés par `docs/NOVA-0.md` et
+//! `docs/NOVA-1.md`, le texte des messages est libre.
 
-use nova_vm::Overflow;
+use nova_vm::Failure;
 pub use nova_vm::Position;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,10 +17,15 @@ pub enum Code {
     ExpectedExpression,
     ExpectedName,
     NestingTooDeep,
+    TooManyBlocks,
+    OutsideLoop,
     UnknownName,
     DuplicateName,
     TooManyVariables,
-    Overflow,
+    ImmutableVariable,
+    WrongType,
+    /// Erreur survenue pendant l'exécution.
+    Execution(Failure),
 }
 
 impl Code {
@@ -37,10 +42,14 @@ impl Code {
             Code::ExpectedExpression => "N303",
             Code::ExpectedName => "N304",
             Code::NestingTooDeep => "N305",
+            Code::TooManyBlocks => "N306",
+            Code::OutsideLoop => "N307",
             Code::UnknownName => "N401",
             Code::DuplicateName => "N402",
             Code::TooManyVariables => "N403",
-            Code::Overflow => "N501",
+            Code::ImmutableVariable => "N404",
+            Code::WrongType => "N405",
+            Code::Execution(failure) => failure.code(),
         }
     }
 }
@@ -72,6 +81,23 @@ impl Diagnostic {
     pub fn with_help(mut self, help: impl Into<String>) -> Self {
         self.help = Some(help.into());
         self
+    }
+
+    /// Erreur d'exécution. `position` désigne l'opérateur, ou la boucle en cours quand
+    /// le budget est épuisé.
+    pub(crate) fn execution(failure: Failure, position: Position) -> Self {
+        let help = match failure {
+            Failure::Overflow { .. } | Failure::NegationOverflow => {
+                format!("les entiers vont de {} à {}", i64::MIN, i64::MAX)
+            }
+            Failure::DivisionByZero { .. } => {
+                "contrôlez le diviseur avant de diviser, par exemple avec if".to_string()
+            }
+            Failure::BudgetExhausted { .. } => {
+                "si la boucle doit bien finir, accordez plus d'étapes avec --budget".to_string()
+            }
+        };
+        Diagnostic::new(Code::Execution(failure), position, 1, failure.to_string()).with_help(help)
     }
 
     /// Texte complet pour un humain : emplacement, message, extrait, conseil.
@@ -107,22 +133,16 @@ impl Diagnostic {
         let line = String::from_utf8_lossy(line.strip_suffix(b"\r").unwrap_or(line));
         (line.chars().count() <= MAX_EXCERPT_CHARS).then(|| {
             line.chars()
-                .map(|c| if is_displayable(c) { c } else { '·' })
+                .map(|c| if is_misleading(c) { '·' } else { c })
                 .collect()
         })
     }
 }
 
-impl From<Overflow> for Diagnostic {
-    fn from(overflow: Overflow) -> Self {
-        let help = format!("les entiers vont de {} à {}", i64::MIN, i64::MAX);
-        Diagnostic::new(Code::Overflow, overflow.position, 1, overflow.to_string()).with_help(help)
-    }
-}
-
-/// Vrai si le caractère peut être montré tel quel dans un message.
-pub(crate) fn is_displayable(c: char) -> bool {
-    c == ' ' || c == '\t' || c.is_ascii_graphic() || c.is_alphanumeric()
+/// Vrai si le caractère peut faire afficher autre chose que ce qui est écrit : caractère
+/// de commande, tabulation exceptée, séparateur de ligne ou marque de direction.
+pub(crate) fn is_misleading(c: char) -> bool {
+    (c.is_control() && c != '\t') || matches!(c, '\u{2028}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
 #[cfg(test)]

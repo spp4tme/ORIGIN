@@ -183,3 +183,14 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - 38 défauts plantés un par un dans le témoin NVC-2 : tous signalés.
 - Programme NOVA-0 : même code et mêmes positions qu'en version 1, vérifié sur les 36 fichiers de l'ancien corpus.
 - Aucun moteur Rust ne lit encore ce format.
+
+### 2026-12-22 12:34 UTC | S01 | NOVA-09, moteurs Rust écrits, pas encore exécutés
+
+- **Changement.** `crates/nova` lit NOVA-1 : jetons, analyse, noms et types, interpréteur, compilateur. `crates/nova-vm` lit les versions 1 et 2 du format, contrôle les sauts et exécute. Le noyau suit sans autre changement que les messages. `nova run` accepte `--budget`.
+- Tests : 59, dont 5 000 programmes au hasard comparés entre les deux moteurs, étapes comprises, et 20 000 fichiers abîmés. Le générateur de ces programmes, porté en Python, ne produit que des programmes valides : 2 971 finissent, 1 239 divisent par zéro, 493 débordent, 297 épuisent leur budget.
+- Outils : les témoins NOVA-1 et NVC-2 remplacent les anciens pour comparer `nova`. `outils/integration.py` suit neuf programmes jusque dans le noyau, 22 essais. Le banc d'EVE parle NOVA-1, 48 candidats, verdicts fixés avant de lancer le correcteur.
+- `cargo fmt --check`, `clippy --all-targets -D warnings`, `cargo test --no-run`, clippy du noyau dans ses deux variantes : RÉUSSI. Tous les outils Python : 0 écart. Les deux comparaisons ont été éprouvées avec un faux moteur : 10 défauts plantés, 10 signalés.
+- **Deux défauts trouvés à la relecture.** Un test attendait un mauvais découpage de `====`. Dans la version sans optimisation, le programme le plus imbriqué demande environ 1,5 Mio de pile, mesuré dans l'assembleur, et Windows n'en donne qu'un : `nova` travaille maintenant sur une pile de 8 Mio.
+- Exécution n°5, commit `b995db1`, https://github.com/spp4tme/ORIGIN/actions/runs/51055179365 : RÉUSSIE. Elle couvre le témoin NVC-2 et son corpus, pas ces moteurs.
+- **État.** Compilé, NON TESTÉ : PC-A ne peut pas lancer les tests.
+- **Prochain geste.** Lire l'exécution que cet envoi déclenche.

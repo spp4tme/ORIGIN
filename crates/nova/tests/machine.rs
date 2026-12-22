@@ -1,86 +1,17 @@
-//! Machine virtuelle : fichiers du corpus, fichiers abîmés, puis comparaison avec
-//! l'interpréteur de référence.
+//! Machine virtuelle : fichiers du corpus, bornes, puis commandes `exec` et `dump`.
 
 mod common;
 
-use std::convert::Infallible;
+use std::fmt::Display;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use common::{assert_no_gap, cases, nova, project, stderr, table, temporary, write_temporary};
-use nova::RunError;
-use nova_vm::format::{CHECKSUM_BYTES, HEADER_BYTES, MAX_STACK, MAX_VARIABLES};
-use nova_vm::format::{SIGNATURE, VERSION, checksum};
+use common::engines::{NO_LIMIT, compile, execute, interpret, seal};
+use common::{
+    assert_no_gap, cases, nova, program, project, shown, stderr, table, temporary, write_temporary,
+};
+use nova_vm::format::{CHECKSUM_BYTES, HEADER_BYTES, MAX_STACK, MAX_VARIABLES, SIGNATURE, VERSION};
 use nova_vm::{Fault, Instruction, Machine, Output, Program, Refusal, Stop};
-
-/// Ce qu'un moteur laisse voir d'une exécution.
-#[derive(Debug, PartialEq, Eq)]
-struct Observed {
-    /// `ok` ou un code d'erreur.
-    result: String,
-    position: String,
-    message: String,
-    output: String,
-}
-
-/// Sortie qui garde les affichages en mémoire.
-#[derive(Default)]
-struct Screen(String);
-
-impl Output for Screen {
-    type Error = Infallible;
-
-    fn print(&mut self, value: i64) -> Result<(), Infallible> {
-        self.0 += &format!("{value}\n");
-        Ok(())
-    }
-}
-
-fn execute(machine: &mut Machine, program: &Program, budget: u64) -> Observed {
-    let mut screen = Screen::default();
-    let (result, position, message) = match machine.run(program, &mut screen, budget) {
-        Ok(()) => ("ok", "-".to_string(), String::new()),
-        Err(Stop::Overflow(overflow)) => {
-            ("N501", overflow.position.to_string(), overflow.to_string())
-        }
-        Err(Stop::BudgetExhausted { offset }) => ("B301", format!("+{offset}"), String::new()),
-        Err(Stop::Output(never)) => match never {},
-        Err(Stop::Broken) => ("défaut interne", "-".to_string(), String::new()),
-    };
-    Observed {
-        result: result.to_string(),
-        position,
-        message,
-        output: screen.0,
-    }
-}
-
-/// Même observation, par l'interpréteur de référence.
-fn interpret(source: &str) -> Observed {
-    let program = nova::analyze(source.as_bytes()).expect("programme valide");
-    let mut output = Vec::new();
-    let (result, position, message) = match nova::interpret(&program, &mut output) {
-        Ok(()) => ("ok", "-".to_string(), String::new()),
-        Err(RunError::Language(error)) => (
-            error.code.as_str(),
-            error.position.to_string(),
-            error.message,
-        ),
-        Err(RunError::Output(error)) => panic!("écriture en mémoire refusée : {error}"),
-    };
-    let output = String::from_utf8(output).expect("sortie en UTF-8");
-    Observed {
-        result: result.to_string(),
-        position,
-        message,
-        output,
-    }
-}
-
-fn compile(source: &str) -> Vec<u8> {
-    let program = nova::analyze(source.as_bytes()).expect("programme valide");
-    nova::compile(&program).expect("compilation")
-}
 
 /// Fichier fabriqué instruction par instruction, sans calcul donc sans position.
 fn assemble(instructions: &[Instruction]) -> Vec<u8> {
@@ -99,13 +30,6 @@ fn assemble(instructions: &[Instruction]) -> Vec<u8> {
     file
 }
 
-/// Recalcule la somme de contrôle.
-fn seal(file: &mut [u8]) {
-    let end = file.len() - CHECKSUM_BYTES;
-    let sum = checksum(&file[..end]);
-    file[end..].copy_from_slice(&sum.to_le_bytes());
-}
-
 fn from_hexadecimal(text: &str) -> Vec<u8> {
     let digits = if text == "-" { "" } else { text };
     let byte = |at| u8::from_str_radix(&digits[at..at + 2], 16).expect("octet en hexadécimal");
@@ -113,12 +37,27 @@ fn from_hexadecimal(text: &str) -> Vec<u8> {
 }
 
 const EXAMPLE: &str = "let tours = 6;\nprint(tours * 7);\n";
-const NO_LIMIT: u64 = u64::MAX;
+const COUNTDOWN: &str = "examples/compte-a-rebours.nova";
+
+fn countdown() -> String {
+    fs::read_to_string(project(COUNTDOWN)).expect("exemple lisible")
+}
+
+/// Fichiers valides : cas du langage, étapes, empreinte, octets. Ceux de version 1
+/// viennent tous de NOVA-0.
+fn valid_files() -> Vec<[String; 4]> {
+    let mut rows = table::<4>("corpus/nvc-1/valides.tsv");
+    for [name, ..] in &mut rows {
+        name.insert_str(0, "nova-0/");
+    }
+    rows.extend(table("corpus/nvc-2/valides.tsv"));
+    rows
+}
 
 #[test]
 fn corpus_files_run_as_described() {
-    let cases = cases();
-    let rows = table::<4>("corpus/nvc-1/valides.tsv");
+    let (cases, rows) = (cases(), valid_files());
+    let mut machine = Machine::new();
     let mut gaps = Vec::new();
     for [name, steps, fingerprint, bytes] in &rows {
         let file = from_hexadecimal(bytes);
@@ -129,21 +68,56 @@ fn corpus_files_run_as_described() {
                 continue;
             }
         };
-        let case = cases
-            .iter()
-            .find(|case| case.name == *name)
-            .expect("cas de nova-0");
-        let mut machine = Machine::new();
+        let case = cases.iter().find(|case| case.name == *name);
+        let case = case.expect("cas du langage");
         let observed = execute(&mut machine, &program, NO_LIMIT);
         let same = (&observed.result, &observed.position, &observed.output)
             == (&case.result, &case.position, &case.output)
             && machine.steps().to_string() == *steps
             && format!("{:08X}", program.fingerprint()) == *fingerprint;
         if !same {
-            gaps.push(format!(
-                "{name} : {observed:?} en {} étapes",
-                machine.steps()
-            ));
+            let steps = machine.steps();
+            gaps.push(format!("{name} : {observed:?} en {steps} étapes"));
+        }
+    }
+    assert_no_gap(&gaps, rows.len());
+}
+
+/// Les étapes du corpus viennent d'un autre outil. L'interpréteur doit finir avec ce
+/// budget exact, et s'arrêter avec une étape de moins.
+#[test]
+fn the_interpreter_counts_the_same_steps() {
+    let rows = valid_files();
+    let mut gaps = Vec::new();
+    for [name, steps, ..] in &rows {
+        let source = fs::read(program(name)).expect("programme du corpus");
+        let steps: u64 = steps.parse().expect("nombre d'étapes");
+        let enough = interpret(&source, steps);
+        let is_short = steps == 0 || interpret(&source, steps - 1).result == "B301";
+        if enough != interpret(&source, NO_LIMIT) || !is_short {
+            gaps.push(format!("{name} : {steps} étapes attendues, {enough:?}"));
+        }
+    }
+    assert_no_gap(&gaps, rows.len());
+}
+
+/// Fichiers corrects qu'aucun source ne produit. La même machine les exécute deux fois :
+/// rien ne doit rester du passage précédent.
+#[test]
+fn handmade_files_run_as_described() {
+    let rows = table::<7>("corpus/nvc-2/fabriques.tsv");
+    let mut machine = Machine::new();
+    let mut gaps = Vec::new();
+    for [name, result, position, output, steps, bytes, _] in rows.iter().chain(&rows) {
+        let file = from_hexadecimal(bytes);
+        let program = Program::load(&file).expect("fichier accepté");
+        let observed = execute(&mut machine, &program, 1_000);
+        let same = (&observed.result, &observed.position, &observed.output)
+            == (result, position, &shown(output))
+            && machine.steps().to_string() == *steps;
+        if !same {
+            let steps = machine.steps();
+            gaps.push(format!("{name} : {observed:?} en {steps} étapes"));
         }
     }
     assert_no_gap(&gaps, rows.len());
@@ -151,17 +125,21 @@ fn corpus_files_run_as_described() {
 
 #[test]
 fn damaged_files_are_refused_as_described() {
-    let rows = table::<5>("corpus/nvc-1/invalides.tsv");
+    let mut rows = table::<5>("corpus/nvc-1/invalides.tsv");
+    let version_2 = rows.iter_mut().find(|[name, ..]| name == "version-2");
+    let [_, code, offset, ..] = version_2.expect("cas version-2");
+    // Cette version existe maintenant : c'est la somme de contrôle qui est fausse.
+    (*code, *offset) = ("B107".into(), "55".into());
+    rows.extend(table("corpus/nvc-2/invalides.tsv"));
     let mut gaps = Vec::new();
     for [name, code, offset, bytes, _] in &rows {
-        let file = from_hexadecimal(bytes);
-        let observed = Program::load(&file).map(|_| ()).map_err(|refusal| {
-            let Refusal { fault, offset } = refusal;
-            (fault.code().to_string(), offset.to_string())
-        });
-        if observed != Err((code.clone(), offset.clone())) {
+        let observed = match Program::load(&from_hexadecimal(bytes)) {
+            Ok(_) => "accepté".to_string(),
+            Err(Refusal { fault, offset }) => format!("{} +{offset}", fault.code()),
+        };
+        if observed != format!("{code} +{offset}") {
             gaps.push(format!(
-                "{name} : attendu {code} +{offset}, obtenu {observed:?}"
+                "{name} : attendu {code} +{offset}, obtenu {observed}"
             ));
         }
     }
@@ -170,7 +148,7 @@ fn damaged_files_are_refused_as_described() {
 
 #[test]
 fn every_prefix_and_every_flipped_bit_is_refused() {
-    let file = compile(EXAMPLE);
+    let file = compile(&countdown());
     assert!(Program::load(&file).is_ok());
     for length in 0..file.len() {
         assert!(
@@ -190,16 +168,20 @@ fn every_prefix_and_every_flipped_bit_is_refused() {
 
 #[test]
 fn budget_stops_before_the_next_instruction() {
-    let file = compile("print(1);\nprint(2);\n");
-    let program = Program::load(&file).expect("fichier accepté");
+    let (straight, loops) = (compile("print(1);\nprint(2);\n"), compile(&countdown()));
     let mut machine = Machine::new();
-    for (budget, result, position, output) in [
-        (0, "B301", "+16", ""),
-        (1, "B301", "+25", ""),
-        (2, "B301", "+26", "1\n"),
-        (3, "B301", "+35", "1\n"),
-        (4, "ok", "-", "1\n2\n"),
+    for (file, budget, result, position, output) in [
+        (&straight, 0, "B301", "+16", ""),
+        (&straight, 1, "B301", "+25", ""),
+        (&straight, 2, "B301", "+26", "1\n"),
+        (&straight, 3, "B301", "+35", "1\n"),
+        (&straight, 4, "ok", "-", "1\n2\n"),
+        (&loops, 12, "B301", "+64", "3\n"),
+        (&loops, 13, "B301", "+28", "3\n"),
+        (&loops, 38, "B301", "+41", "3\n2\n1\n"),
+        (&loops, 39, "ok", "-", "3\n2\n1\n"),
     ] {
+        let program = Program::load(file).expect("fichier accepté");
         let observed = execute(&mut machine, &program, budget);
         let seen = (
             observed.result.as_str(),
@@ -261,14 +243,14 @@ fn variable_count_is_bounded() {
 #[test]
 fn a_refusing_output_stops_the_program() {
     /// Accepte une seule valeur.
-    struct Narrow(Vec<i64>);
+    struct Narrow(Vec<String>);
 
     impl Output for Narrow {
         type Error = &'static str;
 
-        fn print(&mut self, value: i64) -> Result<(), &'static str> {
+        fn print(&mut self, value: impl Display) -> Result<(), &'static str> {
             if self.0.is_empty() {
-                self.0.push(value);
+                self.0.push(value.to_string());
                 Ok(())
             } else {
                 Err("sortie pleine")
@@ -282,7 +264,7 @@ fn a_refusing_output_stops_the_program() {
     let result = Machine::new().run(&program, &mut output, NO_LIMIT);
     assert_eq!(
         (result, output.0),
-        (Err(Stop::Output("sortie pleine")), vec![1])
+        (Err(Stop::Output("sortie pleine")), vec!["1".to_string()])
     );
 }
 
@@ -300,115 +282,6 @@ fn a_machine_forgets_the_previous_program() {
         ("ok", "42\n")
     );
     assert_eq!(machine.steps(), 6);
-}
-
-/// Suite fixe de nombres (SplitMix64) : un échec se reproduit à l'identique.
-struct Random(u64);
-
-impl Random {
-    fn below(&mut self, bound: usize) -> usize {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut mixed = self.0;
-        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        ((mixed ^ (mixed >> 31)) % bound as u64) as usize
-    }
-
-    fn program(&mut self) -> String {
-        let mut source = String::new();
-        let mut names = 0;
-        for _ in 0..1 + self.below(8) {
-            let value = self.expression(names, 0);
-            if self.below(2) == 0 {
-                source += &format!("let v{names} = {value};\n");
-                names += 1;
-            } else {
-                source += &format!("print({value});\n");
-            }
-        }
-        source
-    }
-
-    fn expression(&mut self, names: usize, depth: usize) -> String {
-        let mut text = self.operand(names, depth);
-        for _ in 0..self.below(4) {
-            let operator = ["+", "-", "*"][self.below(3)];
-            text += &format!(" {operator} {}", self.operand(names, depth));
-        }
-        text
-    }
-
-    fn operand(&mut self, names: usize, depth: usize) -> String {
-        match self.below(24) {
-            0..6 if depth < 4 => format!("({})", self.expression(names, depth + 1)),
-            6..14 if names > 0 => format!("v{}", self.below(names)),
-            14 => {
-                ["9223372036854775807", "4611686018427387904", "3037000500"][self.below(3)].into()
-            }
-            _ => self.below(10).to_string(),
-        }
-    }
-
-    /// Change un à trois octets du code ou des positions, puis recalcule la somme
-    /// pour que le défaut arrive jusqu'au contrôle du code.
-    fn damage(&mut self, file: &mut [u8]) {
-        let bytes = [
-            0, 1, 2, 0x10, 0x11, 0x12, 0x20, 0x21, 0x22, 0x30, 0x7F, 0xFF,
-        ];
-        let length = file.len() - HEADER_BYTES - CHECKSUM_BYTES;
-        for _ in 0..1 + self.below(3) {
-            file[HEADER_BYTES + self.below(length)] = bytes[self.below(bytes.len())];
-        }
-        seal(file);
-    }
-}
-
-#[test]
-fn both_engines_agree_on_random_programs() {
-    const PROGRAMS: usize = 5_000;
-    let (mut random, mut machine) = (Random(1), Machine::new());
-    let (mut gaps, mut overflows) = (Vec::new(), 0);
-    for _ in 0..PROGRAMS {
-        let source = random.program();
-        let reference = interpret(&source);
-        let file = compile(&source);
-        let program = Program::load(&file).expect("fichier accepté");
-        let observed = execute(&mut machine, &program, NO_LIMIT);
-        overflows += usize::from(reference.result == "N501");
-        if observed != reference {
-            gaps.push(format!(
-                "{source}  référence {reference:?}\n  machine   {observed:?}"
-            ));
-        }
-    }
-    assert_no_gap(&gaps, PROGRAMS);
-    // Sans les deux issues en nombre, l'accord ne prouverait pas grand-chose.
-    assert!(
-        (PROGRAMS / 10..PROGRAMS / 2).contains(&overflows),
-        "{overflows} débordements"
-    );
-}
-
-#[test]
-fn damaged_code_never_breaks_the_machine() {
-    const FILES: usize = 20_000;
-    let (mut random, mut machine, mut accepted) = (Random(2), Machine::new(), 0);
-    for _ in 0..FILES {
-        let mut file = compile(&random.program());
-        random.damage(&mut file);
-        if let Ok(program) = Program::load(&file) {
-            accepted += 1;
-            let observed = execute(&mut machine, &program, NO_LIMIT);
-            assert!(
-                ["ok", "N501"].contains(&observed.result.as_str()),
-                "{observed:?} {file:02X?}"
-            );
-        }
-    }
-    assert!(
-        (FILES / 10..FILES * 9 / 10).contains(&accepted),
-        "{accepted} fichiers acceptés"
-    );
 }
 
 /// Compile un source avec la commande, puis efface le source.
@@ -524,21 +397,40 @@ fn refused_files_print_nothing() {
     );
 }
 
+/// Un fichier de version 1, exécuté puis montré par la vraie commande.
+#[test]
+fn version_1_files_still_work() {
+    let rows = table::<4>("corpus/nvc-1/valides.tsv");
+    let example = rows.iter().find(|[name, ..]| name == "tours-6");
+    let [.., bytes] = example.expect("cas tours-6");
+    let file = write_temporary("vm-version-1.nvc", &from_hexadecimal(bytes));
+    let exec = nova(&["exec".as_ref(), file.as_os_str()]);
+    assert_eq!(
+        (exec.stdout.as_slice(), exec.status.code()),
+        (&b"42\n"[..], Some(0))
+    );
+    assert_eq!(dump(&file), shown_by("docs/NVC-1.md", "+16\tPUSH 6"));
+}
+
 #[test]
 fn dump_shows_the_example_of_the_contract() {
-    let contract = fs::read_to_string(project("docs/NVC-1.md")).expect("contrat lisible");
-    let start = contract
-        .find("+16\tPUSH 6")
-        .expect("exemple présent dans le contrat");
-    let expected = contract[start..].split("```").next().unwrap_or_default();
-    let file = compiled_by_command("vm-dump", EXAMPLE);
+    let file = compiled_by_command("vm-dump", &countdown());
+    assert_eq!(dump(&file), shown_by("docs/NVC-2.md", "+16\tPUSH 3"));
+}
+
+fn dump(file: &Path) -> String {
     let output = nova(&["dump".as_ref(), file.as_os_str()]);
     assert_eq!(
         (stderr(&output).as_str(), output.status.code()),
         ("", Some(0))
     );
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        expected.replace("\r\n", "\n")
-    );
+    String::from_utf8(output.stdout).expect("sortie en UTF-8")
+}
+
+/// Exemple d'un contrat, repéré par le début de sa première ligne.
+fn shown_by(contract: &str, first_line: &str) -> String {
+    let text = fs::read_to_string(project(contract)).expect("contrat lisible");
+    let start = text.find(first_line).expect("exemple du contrat");
+    let example = text[start..].split("```").next().unwrap_or_default();
+    example.replace("\r\n", "\n")
 }

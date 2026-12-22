@@ -1,17 +1,14 @@
 """Témoin NVC-1 : seconde implémentation du format .nvc, écrite depuis docs/NVC-1.md.
 
-Elle vérifie l'exemple du contrat et le corpus sans le moteur Rust, puis peut
-comparer les deux implémentations. Python 3.8+, bibliothèque standard.
+Elle vérifie l'exemple du contrat et le corpus sans le moteur Rust. Le témoin NVC-2
+lui confie les fichiers de version 1. Python 3.8+, bibliothèque standard.
 
   py -3 outils/temoin_nvc.py
-  py -3 outils/temoin_nvc.py --comparer target/release/nova.exe --essais 300
 """
 import argparse
-import random
 import re
 import struct
 import sys
-import tempfile
 import zlib
 from pathlib import Path
 
@@ -302,98 +299,16 @@ def verifier():
     return len(ecarts)
 
 
-def muter(alea, octets):
-    """Abîme un fichier valide. Le plus souvent, la somme est recalculée pour
-    que le défaut arrive jusqu'au contrôle du code."""
-    instructions = controler(octets)
-    if instructions and alea.random() < 0.5:
-        # Défaut ciblé : autre variable, ou autre instruction de même taille.
-        place, nom, operande, _ = alea.choice(instructions)
-        if nom in (LOAD, STORE):
-            neuve = ins(alea.choice([LOAD, STORE]), max(0, operande + alea.choice([-1, 0, 1])))
-        else:
-            neuve = ins(PUSH, alea.randint(-9, 9)) if nom == PUSH else ins(
-                alea.choice([ADD, SUB, MUL, PRINT, HALT]))
-        return resceller(octets[:16 + place] + neuve + octets[16 + place + len(neuve):])
-    octets = bytearray(octets)
-    for _ in range(alea.randint(1, 3)):
-        i = alea.randrange(len(octets))
-        action = alea.random()
-        if action < 0.6:
-            octets[i] = alea.choice([0, 1, 2, 0x10, 0x11, 0x12, 0x20, 0x21, 0x22, 0x30, 0xFF,
-                                     alea.randrange(256)])
-        elif action < 0.8:
-            del octets[i]
-        else:
-            octets.insert(i, alea.randrange(256))
-    if alea.random() < 0.85 and len(octets) >= 20:
-        # Remet aussi une taille de code cohérente, une fois sur deux.
-        if alea.random() < 0.5:
-            nombre = struct.unpack_from("<I", octets, 12)[0]
-            struct.pack_into("<I", octets, 8, max(0, len(octets) - 20 - 12 * nombre) & 0xFFFFFFFF)
-        octets = resceller(bytes(octets))
-    return bytes(octets)
-
-
-def comparer(binaire, essais, graine):
-    alea, ecarts, comptes = random.Random(graine), 0, {}
-
-    def retour(code):
-        return 0 if code == "ok" else 4 if code in ("N501", "B301") else 5 if code[0] == "B" else 1
-
-    with tempfile.TemporaryDirectory() as dossier:
-        source, fichier = Path(dossier) / "essai.nova", Path(dossier) / "essai.nvc"
-        for numero in range(essais):
-            octets = nova0.programme_au_hasard(alea)
-            source.write_bytes(octets)
-            if fichier.exists():
-                fichier.unlink()
-            juge = nova0.evaluer(octets)
-            if juge[0] in ("ok", "N501"):
-                bytecode = compiler(octets)
-                essais_du_tour = [("compile", (source, fichier), ("ok", "-", ""), bytecode)]
-                for candidat in (bytecode, muter(alea, bytecode)):
-                    verdict = executer(candidat)
-                    vue = verdict[:2] + ("",) if verdict[0][0] == "B" else ("ok", "-", montrer(candidat))
-                    essais_du_tour.append(("exec", (fichier,), verdict[:3], candidat))
-                    essais_du_tour.append(("dump", (fichier,), vue, candidat))
-            else:
-                essais_du_tour = [("compile", (source, fichier), (juge[0], juge[1], ""), None)]
-            for action, arguments, attendu, contenu in essais_du_tour:
-                if action != "compile":
-                    fichier.write_bytes(contenu)
-                obtenu = nova0.lancer(binaire, action, *arguments)
-                present = fichier.read_bytes() if fichier.exists() else None
-                comptes[attendu[0]] = comptes.get(attendu[0], 0) + 1
-                if obtenu != attendu + (retour(attendu[0]),) or present != contenu:
-                    ecarts += 1
-                    print("ÉCART essai %d, graine %d, nova %s\n  source  %r\n  fichier %s\n  témoin  %r\n"
-                          "  moteur  %r, mêmes octets : %s" % (
-                              numero, graine, action, octets, (contenu or b"").hex(), attendu, obtenu,
-                              present == contenu))
-            if ecarts >= 5:
-                break
-    print("Comparaison : %d programmes, graine %d, %d écart(s)." % (essais, graine, ecarts))
-    print("Répartition :", ", ".join("%s %d" % c for c in sorted(comptes.items())))
-    return ecarts
-
-
 def main():
     options = argparse.ArgumentParser(description="Témoin indépendant du format NVC-1.")
     options.add_argument("--ecrire-corpus", action="store_true", help="recrée les tables du corpus")
-    options.add_argument("--comparer", metavar="BINAIRE", help="exécutable nova à éprouver")
-    options.add_argument("--essais", type=int, default=300)
-    options.add_argument("--graine", type=int, default=1)
     choix = options.parse_args()
     if choix.ecrire_corpus:
         CORPUS.mkdir(parents=True, exist_ok=True)
         for nom, lignes in tables().items():
             with open(CORPUS / nom, "w", encoding="utf-8", newline="\n") as table:
                 table.write("\n".join(lignes) + "\n")
-    ecarts = verifier()
-    if choix.comparer:
-        ecarts += comparer(choix.comparer, choix.essais, choix.graine)
-    return 1 if ecarts else 0
+    return 1 if verifier() else 0
 
 
 if __name__ == "__main__":

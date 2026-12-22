@@ -1,18 +1,14 @@
 """Témoin NOVA-0 : seconde implémentation, écrite depuis docs/NOVA-0.md seul.
 
-Elle vérifie les attentes du corpus sans le moteur Rust, puis peut comparer les
-deux implémentations sur des programmes tirés au hasard. Elle reste figée sur
-NOVA-0. Python 3.8+, bibliothèque standard.
+Elle vérifie les attentes du corpus sans le moteur Rust. Elle reste figée sur NOVA-0 :
+le témoin NOVA-1 s'y compare pour prouver que les anciens programmes n'ont pas changé.
+Python 3.8+, bibliothèque standard.
 
   py -3 outils/temoin_nova0.py
-  py -3 outils/temoin_nova0.py --comparer target/release/nova.exe --essais 2000
 """
-import argparse
-import random
 import re
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 CORPUS = Path(__file__).resolve().parents[1] / "corpus" / "nova-0"
@@ -269,41 +265,7 @@ def lancer(binaire, *arguments):
     return code, position, proc.stdout.decode("utf-8", "replace"), proc.returncode
 
 
-def comparer(binaire, essais, graine):
-    alea, ecarts, comptes = random.Random(graine), 0, {}
-    with tempfile.TemporaryDirectory() as dossier:
-        fichier = Path(dossier) / "essai.nova"
-        for numero in range(essais):
-            octets = programme_au_hasard(alea)
-            fichier.write_bytes(octets)
-            attendu = evaluer(octets)
-            attendu += (0 if attendu[0] == "ok" else 4 if attendu[0][1] == "5" else 1,)
-            obtenu = lancer(binaire, "run", fichier)
-            comptes[attendu[0]] = comptes.get(attendu[0], 0) + 1
-            if obtenu != attendu:
-                ecarts += 1
-                print("ÉCART essai %d, graine %d\n  source  %r\n  témoin  %r\n  moteur  %r"
-                      % (numero, graine, octets, attendu, obtenu))
-                if ecarts == 5:
-                    break
-    print("Comparaison : %d programmes, graine %d, %d écart(s)." % (essais, graine, ecarts))
-    print("Répartition :", ", ".join("%s %d" % c for c in sorted(comptes.items())))
-    return ecarts
-
-
-def main():
-    options = argparse.ArgumentParser(description="Témoin indépendant de NOVA-0.")
-    options.add_argument("--comparer", metavar="BINAIRE", help="exécutable nova à éprouver")
-    options.add_argument("--essais", type=int, default=500)
-    options.add_argument("--graine", type=int, default=1)
-    choix = options.parse_args()
-    ecarts = verifier_corpus()
-    if choix.comparer:
-        ecarts += comparer(choix.comparer, choix.essais, choix.graine)
-    return 1 if ecarts else 0
-
-
 if __name__ == "__main__":
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
-    raise SystemExit(main())
+    raise SystemExit(1 if verifier_corpus() else 0)

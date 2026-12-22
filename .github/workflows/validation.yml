@@ -39,7 +39,7 @@ jobs:
 
       - name: Témoins et outils Python
         run: |
-          for outil in temoin_nova1 temoin_nvc2 image demarrer integration; do
+          for outil in temoin_nova0 temoin_nova1 temoin_nvc temoin_nvc2 image demarrer integration; do
             py -3 "outils/$outil.py" 2>&1 | tee -a target/resultats/V-00-outils.txt
           done
 
@@ -51,13 +51,13 @@ jobs:
       - name: V-01 à V-04, tests Rust
         run: cargo test --no-fail-fast 2>&1 | tee target/resultats/V-01-tests.txt
 
-      - name: V-02, comparaison au témoin NOVA-0
+      - name: V-02, comparaison au témoin NOVA-1
         run: |
           cargo build --release
-          py -3 outils/temoin_nova0.py --comparer target/release/nova.exe --essais 2000 2>&1 | tee target/resultats/V-02-langage.txt
+          py -3 outils/temoin_nova1.py --comparer target/release/nova.exe 2>&1 | tee target/resultats/V-02-langage.txt
 
-      - name: V-03 et V-04, comparaison au témoin NVC-1
-        run: py -3 outils/temoin_nvc.py --comparer target/release/nova.exe 2>&1 | tee target/resultats/V-04-machine.txt
+      - name: V-03 et V-04, comparaison au témoin NVC-2
+        run: py -3 outils/temoin_nvc2.py --comparer target/release/nova.exe 2>&1 | tee target/resultats/V-04-machine.txt
 
       - name: V-05, correcteur d'EVE
         run: py -3 eve/banc.py --moteur target/release/nova.exe 2>&1 | tee target/resultats/V-05-eve.txt
@@ -80,14 +80,23 @@ jobs:
           Assert-Equal "faute, code de retour" 1 $LASTEXITCODE
           Assert-Equal "faute, message" "target/faute.nova:1:7: erreur[N401]" ($fault[0] -replace '\]:.*', ']')
 
+          $primes = "2 3 5 7 11 13 17 19 23 29 10"
+          Assert-Equal "run, nombres premiers" $primes (cargo run -q -p nova -- run examples/premiers.nova)
+          'while true {}' | Set-Content -Encoding ascii target/sans-fin.nova
+          $endless = @(cmd /c "cargo run -q -p nova -- run target/sans-fin.nova 2>&1")
+          Assert-Equal "boucle sans fin, code de retour" 4 $LASTEXITCODE
+          Assert-Equal "boucle sans fin, message" "target/sans-fin.nova:1:1: erreur[B301]" ($endless[0] -replace '\]:.*', ']')
+
           cargo run -q -p nova -- compile examples/tours.nova target/tours.nvc
           cargo run -q -p nova -- compile target/tours-9.nova target/tours-9.nvc
           Format-Hex target/tours.nvc
           $bytes = [IO.File]::ReadAllBytes("$PWD/target/tours.nvc")
-          Assert-Equal "octets et somme" "59 65-CB-52-FC" ("{0} {1}" -f $bytes.Length, [BitConverter]::ToString($bytes, 55))
+          Assert-Equal "octets et somme" "59 91-D9-60-79" ("{0} {1}" -f $bytes.Length, [BitConverter]::ToString($bytes, 55))
           Assert-Equal "exec, 6 tours" 42 (cargo run -q -p nova -- exec target/tours.nvc)
           Assert-Equal "exec, 9 tours" 63 (cargo run -q -p nova -- exec target/tours-9.nvc)
           $dump = (cargo run -q -p nova -- dump target/tours.nvc) -replace "`t", " " -join ", "
+          cargo run -q -p nova -- compile examples/premiers.nova target/premiers.nvc
+          Assert-Equal "exec, nombres premiers" $primes (cargo run -q -p nova -- exec target/premiers.nvc)
           Assert-Equal "dump" "+16 PUSH 6, +25 STORE 0, +28 LOAD 0, +31 PUSH 7, +40 MUL 2:13, +41 PRINT, +42 HALT" $dump
 
           py -3 eve/banc.py --enonce perimetre

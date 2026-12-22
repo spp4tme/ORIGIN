@@ -1,29 +1,49 @@
-//! Compare le compilateur à `corpus/nvc-1/valides.tsv`, produit par un second
-//! encodeur, indépendant.
+//! Compare le compilateur à `corpus/nvc-2/valides.tsv`, produit par un second
+//! compilateur, indépendant.
 
 mod common;
 
 use std::fs;
 
-use common::{assert_no_gap, nova, project, stderr, table, temporary, write_temporary};
+use common::{assert_no_gap, nova, program, project, stderr, table, temporary, write_temporary};
+use nova_vm::format::{CHECKSUM_BYTES, checksum};
 
 fn hexadecimal(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02X}")).collect()
 }
 
+fn compiled(name: &str) -> Vec<u8> {
+    let source = fs::read(program(name)).expect("programme du corpus");
+    nova::compile(&nova::analyze(&source).expect("programme valide"))
+}
+
 #[test]
 fn compiled_programs_have_exactly_the_expected_bytes() {
+    let rows = table::<4>("corpus/nvc-2/valides.tsv");
+    let mut gaps = Vec::new();
+    for [name, _, _, expected] in &rows {
+        let file = hexadecimal(&compiled(name));
+        if file != *expected {
+            gaps.push(format!("{name}\n  attendu {expected}\n  obtenu  {file}"));
+        }
+    }
+    assert_no_gap(&gaps, rows.len());
+}
+
+/// Seules la version et la somme de contrôle distinguent un programme NOVA-0 de sa
+/// traduction d'origine.
+#[test]
+fn a_nova_0_program_keeps_its_code() {
     let rows = table::<4>("corpus/nvc-1/valides.tsv");
     let mut gaps = Vec::new();
     for [name, _, _, expected] in &rows {
-        let path = project(&format!("corpus/nova-0/{name}.nova"));
-        let program = nova::analyze(&fs::read(path).expect("programme du corpus"));
-        let file = nova::compile(&program.expect("programme valide")).expect("compilation");
+        let mut file = compiled(&format!("nova-0/{name}"));
+        file[4] = 1;
+        let end = file.len() - CHECKSUM_BYTES;
+        let sum = checksum(&file[..end]);
+        file[end..].copy_from_slice(&sum.to_le_bytes());
         if hexadecimal(&file) != *expected {
-            gaps.push(format!(
-                "{name}\n  attendu {expected}\n  obtenu  {}",
-                hexadecimal(&file)
-            ));
+            gaps.push(name.clone());
         }
     }
     assert_no_gap(&gaps, rows.len());
@@ -32,10 +52,10 @@ fn compiled_programs_have_exactly_the_expected_bytes() {
 #[test]
 fn command_writes_the_same_file_each_time() {
     let example = project("examples/tours.nova");
-    let rows = table::<4>("corpus/nvc-1/valides.tsv");
+    let rows = table::<4>("corpus/nvc-2/valides.tsv");
     let [.., expected] = rows
         .iter()
-        .find(|[name, ..]| name == "tours-6")
+        .find(|[name, ..]| name == "nova-0/tours-6")
         .expect("cas tours-6");
     for name in ["tours-a.nvc", "tours-b.nvc"] {
         let target = temporary(name);

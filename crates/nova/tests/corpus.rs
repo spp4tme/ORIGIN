@@ -1,15 +1,15 @@
-//! Rejoue `corpus/nova-0/` par la bibliothèque, puis par l'exécutable.
+//! Rejoue les deux corpus du langage par la bibliothèque, puis par l'exécutable.
 //!
-//! Les attentes viennent de `attendus.tsv`, écrit avant tout moteur.
+//! Les attentes viennent des tables `attendus.tsv`, écrites avant tout moteur.
 
 mod common;
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::Path;
 
+use common::engines::interpret;
 use common::{Case, assert_no_gap, cases, nova, project};
-use nova::RunError;
+use nova_vm::DEFAULT_BUDGET;
 
 fn exit_code(case: &Case) -> i32 {
     match case.result.as_str() {
@@ -19,42 +19,22 @@ fn exit_code(case: &Case) -> i32 {
     }
 }
 
-/// Résultat, position et sortie, dans la forme de la table.
-fn observe(source: &[u8]) -> (String, String, String) {
-    let mut output = Vec::new();
-    let result = nova::analyze(source).map_err(RunError::Language);
-    let result = result.and_then(|program| nova::interpret(&program, &mut output));
-    let (code, position) = match result {
-        Ok(()) => ("ok".to_string(), "-".to_string()),
-        Err(RunError::Language(error)) => {
-            let position = format!("{}:{}", error.position.line, error.position.column);
-            (error.code.as_str().to_string(), position)
-        }
-        Err(RunError::Output(error)) => panic!("écriture en mémoire refusée : {error}"),
-    };
-    (
-        code,
-        position,
-        String::from_utf8(output).expect("sortie en UTF-8"),
-    )
-}
-
 #[test]
 fn every_program_is_described_and_every_description_has_a_program() {
     let described: BTreeSet<String> = cases().into_iter().map(|case| case.name).collect();
-    let stem = |path: &Path| {
-        path.file_stem()
-            .map(|stem| stem.to_string_lossy().into_owned())
-    };
-    let present: BTreeSet<String> = fs::read_dir(project("corpus/nova-0"))
-        .expect("dossier du corpus")
-        .map(|entry| entry.expect("entrée lisible").path())
-        .filter(|path| {
-            path.extension()
+    let mut present = BTreeSet::new();
+    for (folder, prefix) in [("corpus/nova-0", "nova-0/"), ("corpus/nova-1", "")] {
+        for entry in fs::read_dir(project(folder)).expect("dossier du corpus") {
+            let path = entry.expect("entrée lisible").path();
+            if path
+                .extension()
                 .is_some_and(|extension| extension == "nova")
-        })
-        .filter_map(|path| stem(&path))
-        .collect();
+            {
+                let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+                present.insert(format!("{prefix}{stem}"));
+            }
+        }
+    }
     assert_eq!(described, present);
 }
 
@@ -64,17 +44,11 @@ fn library_matches_the_reference_corpus() {
     let mut gaps = Vec::new();
     for case in &cases {
         let source = fs::read(case.path()).expect("programme du corpus");
-        let expected = (
-            case.result.clone(),
-            case.position.clone(),
-            case.output.clone(),
-        );
-        let observed = observe(&source);
-        if observed != expected {
-            gaps.push(format!(
-                "{} : attendu {expected:?}, obtenu {observed:?}",
-                case.name
-            ));
+        let observed = interpret(&source, DEFAULT_BUDGET);
+        let same = (&observed.result, &observed.position, &observed.output)
+            == (&case.result, &case.position, &case.output);
+        if !same {
+            gaps.push(format!("{} : {observed:?}", case.name));
         }
     }
     assert_no_gap(&gaps, cases.len());

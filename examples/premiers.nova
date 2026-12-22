@@ -1,0 +1,20 @@
+// Nombres premiers jusqu'à 30, puis combien il y en a.
+let mut trouves = 0;
+let mut n = 2;
+while n <= 30 {
+    let mut premier = true;
+    let mut diviseur = 2;
+    while diviseur * diviseur <= n {
+        if n % diviseur == 0 {
+            premier = false;
+            break;
+        }
+        diviseur = diviseur + 1;
+    }
+    if premier {
+        print(n);
+        trouves = trouves + 1;
+    }
+    n = n + 1;
+}
+print(trouves);

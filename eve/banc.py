@@ -22,7 +22,8 @@ RACINE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RACINE / "outils"))
 
 import temoin_nova0 as nova0  # noqa: E402
-import temoin_nvc as nvc  # noqa: E402
+import temoin_nova1 as nova1  # noqa: E402
+import temoin_nvc2 as nvc  # noqa: E402
 from corriges import REGLES  # noqa: E402
 
 TIRAGES = 8
@@ -31,7 +32,7 @@ LIBELLES = {
     "trop_long": "le fragment est trop long",
     "redeclaration": "le fragment redéclare une entrée",
     "invalide": "NOVA refuse le programme",
-    "erreur_execution": "un calcul déborde pendant l'exécution",
+    "erreur_execution": "un calcul échoue pendant l'exécution",
     "budget": "le programme demande trop d'étapes",
     "sortie_manquante": "il manque des lignes",
     "sortie_superflue": "il y a des lignes en trop",
@@ -59,9 +60,9 @@ class Bilan(NamedTuple):
 
 def moteur_temoin(source, budget):
     """Moteur Python. Renvoie (code, position, sortie)."""
-    resultat = nova0.evaluer(source)
-    if resultat[0] not in ("ok", "N501"):
-        return resultat
+    analyse = nova1.evaluer(source, budget=0)  # sans étape, seul un source refusé donne une erreur N
+    if analyse[0].startswith("N"):
+        return analyse
     return nvc.executer(nvc.compiler(source), budget)[:3]
 
 
@@ -110,7 +111,7 @@ def mot_place(fragment, position):
 def juger(code, lignes, attendu):
     """Verdict d'un seul cas, pour un programme que NOVA a accepté."""
     if code != "ok":
-        return {"N501": "erreur_execution", "B301": "budget"}[code]
+        return "budget" if code == "B301" else "erreur_execution"
     if len(lignes) != len(attendu):
         return "sortie_manquante" if len(lignes) < len(attendu) else "sortie_superflue"
     return "accepte" if lignes == [str(valeur) for valeur in attendu] else "sortie_fausse"
@@ -135,7 +136,7 @@ def corriger(exercice, fragment, moteur=moteur_temoin, graine=1):
             # Le fragment commence à la deuxième ligne du programme complet.
             ligne, colonne = map(int, position.split(":"))
             erreur = "%s %d:%d" % (code, ligne - 1, colonne)
-            if code != "N501":
+            if code not in ("N501", "N502"):
                 redeclare = code == "N402" and mot_place(fragment, erreur.split()[1]) in cas.entrees
                 return bilan("redeclaration" if redeclare else "invalide", erreur=erreur,
                              detail=" Erreur %s." % erreur.replace(" ", " en "))

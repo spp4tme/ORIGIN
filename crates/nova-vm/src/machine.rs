@@ -1,29 +1,48 @@
 //! Exécution d'un programme déjà contrôlé.
 
-use crate::format::{MAX_STACK, MAX_VARIABLES};
-use crate::{Instruction, Operator, Overflow, Placed, Position, Program};
+use core::fmt;
+
+use crate::format::{HEADER_BYTES, MAX_STACK, MAX_VARIABLES};
+use crate::{Failure, Instruction, Position, Program, negate};
 
 /// Destination des affichages : le terminal sur le PC, le port série dans le noyau.
 pub trait Output {
     type Error;
 
-    /// Affiche une valeur en décimal, puis passe à la ligne.
-    fn print(&mut self, value: i64) -> Result<(), Self::Error>;
+    /// Affiche un entier ou un booléen, puis passe à la ligne.
+    fn print(&mut self, value: impl fmt::Display) -> Result<(), Self::Error>;
 }
 
 /// Arrêt avant la fin du programme. Les affichages déjà faits restent acquis.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stop<E> {
-    Overflow(Overflow),
-    /// Budget épuisé avant l'instruction placée à cet octet du fichier.
-    BudgetExhausted {
-        offset: usize,
+    Failed {
+        place: Place,
+        failure: Failure,
     },
     /// La sortie a refusé une valeur.
     Output(E),
     /// Situation impossible après le contrôle du fichier. C'est un défaut de la
     /// machine, signalé au lieu de provoquer une panique.
     Broken,
+}
+
+/// Endroit signalé par un échec.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// Opérateur qui n'a pas de résultat.
+    Source(Position),
+    /// Octet du fichier où commence l'instruction qui n'a pas pu s'exécuter.
+    File(usize),
+}
+
+impl fmt::Display for Place {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Place::Source(position) => position.fmt(formatter),
+            Place::File(offset) => write!(formatter, "+{offset}"),
+        }
+    }
 }
 
 /// Mémoire d'une exécution, environ 10 Kio. L'appelant choisit où la placer et
@@ -51,9 +70,6 @@ impl Machine {
     }
 
     /// Exécute `program` depuis le début, en `budget` étapes au plus.
-    ///
-    /// Les variables d'une exécution précédente ne sont pas effacées : un programme
-    /// accepté écrit toujours une variable avant de la lire.
     pub fn run<O: Output>(
         &mut self,
         program: &Program,
@@ -61,21 +77,35 @@ impl Machine {
         budget: u64,
     ) -> Result<(), Stop<O::Error>> {
         self.depth = 0;
+        self.variables.fill(0);
         self.steps = 0;
-        for Placed {
-            offset,
-            instruction,
-            position,
-        } in program.instructions()
-        {
+        let mut place = 0;
+        loop {
+            let instruction = program.instruction(place).ok_or(Stop::Broken)?;
             if instruction == Instruction::Halt {
                 return Ok(());
             }
             if self.steps == budget {
-                return Err(Stop::BudgetExhausted { offset });
+                return Err(Stop::Failed {
+                    place: Place::File(HEADER_BYTES + place),
+                    failure: Failure::BudgetExhausted { budget },
+                });
             }
             self.steps += 1;
+            let mut next = place + instruction.size();
+            let target = |number| match program.target(number) {
+                Some(target) => Ok(target.place),
+                None => Err(Stop::Broken),
+            };
+            let fail = |failure| match program.position(place) {
+                Some(position) => Stop::Failed {
+                    place: Place::Source(position),
+                    failure,
+                },
+                None => Stop::Broken,
+            };
             match instruction {
+                Instruction::Halt => return Ok(()),
                 Instruction::Push(value) => self.push(value)?,
                 Instruction::Load(number) => {
                     let variable = self.variables.get(usize::from(number));
@@ -88,35 +118,37 @@ impl Machine {
                     *variable.ok_or(Stop::Broken)? = value;
                 }
                 Instruction::Calculate(operator) => {
-                    let position = position.ok_or(Stop::Broken)?;
-                    self.calculate(operator, position)?;
+                    let right = self.pop()?;
+                    let left = self.pop()?;
+                    self.push(operator.apply(left, right).map_err(fail)?)?;
                 }
-                Instruction::Print => {
+                Instruction::Negate => {
                     let value = self.pop()?;
-                    output.print(value).map_err(Stop::Output)?;
+                    self.push(negate(value).map_err(fail)?)?;
                 }
-                Instruction::Halt => return Ok(()),
+                Instruction::Not => {
+                    let value = self.pop()?;
+                    self.push(i64::from(value == 0))?;
+                }
+                Instruction::Print => output.print(self.pop()?).map_err(Stop::Output)?,
+                Instruction::PrintBoolean => {
+                    output.print(self.pop()? != 0).map_err(Stop::Output)?;
+                }
+                Instruction::Jump(number) => next = target(number)?,
+                Instruction::JumpIfZero(number) => {
+                    if self.pop()? == 0 {
+                        next = target(number)?;
+                    }
+                }
+                Instruction::And(number) | Instruction::Or(number) => {
+                    let value = self.pop()?;
+                    if (value != 0) == matches!(instruction, Instruction::Or(_)) {
+                        self.push(value)?;
+                        next = target(number)?;
+                    }
+                }
             }
-        }
-        Err(Stop::Broken)
-    }
-
-    fn calculate<E>(&mut self, operator: Operator, position: Position) -> Result<(), Stop<E>> {
-        let right = self.pop()?;
-        let left = self.pop()?;
-        let result = match operator {
-            Operator::Add => left.checked_add(right),
-            Operator::Subtract => left.checked_sub(right),
-            Operator::Multiply => left.checked_mul(right),
-        };
-        match result {
-            Some(value) => self.push(value),
-            None => Err(Stop::Overflow(Overflow {
-                operator,
-                position,
-                left,
-                right,
-            })),
+            place = next;
         }
     }
 

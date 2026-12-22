@@ -1,17 +1,25 @@
 //! Constantes du fichier et somme de contrôle.
 
 pub const SIGNATURE: [u8; 4] = *b"NVC\x1A";
-pub const VERSION: u16 = 1;
+/// Version écrite par le compilateur. La version 1 reste acceptée.
+pub const VERSION: u16 = 2;
 
 pub const HEADER_BYTES: usize = 16;
 pub const POSITION_BYTES: usize = 12;
+pub const TARGET_BYTES: usize = 6;
 pub const CHECKSUM_BYTES: usize = 4;
 
 pub const MAX_CODE_BYTES: usize = 327_680;
-pub const MAX_POSITIONS: usize = 32_768;
+pub const MAX_POSITIONS: usize = 43_690;
+/// La même borne dans un fichier de version 1.
+pub const MAX_POSITIONS_1: usize = 32_768;
+pub const MAX_TARGETS: usize = u16::MAX as usize;
 /// Au-delà, un fichier est refusé quel que soit son contenu.
-pub const MAX_FILE_BYTES: usize =
-    HEADER_BYTES + MAX_CODE_BYTES + MAX_POSITIONS * POSITION_BYTES + CHECKSUM_BYTES;
+pub const MAX_FILE_BYTES: usize = HEADER_BYTES
+    + MAX_CODE_BYTES
+    + MAX_POSITIONS * POSITION_BYTES
+    + MAX_TARGETS * TARGET_BYTES
+    + CHECKSUM_BYTES;
 
 pub const MAX_STACK: usize = 256;
 pub const MAX_VARIABLES: usize = 1_024;

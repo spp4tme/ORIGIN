@@ -103,6 +103,47 @@ fn printed_values_survive_a_late_error() {
 }
 
 #[test]
+fn run_respects_the_requested_budget() {
+    let example = project("examples/compte-a-rebours.nova");
+    let run = |budget: &str| {
+        nova(&[
+            "run".as_ref(),
+            "--budget".as_ref(),
+            budget.as_ref(),
+            example.as_os_str(),
+        ])
+    };
+    let enough = run("39");
+    assert_eq!(
+        (enough.stdout.as_slice(), enough.status.code()),
+        (&b"3\n2\n1\n"[..], Some(0))
+    );
+    let short = run("38");
+    let message = stderr(&short);
+    assert!(
+        message.contains("compte-a-rebours.nova:2:1: erreur[B301]: "),
+        "{message}"
+    );
+    assert_eq!(
+        (short.stdout.as_slice(), short.status.code()),
+        (&b"3\n2\n1\n"[..], Some(4))
+    );
+    assert_eq!(run("beaucoup").status.code(), Some(2));
+}
+
+#[test]
+fn an_endless_loop_stops_by_itself() {
+    let output = run_source("sans-fin.nova", b"print(true);\nwhile true {}\n");
+    assert!(
+        stderr(&output).contains("sans-fin.nova:2:1: erreur[B301]: "),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(output.stdout, b"true\n");
+    assert_eq!(output.status.code(), Some(4));
+}
+
+#[test]
 fn a_directory_is_not_a_program() {
     let output = nova(&["run", env!("CARGO_TARGET_TMPDIR")]);
     assert_eq!(output.stdout, b"");
@@ -119,7 +160,7 @@ fn wrong_usage_is_explained_on_stderr() {
     ] {
         let output = nova(arguments);
         assert!(
-            stderr(&output).contains("nova run <fichier.nova>"),
+            stderr(&output).contains("nova run [--budget <étapes>] <fichier.nova>"),
             "{arguments:?}"
         );
         assert_eq!(output.stdout, b"", "{arguments:?}");
@@ -130,7 +171,7 @@ fn wrong_usage_is_explained_on_stderr() {
 #[test]
 fn help_and_version_go_to_stdout() {
     for (argument, expected) in [
-        ("--help", "nova run <fichier.nova>"),
+        ("--help", "nova run [--budget <étapes>] <fichier.nova>"),
         ("--version", "nova 0."),
     ] {
         let output = nova(&[argument]);

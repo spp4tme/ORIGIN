@@ -5,10 +5,10 @@ Cible : NOVA-09
 ## En cours, session S01, PC-A, branche `main`
 
 - But : exécuter NOVA-1 dans l'interpréteur, le compilateur, la machine virtuelle et le noyau.
-- Ordre : contrat `docs/NVC-2.md`, témoin et corpus Python, analyse et interpréteur, compilateur et machine virtuelle, comparaisons, noyau, documents.
-- Test attendu : aucun écart sur les corpus NOVA-0 et NOVA-1 pour les deux moteurs, puis un programme à boucle identique sur l'hôte et dans le noyau.
-- Fait : format NVC-2, témoins `outils/temoin_nova1.py` et `outils/temoin_nvc2.py`, corpus.
-- Prochain geste : étendre `crates/nova/src` (jetons, analyse, noms et types, interpréteur). Contrôle : `cargo clippy --all-targets`, puis les tests sur GitHub.
+- Écrit et compilé : tout le code, ses 59 tests, les comparaisons et neuf programmes pour le noyau.
+- Non exécuté : aucun de ces tests. GitHub les lance à l'envoi de ce commit.
+- Prochain geste : `py -3 outils/validation.py --attendre`, corriger les écarts, puis finir les documents (guide, commandes, README, architecture, banc d'EVE).
+- Test attendu : aucun écart sur les corpus NOVA-0 et NOVA-1 pour les deux moteurs, puis les neuf programmes identiques sur l'hôte et dans le noyau.
 
 ## Situation
 

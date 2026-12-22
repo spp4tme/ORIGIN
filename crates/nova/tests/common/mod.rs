@@ -1,10 +1,13 @@
 //! Aides partagées par les tests d'intégration.
 #![allow(dead_code)] // Chaque fichier de tests n'en utilise qu'une partie.
 
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+
+pub mod engines;
 
 /// Chemin donné depuis la racine du projet.
 pub fn project(relative: &str) -> PathBuf {
@@ -50,7 +53,7 @@ pub fn table<const N: usize>(relative: &str) -> Vec<[String; N]> {
     rows
 }
 
-/// Programme de `corpus/nova-0/` et ce qu'il doit produire.
+/// Programme du corpus et ce qu'il doit produire.
 pub struct Case {
     pub name: String,
     /// `ok` ou un code d'erreur.
@@ -62,28 +65,42 @@ pub struct Case {
 
 impl Case {
     pub fn path(&self) -> PathBuf {
-        project(&format!("corpus/nova-0/{}.nova", self.name))
+        program(&self.name)
     }
 }
 
+/// Programme désigné par son nom de cas : `nova-0/cas` pour le premier corpus, `cas`
+/// pour celui de NOVA-1.
+pub fn program(name: &str) -> PathBuf {
+    let folder = if name.contains('/') { "" } else { "nova-1/" };
+    project(&format!("corpus/{folder}{name}.nova"))
+}
+
+/// Les deux corpus. La table de NOVA-1 remplace quatre attentes de NOVA-0.
 pub fn cases() -> Vec<Case> {
-    let case = |[name, result, position, output, _]: [String; 5]| {
-        let output = if output == "-" {
-            String::new()
-        } else {
-            output.replace("\\n", "\n")
-        };
-        Case {
-            name,
-            result,
-            position,
-            output,
+    let mut cases = BTreeMap::new();
+    for (table_name, folder) in [("nova-0", "nova-0/"), ("nova-1", "")] {
+        let rows = table::<5>(&format!("corpus/{table_name}/attendus.tsv"));
+        for [name, result, position, output, _] in rows {
+            let case = Case {
+                name: format!("{folder}{name}"),
+                result,
+                position,
+                output: shown(&output),
+            };
+            cases.insert(case.name.clone(), case);
         }
-    };
-    table("corpus/nova-0/attendus.tsv")
-        .into_iter()
-        .map(case)
-        .collect()
+    }
+    cases.into_values().collect()
+}
+
+/// Affichage décrit par une table du corpus.
+pub fn shown(cell: &str) -> String {
+    if cell == "-" {
+        String::new()
+    } else {
+        cell.replace("\\n", "\n")
+    }
 }
 
 /// Échoue en montrant tous les écarts d'un coup, pour qu'un lancement suffise.
