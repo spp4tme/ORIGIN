@@ -117,7 +117,9 @@ def ouvrir(chemins):
         code = subprocess.run([str(qemu), *options], cwd=temporaire).returncode
         if (dossier / "trace.txt").is_file():
             shutil.copyfile(str(dossier / "trace.txt"), str(DOSSIER / "trace.txt"))
-    return code
+    if code:
+        print("QEMU s'est arrêté avec le code 0x%x." % (code & 0xFFFFFFFF))
+    return 1 if code else 0  # cmd prendrait certains codes de Windows pour un succès
 
 
 def eprouver():
@@ -130,14 +132,14 @@ def eprouver():
 
     with tempfile.TemporaryDirectory() as temporaire:
         base = Path(temporaire)
-        bon, faux, vide = b"print(6 * 7);\n", b"print(1);\nprint(n);\n", base / "absent.nova"
-        sources = {"Mon Programme (2).nova": bon, "().nova": bon, "\u00e9t\u00e9.nova": bon, "n" * 40 + ".nova": bon, "faux.nova": faux,
-                   "octets.nova": b"\xff", "sans-fin.nova": b"while true {}\n"}
+        bon = b"print(6 * 7);\n"
+        sources = {**dict.fromkeys(("Mon Programme (2).nova", "().nova", "été.nova", "n" * 40 + ".nova"), bon),
+                   "sans-fin.nova": b"while true {}\n", "faux.nova": b"print(1);\nprint(n);\n", "octets.nova": b"\xff"}
         for nom, source in sources.items():
             (base / nom).write_bytes(source)
-        programmes, refus = traduire([*(base / nom for nom in sources), vide])
-        exiger("programmes", list(programmes), ["mon-programme-2", "n" * 32, "programme", "sans-fin", "\u00e9t\u00e9"])
-        exiger("traduction", programmes["\u00e9t\u00e9"], nvc.compiler(bon))
+        programmes, refus = traduire(base / nom for nom in (*sources, "absent.nova"))
+        exiger("programmes", list(programmes), ["mon-programme-2", "n" * 32, "programme", "sans-fin", "été"])
+        exiger("traduction", programmes["été"], nvc.compiler(bon))
         exiger("refus", [phrase[len(str(base)) + 1:].split(":")[0].strip() for phrase in refus],
                ["faux.nova", "octets.nova", "absent.nova"])
         exiger("explication", refus[0].endswith("faux.nova:2:7: erreur[N401]: " + expliquer("N401")), True)

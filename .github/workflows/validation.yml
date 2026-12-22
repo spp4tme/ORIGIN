@@ -108,6 +108,7 @@ jobs:
           $missing = @(cmd /c ".\ORIGIN.cmd < NUL")
           Assert-Equal "ORIGIN.cmd, code de retour" 1 $LASTEXITCODE
           Assert-Equal "ORIGIN.cmd, outils absents" 2 @($missing -match "manque\. Pour l'installer").Count
+          exit 0 # sinon GitHub reprendrait le code 1 attendu du lanceur
 
       # Le journal complet demande un compte GitHub. Ces annotations se lisent sans compte.
       - &results

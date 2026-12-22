@@ -170,23 +170,7 @@ Le contrôleur 8042 signale chaque touche par une interruption. Le noyau range s
 
 ## Mode interactif
 
-Pour s'en servir, lire plutôt [le mode d'emploi](ORIGIN-OS.md). `ORIGIN.cmd` construit l'image et l'ouvre dans une fenêtre (D-028).
-
-Avec l'ordre `interactif` dans `ORIGIN\BOOT.TXT`, le noyau montre l'écran de démarrage puis ouvre un terminal, qui reste ouvert jusqu'à `shutdown` ou `reboot` (D-020, D-026).
-
-| Commande | Réponse |
-| --- | --- |
-| `help` | La liste des commandes |
-| `clear` | Vide l'écran |
-| `programs` | Les programmes NOVA de l'image |
-| `run <nom>` | Exécute un programme. Ctrl+C l'interrompt |
-| `version` | Versions du système et de NOVA |
-| `memory` | Mémoire libre et mémoire occupée |
-| `uptime` | Temps écoulé depuis le démarrage |
-| `reboot` | Redémarre la machine |
-| `shutdown` | Éteint la machine |
-
-Les flèches gauche et droite, Début et Fin déplacent le curseur. Haut et bas retrouvent les seize dernières lignes. Échap efface la ligne, Ctrl+C l'abandonne, Ctrl+L vide l'écran.
+Avec l'ordre `interactif` dans `ORIGIN\BOOT.TXT`, le noyau montre l'écran de démarrage puis ouvre un terminal, qui reste ouvert jusqu'à `shutdown` ou `reboot` (D-020, D-026). `ORIGIN.cmd` construit une telle image et l'ouvre dans une fenêtre (D-028). Les commandes et les touches sont dans [le mode d'emploi](ORIGIN-OS.md).
 
 Si le noyau échoue, la cause s'affiche dans un bandeau rouge, et une touche redémarre la machine. En validation automatique, une panne éteint toujours la machine aussitôt.
 

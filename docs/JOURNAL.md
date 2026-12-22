@@ -343,3 +343,11 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - **Place disque.** Les essais réussis gardaient leurs copies d'image et leurs captures, soit 3,8 Go accumulés sur PC-A. Ils ne gardent plus que leur trace, sauf avec `--garder`.
 - Vingt et une images, neuf programmes INT-01, témoins, constructeur, lanceur, Clippy et `cargo test --no-run` : RÉUSSI, 0 écart.
 - **Prochain geste.** Lire l'exécution de cet envoi, puis clore SYS-14.
+
+### 2026-12-22 | S01 | SYS-14, première exécution en échec, corrigée
+
+- [Exécution n°18](https://github.com/spp4tme/ORIGIN/actions/runs/51091187397), commit `a2150ff` : ÉCHEC, code 1, dans l'étape « V-02 à V-05, démonstrations ». Toutes ses vérifications étaient justes, y compris les deux outils absents nommés par `ORIGIN.cmd`. GitHub reprend le code de la dernière commande, ici le 1 attendu du lanceur. Le script finit maintenant par `exit 0`, et un écart l'interrompt toujours.
+- Le reste a réussi : 101 tests par système, vingt et une images, neuf programmes, image du lanceur démarrée en 8,2 secondes avec 0 écart, 0 octet inexpliqué.
+- **Corrigé dans le même envoi.** Un arrêt brutal de QEMU donne son code et laisse la fenêtre de commandes ouverte. Certains codes de Windows passaient pour un succès.
+- **Autres machines virtuelles, sur PC-A.** L'image du lanceur réussit la même session avec 128 Mio, 2 Gio et 6 Gio de mémoire, quatre processeurs, la carte mère `pc`, le processeur `max`, et des écrans de 800 x 600 et 1920 x 1080. Essai unique, 0 écart.
+- **Prochain geste.** Lire l'exécution suivante, puis clore SYS-14.
