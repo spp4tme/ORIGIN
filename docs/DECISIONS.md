@@ -97,7 +97,7 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Choix.** Huit instructions à opérandes de taille fixe, une pile, des variables écrites une seule fois et dans l'ordre. Un parcours unique prouve que la pile, les variables et les positions sont cohérentes. Contrat dans [NVC-1](NVC-1.md).
 - **Écarté.** Des entiers de taille variable, plus compacts mais avec plusieurs écritures possibles du même nombre. Des positions mêlées aux instructions, qui auraient alourdi le code exécuté. Une somme cryptographique : le CRC-32 suffit contre une corruption, et le contrôle du code protège du reste.
 - **Conséquences.** Conditions, boucles et fonctions demanderont des sauts, donc une version 2 du format et un contrôle plus riche. Un fichier de version inconnue est refusé, il suffit de recompiler le source.
-- **À revoir** avec NOVA-09, qui apportera les sauts.
+- **Complété** par D-019, qui apporte les sauts avec la version 2 du format.
 
 ## D-013 | Adopté le 2026-12-22 | Le banc d'EVE est en Python, avec un moteur interchangeable
 
@@ -156,3 +156,14 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Conséquences.** `A_VALIDER` devient l'état entre l'envoi et la lecture du résultat. D-011 reste vraie pour PC-A, mais la suite n'attend plus PC-B.
 - **Limites.** Ces machines suivent la version de Rust choisie par GitHub. QEMU sous Windows reste à essayer sur PC-B.
 - **À revoir si** le dépôt redevient privé, le temps de calcul serait alors décompté du forfait.
+
+## D-019 | Adopté le 2026-12-22 | Un bytecode avec sauts, toujours contrôlé en une passe
+
+- **Problème.** Conditions et boucles demandent des sauts. Avec eux, lire le code une fois ne suffit plus à connaître la pile : on peut arriver au même endroit par plusieurs chemins.
+- **Choix.** Le fichier contient la table des arrivées, avec la hauteur de pile annoncée pour chacune. Le contrôle vérifie chaque annonce en passant. Il reste en une seule lecture, sans mémoire supplémentaire, et le noyau peut toujours refuser un fichier avant d'en exécuter une instruction. Contrat dans [NVC-2](NVC-2.md).
+- **La machine ne connaît que des entiers.** Un booléen y vaut 0 ou 1. Les types sont contrôlés une fois, par le langage. Une valeur étrange dans un fichier fabriqué donne un résultat défini, jamais un comportement imprévu.
+- **Étapes.** Une instruction par étape de NOVA-1. L'interpréteur et la machine s'arrêtent donc au même moment pour un même budget, ce qui permet de les comparer jusque dans les boucles sans fin.
+- **Version 1.** Toujours acceptée, avec ses propres règles. Le coût est de quatre conditions dans le contrôle.
+- **Écarté.** Des blocs emboîtés comme WebAssembly : une pile de contrôle de plus, et une règle d'emboîtement à expliquer. Des types sur la pile : le contrôle devrait les comparer à chaque arrivée. Des sauts vers une place écrite dans l'instruction : vérifier qu'elle tombe au début d'une instruction demanderait de garder la liste de tous les débuts.
+- **Remplace** l'interdiction des sauts de D-012. Le reste de D-012 tient.
+- **À revoir si** NOVA reçoit des valeurs qui ne sont pas des nombres, comme des textes ou des tableaux. Une valeur prise pour une autre deviendrait dangereuse.

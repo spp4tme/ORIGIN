@@ -7,7 +7,8 @@ Cible : NOVA-09
 - But : exécuter NOVA-1 dans l'interpréteur, le compilateur, la machine virtuelle et le noyau.
 - Ordre : contrat `docs/NVC-2.md`, témoin et corpus Python, analyse et interpréteur, compilateur et machine virtuelle, comparaisons, noyau, documents.
 - Test attendu : aucun écart sur les corpus NOVA-0 et NOVA-1 pour les deux moteurs, puis un programme à boucle identique sur l'hôte et dans le noyau.
-- Prochain geste : écrire `docs/NVC-2.md`.
+- Fait : format NVC-2, témoins `outils/temoin_nova1.py` et `outils/temoin_nvc2.py`, corpus.
+- Prochain geste : étendre `crates/nova/src` (jetons, analyse, noms et types, interpréteur). Contrôle : `cargo clippy --all-targets`, puis les tests sur GitHub.
 
 ## Situation
 

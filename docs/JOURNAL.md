@@ -174,3 +174,12 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - **Décisions.** D-003, D-010, D-017 et D-018 adoptées. D-017 par Anthony, pour ses six points.
 - **Limites.** QEMU sous Windows et PC-B n'ont pas été essayés.
 - **Prochain geste.** NOVA-09, contrat du format NVC-2.
+
+### 2026-12-22 12:16 UTC | S01 | NOVA-09, format NVC-2, témoin et corpus
+
+- Écrits : [NVC-2](NVC-2.md), D-019, le compte des étapes dans [NOVA-1](NOVA-1.md), `outils/temoin_nvc2.py`, `corpus/nvc-2/`, `examples/compte-a-rebours.nova`.
+- `python outils/temoin_nvc2.py` : 121 programmes valides, 52 fichiers invalides, 19 fabriqués, 1 067 programmes au hasard, 0 écart. L'exemple calculé à la main donne les mêmes octets et les mêmes 39 étapes.
+- `python outils/temoin_nova1.py` : 198 cas, 8 bornes, 0 écart. Il compte maintenant les étapes et tire des programmes avec boucles.
+- 38 défauts plantés un par un dans le témoin NVC-2 : tous signalés.
+- Programme NOVA-0 : même code et mêmes positions qu'en version 1, vérifié sur les 36 fichiers de l'ancien corpus.
+- Aucun moteur Rust ne lit encore ce format.

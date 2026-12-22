@@ -37,9 +37,9 @@ jobs:
           mkdir -p target/resultats
           (rustc --version --verbose; cargo --version; python --version) | tee target/resultats/versions.txt
 
-      - name: Témoin NOVA-1 et outils Python
+      - name: Témoins et outils Python
         run: |
-          for outil in temoin_nova1 image demarrer integration; do
+          for outil in temoin_nova1 temoin_nvc2 image demarrer integration; do
             py -3 "outils/$outil.py" 2>&1 | tee -a target/resultats/V-00-outils.txt
           done
 

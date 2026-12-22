@@ -180,7 +180,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Aucun écart sur les deux corpus pour les deux moteurs, puis un même programme à boucle sur l'hôte et dans le noyau.
 
-**État.** EN_COURS depuis le 2026-12-22.
+**État.** EN_COURS depuis le 2026-12-22. Fait : format [NVC-2](NVC-2.md), témoins et corpus. Reste : analyse et interpréteur Rust, compilateur et machine virtuelle, noyau. Preuves au [journal](JOURNAL.md), entrée NOVA-09.
 
 ## CI-01 | Valider sur GitHub
 

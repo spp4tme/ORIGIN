@@ -106,7 +106,21 @@ La condition de `if` et de `while` est un booléen. `print` accepte les deux typ
 - `break` quitte la boucle la plus proche. `continue` passe tout de suite au calcul suivant de sa condition.
 - Une déclaration placée dans une boucle est refaite à chaque tour.
 
-Une boucle sans fin n'est pas une erreur du langage. Celui qui exécute le programme fixe un budget d'étapes, comme le fait déjà `nova exec`. Le compte exact des étapes viendra avec le prochain format de bytecode.
+Une boucle sans fin n'est pas une erreur du langage. Celui qui exécute le programme fixe un budget d'étapes.
+
+## Étapes
+
+Tous les moteurs comptent les mêmes étapes. Il y en a une pour :
+
+- chaque entier, booléen ou nom calculé ;
+- chaque opérateur, signe compris, après ses opérandes. Pour `&&` et `||`, après la partie gauche ;
+- chaque `let`, chaque affectation et chaque `print`, après son expression ;
+- chaque condition de `if`, de `else if` et de `while`, une fois calculée ;
+- chaque `break` et chaque `continue` ;
+- la fin d'un bloc de `while`, qui ramène à la condition ;
+- la fin d'un bloc suivi d'un `else`, qui mène après le choix.
+
+Si le budget est épuisé avant une étape, elle n'a pas lieu et le programme s'arrête avec l'erreur B301. Les affichages précédents restent acquis. `nova run` la signale au `while` en cours le plus intérieur, ou en `1:1` hors d'une boucle.
 
 ## Affichage
 
@@ -138,6 +152,7 @@ Codes ajoutés ou précisés. Les autres gardent le sens donné par NOVA-0.
 | N404 | Affectation d'une variable déclarée sans `mut` | Nom affecté |
 | N405 | Type inattendu | Élément qui impose le type : opérateur, `if`, `while` ou nom affecté |
 | N502 | Division par zéro | Opérateur |
+| B301 | Budget d'étapes épuisé | `while` en cours le plus intérieur, sinon `1:1` |
 
 - Une instruction qui commence par un nom est une affectation. Sans `=` juste après, c'est N302.
 - À l'intérieur d'un bloc, la fin du fichier est un `}` absent.

@@ -1,16 +1,19 @@
-"""Témoin NOVA-1 : exécution de la proposition, écrite depuis docs/NOVA-1.md seul.
+"""Témoin NOVA-1 : seconde implémentation du langage, écrite depuis docs/NOVA-1.md seul.
 
 Il vérifie les attentes du corpus, les bornes, puis la compatibilité avec NOVA-0 :
-un programme valide doit garder exactement son résultat. Il ne lance aucun
-exécutable. Python 3.8+, bibliothèque standard.
+un programme valide doit garder exactement son résultat. Il peut ensuite comparer
+le moteur Rust à lui-même. Python 3.8+, bibliothèque standard.
 
   py -3 outils/temoin_nova1.py
   py -3 outils/temoin_nova1.py --executer mon-programme.nova
+  py -3 outils/temoin_nova1.py --comparer target/release/nova.exe --essais 2000
 """
 import argparse
 import random
 import re
 import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import temoin_nova0 as nova0
@@ -31,7 +34,7 @@ TROMPEUR = re.compile("[\x00-\x08\x0a-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]")
 # De la priorité la plus faible à la plus forte.
 NIVEAUX = [{"||"}, {"&&"}, {"==", "!=", "<", "<=", ">", ">="}, {"+", "-"}, {"*", "/", "%"}]
 ENTIER, BOOLEEN = "entier", "booléen"
-TOURS = 100_000  # garde-fou du témoin, hors contrat : une boucle sans fin rend « sans fin »
+BUDGET = 10**7
 
 
 def decouper(texte):
@@ -141,7 +144,7 @@ class Analyse:
 
     def choix(self, debut):
         """Une suite de « else if » donne une seule liste de branches."""
-        branches, sinon = [(debut, self.expression(), self.bloc())], []
+        branches, sinon = [(debut, self.expression(), self.bloc())], None
         while self.est("else"):
             self.avancer()
             if not self.est("if"):
@@ -235,7 +238,7 @@ class Controle:
             for position, condition, corps in branches:
                 self.exiger(BOOLEEN, self.type_de(condition), position)
                 self.bloc(corps)
-            self.bloc(sinon)
+            self.bloc(sinon or [])
         return None
 
     @staticmethod
@@ -267,44 +270,69 @@ class Controle:
 class Execution:
     """Étape 5. Aucun nom n'en masque un autre : une seule table suffit."""
 
-    def __init__(self):
-        self.variables, self.sortie, self.tours = {}, [], 0
+    def __init__(self, budget):
+        self.variables, self.sortie, self.reste = {}, [], budget
+        self.boucle = 0  # place du « while » en cours, là où un budget épuisé est signalé
 
     def echouer(self, code, debut):
         raise Erreur(code, debut, "".join(self.sortie))
+
+    def compter(self):
+        """Une étape de plus, avant de faire ce qu'elle compte."""
+        if self.reste == 0:
+            self.echouer("B301", self.boucle)
+        self.reste -= 1
 
     def bloc(self, instructions):
         """Renvoie « break » ou « continue » si un saut interrompt le bloc."""
         for genre, debut, *reste in instructions:
             saut = None
             if genre in ("let", "affecter"):
-                self.variables[reste[0]] = self.calculer(reste[1])
+                valeur = self.calculer(reste[1])
+                self.compter()
+                self.variables[reste[0]] = valeur
             elif genre == "print":
                 valeur = self.calculer(reste[0])
+                self.compter()
                 self.sortie.append("%s\n" % (str(valeur).lower() if isinstance(valeur, bool) else valeur))
             elif genre == "if":
-                for _, condition, corps in reste[0]:
-                    if self.calculer(condition):
-                        saut = self.bloc(corps)
-                        break
-                else:
-                    saut = self.bloc(reste[1])
+                saut = self.choix(*reste)
             elif genre == "while":
-                while self.calculer(reste[0]):
-                    self.tours += 1
-                    if self.tours > TOURS:
-                        self.echouer("sans fin", debut)
-                    if self.bloc(reste[1]) == "break":
-                        break
+                self.boucler(debut, *reste)
             else:
+                self.compter()
                 saut = genre
             if saut:
                 return saut
         return None
 
+    def choix(self, branches, sinon):
+        for numero, (_, condition, corps) in enumerate(branches):
+            valeur = self.calculer(condition)
+            self.compter()
+            if valeur:
+                saut = self.bloc(corps)
+                if not saut and (numero + 1 < len(branches) or sinon is not None):
+                    self.compter()  # passe par-dessus la suite du choix
+                return saut
+        return self.bloc(sinon or [])
+
+    def boucler(self, debut, condition, corps):
+        exterieure, self.boucle = self.boucle, debut
+        while True:
+            valeur = self.calculer(condition)
+            self.compter()
+            saut = self.bloc(corps) if valeur else "break"
+            if saut == "break":
+                break
+            if not saut:
+                self.compter()  # revient à la condition
+        self.boucle = exterieure
+
     def calculer(self, calcul):
         pile = []
         for genre, valeur, debut, *droite in calcul:
+            self.compter()
             if genre == "valeur":
                 pile.append(valeur)
             elif genre == "nom":
@@ -335,7 +363,7 @@ class Execution:
         return resultat
 
 
-def evaluer(octets):
+def evaluer(octets, budget=BUDGET):
     """Renvoie (résultat, position, sortie) comme dans attendus.tsv."""
     if len(octets) > 65536:
         return "N101", "1:1", ""
@@ -347,7 +375,7 @@ def evaluer(octets):
     try:
         instructions = Analyse(decouper(texte)).suite("fin")
         Controle().bloc(instructions)
-        execution = Execution()
+        execution = Execution(budget)
         execution.bloc(instructions)
         return "ok", "-", "".join(execution.sortie)
     except Erreur as erreur:
@@ -424,19 +452,125 @@ def verifier_compatibilite(essais, graine):
     return ecarts
 
 
+def programme_au_hasard(alea):
+    """Programme NOVA-1, le plus souvent valide. Certaines boucles ne finissent jamais."""
+    visibles = []  # (nom, type, modifiable)
+    compteur = [0]
+
+    def nommer():
+        compteur[0] += 1
+        return "v%d" % compteur[0]
+
+    def valeur(genre, profondeur):
+        noms = [nom for nom, type_, _ in visibles if type_ == genre]
+        if profondeur > 0 and alea.random() < 0.3:
+            return "(" + calcul(genre, profondeur - 1) + ")"
+        if noms and alea.random() < 0.7:
+            return alea.choice(noms)
+        if genre == BOOLEEN:
+            return alea.choice(["true", "false"])
+        return str(alea.choice([0, 1, 1, 2, 3, 5, 7, 10]) if alea.random() < 0.95 else alea.choice([MAXIMUM, 2**32]))
+
+    def calcul(genre, profondeur):
+        if profondeur <= 0 or alea.random() < 0.3:
+            return ("" if alea.random() < 0.85 else "-" if genre == ENTIER else "!") + valeur(genre, profondeur)
+        if genre == ENTIER:
+            operateur, cote = alea.choice("++--**/%"), lambda: calcul(ENTIER, profondeur - 1)
+        elif alea.random() < 0.5:
+            operateur, cote = alea.choice(sorted(NIVEAUX[2])), lambda: calcul(ENTIER, profondeur - 2)
+        elif alea.random() < 0.3:
+            operateur, cote = alea.choice(["==", "!="]), lambda: valeur(BOOLEEN, profondeur - 1)
+        else:
+            operateur, cote = alea.choice(["&&", "||"]), lambda: calcul(BOOLEEN, profondeur - 1)
+        espace = alea.choice([" ", " ", "", "\n"])
+        return cote() + espace + operateur + espace + cote()
+
+    def bloc(niveau, boucle):
+        debut = len(visibles)
+        lignes = [instruction(niveau, boucle) for _ in range(alea.randint(0, 4 - niveau))]
+        del visibles[debut:]
+        return "{\n" + "".join(lignes) + "}"
+
+    def instruction(niveau, boucle):
+        choix, genre = alea.random(), alea.choice([ENTIER, ENTIER, BOOLEEN])
+        modifiables = [(nom, type_) for nom, type_, modifiable in visibles if modifiable]
+        if boucle and choix < 0.12:
+            return alea.choice(["break;", "continue;"]) + "\n"
+        if modifiables and choix < 0.35:
+            nom, genre = alea.choice(modifiables)
+            return "%s = %s;\n" % (nom, calcul(genre, 3))
+        if niveau < 3 and choix < 0.5:
+            texte = "if %s %s" % (calcul(BOOLEEN, 2), bloc(niveau + 1, boucle))
+            while alea.random() < 0.3:
+                texte += " else if %s %s" % (calcul(BOOLEEN, 2), bloc(niveau + 1, boucle))
+            return texte + (" else " + bloc(niveau + 1, boucle) if alea.random() < 0.5 else "") + "\n"
+        if niveau < 3 and choix < 0.6:
+            if alea.random() < 0.2:
+                return "while %s %s\n" % (calcul(BOOLEEN, 2), bloc(niveau + 1, True))
+            nom = nommer()
+            visibles.append((nom, ENTIER, True))
+            tours, corps = alea.randint(0, 6), bloc(niveau + 1, True)[2:]
+            return "let mut {0} = 0;\nwhile {0} < {1} {{\n{0} = {0} + 1;\n{2}\n".format(nom, tours, corps)
+        if choix < 0.8:
+            texte, nom, modifiable = calcul(genre, 3), nommer(), alea.random() < 0.6
+            visibles.append((nom, genre, modifiable))
+            return "let %s%s = %s;\n" % ("mut " if modifiable else "", nom, texte)
+        return "print(%s);%s\n" % (calcul(genre, 3), alea.choice(["", "", " // note"]))
+
+    texte = "".join(instruction(0, False) for _ in range(alea.randint(1, 7)))
+    if alea.random() < 0.3:
+        for _ in range(alea.randint(1, 2)):
+            i = alea.randint(0, len(texte))
+            morceau = alea.choice(list(" \n();{}=+-*/%<>!&|0a_é") + [
+                "let ", "mut ", "if ", "else ", "while ", "break;", "continue;", "true", "==", "&&", "//", "v1 = 1;"])
+            texte = texte[:i] + morceau + texte[i + alea.randint(0, 2):]
+    return (texte.replace("\n", "\r\n") if alea.random() < 0.1 else texte).encode("utf-8")
+
+
+def comparer_moteur(binaire, essais, graine, budget):
+    """Compare « nova run » au témoin, sur autant d'anciens programmes que de nouveaux."""
+    alea = random.Random(graine)
+    programmes = [alea.choice((nova0.programme_au_hasard, programme_au_hasard))(alea) for _ in range(essais)]
+
+    def essayer(numero):
+        octets, fichier = programmes[numero], Path(dossier, "essai-%d.nova" % numero)
+        fichier.write_bytes(octets)
+        attendu = evaluer(octets, budget)
+        attendu += (0 if attendu[0] == "ok" else 4 if attendu[0][:2] in ("N5", "B3") else 1,)
+        return attendu, nova0.lancer(binaire, "run", "--budget", budget, fichier)
+
+    ecarts, comptes = 0, {}
+    with tempfile.TemporaryDirectory() as dossier, ThreadPoolExecutor(4) as ensemble:
+        for numero, (attendu, obtenu) in enumerate(ensemble.map(essayer, range(essais))):
+            comptes[attendu[0]] = comptes.get(attendu[0], 0) + 1
+            if obtenu != attendu:
+                ecarts += 1
+                if ecarts <= 5:
+                    print("ÉCART essai %d, graine %d\n  source  %r\n  témoin  %r\n  moteur  %r"
+                          % (numero, graine, programmes[numero], attendu, obtenu))
+    print("Comparaison : %d programmes, graine %d, budget %d, %d écart(s)." % (essais, graine, budget, ecarts))
+    print("Répartition :", ", ".join("%s %d" % c for c in sorted(comptes.items())))
+    return ecarts
+
+
 def main():
-    options = argparse.ArgumentParser(description="Témoin de la proposition NOVA-1.")
+    options = argparse.ArgumentParser(description="Témoin indépendant de NOVA-1.")
     options.add_argument("--executer", metavar="FICHIER", help="programme NOVA-1 à essayer")
+    options.add_argument("--comparer", metavar="BINAIRE", help="exécutable nova à éprouver")
+    options.add_argument("--budget", type=int, help="nombre d'étapes accordées")
     options.add_argument("--essais", type=int, default=2000)
     options.add_argument("--graine", type=int, default=1)
     choix = options.parse_args()
     if choix.executer:
-        code, position, sortie = evaluer(Path(choix.executer).read_bytes())
+        budget = BUDGET if choix.budget is None else choix.budget
+        code, position, sortie = evaluer(Path(choix.executer).read_bytes(), budget)
         print(sortie, end="")
         if code != "ok":
             print("%s:%s: erreur[%s]" % (choix.executer, position, code), file=sys.stderr)
-        return 0 if code == "ok" else 1 if code[:2] in ("N1", "N2", "N3", "N4") else 4
+        return 0 if code == "ok" else 4 if code[:2] in ("N5", "B3") else 1
     ecarts = verifier_corpus() + verifier_bornes() + verifier_compatibilite(choix.essais, choix.graine)
+    if choix.comparer:
+        ecarts += comparer_moteur(choix.comparer, choix.essais, choix.graine, choix.budget or 2000)
     return 1 if ecarts else 0
 
 
