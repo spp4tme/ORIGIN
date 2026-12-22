@@ -95,7 +95,7 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Choix.** Huit instructions à opérandes de taille fixe, une pile, des variables écrites une seule fois et dans l'ordre. Un parcours unique prouve que la pile, les variables et les positions sont cohérentes. Contrat dans [NVC-1](NVC-1.md).
 - **Écarté.** Des entiers de taille variable, plus compacts mais avec plusieurs écritures possibles du même nombre. Des positions mêlées aux instructions, qui auraient alourdi le code exécuté. Une somme cryptographique : le CRC-32 suffit contre une corruption, et le contrôle du code protège du reste.
 - **Conséquences.** Conditions, boucles et fonctions demanderont des sauts, donc une version 2 du format et un contrôle plus riche. Un fichier de version inconnue est refusé, il suffit de recompiler le source.
-- **À revoir** avec NOVA-06.
+- **À revoir** avec NOVA-09, qui apportera les sauts.
 
 ## D-013 | Adopté le 2026-12-22 | Le banc d'EVE est en Python, avec un moteur interchangeable
 
@@ -128,3 +128,17 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Écarté.** Imposer le même dossier sur toutes les machines. Recopier la machine virtuelle dans le noyau.
 - **Conséquences.** Un seul `Cargo.lock`. Les commandes lancées à la racine ignorent toujours le noyau, sauf `cargo fmt`, qui le met aussi en forme. L'option `--workspace` l'inclut et échoue : ne pas l'utiliser.
 - **À revoir si** Cargo permet un jour de fixer la cible et la gestion des paniques paquet par paquet.
+
+## D-017 | Proposé le 2026-12-22 | NOVA-1 : décider et répéter
+
+- **Problème.** NOVA-0 ne sait ni choisir ni répéter. EVE n'a donc presque rien à apprendre, et aucun composant du système ne peut s'écrire en NOVA.
+- **Choix proposés.** Contrat complet dans [NOVA-1](NOVA-1.md). Points à confirmer par Anthony :
+  1. `&&`, `||` et `!` plutôt que `and`, `or` et `not`. Ces mots ne sont pas réservés : en faire des mots clés casserait des programmes valides.
+  2. Un bloc ne redéclare pas un nom visible. C'est plus strict que Rust, mais un nom désigne toujours une seule chose.
+  3. Deux types, l'entier et le booléen, jamais écrits et jamais convertis.
+  4. Division arrondie vers zéro, comme le processeur et Rust. Python arrondit vers le bas.
+  5. Aucune limite de durée dans le langage. Le budget appartient à celui qui exécute.
+  6. Caractères invisibles interdits dans les commentaires. Une personne qui relit voit ce qui s'exécute.
+- **Écarté.** Attendre les fonctions pour tout livrer d'un coup. Élargir NOVA-0, dont le corpus doit rester figé.
+- **Conséquences.** Un programme NOVA-0 valide garde son résultat. Le format `.nvc` demandera des sauts, donc une version 2.
+- **Adoption** par Anthony, après relecture. Aucun moteur Rust n'est écrit avant.

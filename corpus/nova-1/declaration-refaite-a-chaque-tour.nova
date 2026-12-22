@@ -1,0 +1,7 @@
+let mut i = 0;
+while i < 3 {
+    let mut double = i;
+    double = double * 2;
+    print(double);
+    i = i + 1;
+}

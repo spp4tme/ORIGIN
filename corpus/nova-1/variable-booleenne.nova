@@ -1,0 +1,5 @@
+let pret = 3 > 2;
+print(pret);
+let mut fini = false;
+fini = !fini;
+print(fini && pret);

@@ -1,0 +1,10 @@
+// Somme des multiples de 3 inférieurs à 10.
+let mut somme = 0;
+let mut n = 1;
+while n < 10 {
+    if n % 3 == 0 {
+        somme = somme + n;
+    }
+    n = n + 1;
+}
+print(somme);

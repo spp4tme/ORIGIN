@@ -157,4 +157,4 @@ Les cas aux limites de taille et de nombre de variables sont fabriqués par les 
 
 ## Volontairement absent
 
-Signe unaire (`-5` s'écrit `0 - 5`), division, commentaires, textes, booléens, conditions, boucles, fonctions, modification d'une variable, lecture d'une entrée. Toutes ces écritures sont refusées aujourd'hui, ce qui permet de les ajouter plus tard sans changer le sens d'un programme valide.
+Signe unaire (`-5` s'écrit `0 - 5`), division, commentaires, textes, booléens, conditions, boucles, fonctions, modification d'une variable, lecture d'une entrée. Toutes ces écritures sont refusées aujourd'hui, ce qui permet de les ajouter plus tard sans changer le sens d'un programme valide. La [proposition NOVA-1](NOVA-1.md) en ajoute une partie.

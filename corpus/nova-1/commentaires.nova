@@ -1,0 +1,4 @@
+// Une ligne entière
+print(1); // en fin de ligne
+// print(9);
+print(2); // sans saut de ligne final

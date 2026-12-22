@@ -1,0 +1,1 @@
+if false { let a = 1; print(a); } else { let a = 2; print(a); }

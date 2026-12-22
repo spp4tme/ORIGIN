@@ -1,0 +1,8 @@
+let mut a = 1071;
+let mut b = 462;
+while b != 0 {
+    let r = a % b;
+    a = b;
+    b = r;
+}
+print(a);

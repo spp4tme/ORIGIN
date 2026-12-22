@@ -1,0 +1,199 @@
+cas	resultat	position	sortie	intention
+commentaires	ok	-	1\n2\n	Un commentaire va jusqu'à la fin de la ligne ou du fichier
+commentaire-vide	ok	-	1\n	Commentaire sans texte, y compris en fin de fichier
+commentaire-entre-jetons	ok	-	42\n	Un commentaire sépare les jetons comme un espace
+commentaire-crlf	ok	-	1\n	Fins de ligne CRLF, tabulation et caractères hors ASCII dans un commentaire
+commentaire-double	ok	-	3\n	Deux barres dans un commentaire n'ont pas de rôle
+commentaire-apres-division	ok	-	3\n	Une division suivie d'un commentaire
+commentaire-caracteres-voisins	ok	-	1\n	Voisins immédiats des caractères interdits, tous permis
+commentaire-retour-chariot-seul	N201	1:5	-	Un CR isolé cacherait la suite de la ligne
+commentaire-caractere-nul	N201	1:4	-	Premier caractère de commande
+commentaire-limite-1f	N201	1:4	-	Dernier caractère de commande avant l'espace
+commentaire-couleur-de-terminal	N201	1:5	-	Une séquence de terminal peut masquer du texte
+commentaire-limite-7f	N201	1:4	-	Début de la seconde plage de caractères de commande
+commentaire-limite-9f	N201	1:4	-	Fin de la seconde plage de caractères de commande
+commentaire-separateur-de-ligne	N201	1:5	-	Un éditeur afficherait une nouvelle ligne de code
+commentaire-marque-de-direction	N201	1:5	-	Une marque de direction inverse l'affichage
+commentaire-debut-d-isolat	N201	1:4	-	Début de la seconde plage de marques
+commentaire-fin-d-isolat	N201	1:4	-	Fin de la seconde plage de marques
+commentaire-de-bloc-absent	N301	1:1	-	Il n'y a pas de commentaire sur plusieurs lignes
+marque-hors-commentaire	N201	1:7	-	Hors commentaire, une marque reste un caractère inattendu
+esperluette-seule	N201	1:12	-	Un & isolé n'est pas un jeton
+barre-verticale-seule	N201	1:12	-	Un | isolé n'est pas un jeton
+operateurs-colles	ok	-	false\ntrue\ntrue\nfalse\ntrue\n	Découpage au plus long, sans aucun espace
+triple-egal	N303	1:11	-	=== donne == puis =
+inferieur-puis-egal	N303	1:11	-	< = fait deux jetons
+exclamation-puis-egal	N302	1:8	-	! = fait deux jetons, et ! ne suit pas une valeur
+point-d-insertion-avant-un-commentaire	N302	1:9	-	Un commentaire ne déplace pas le point d'insertion
+fin-de-fichier-apres-un-commentaire	N302	1:10	-	Même règle à la fin du fichier
+noms-proches-des-mots-reserves	ok	-	3\ntrue\n2\n	Un nom peut commencer comme un mot réservé
+signe-devant-une-valeur	ok	-	-7\n-14\n7\n-5\n-5\n	Signe devant un nom, un entier et une parenthèse
+signe-avant-produit	ok	-	-9223372036854775808\n	Le signe s'applique avant le produit, qui déborderait sinon
+signes-parentheses	ok	-	5\ntrue\n	Un second signe demande une parenthèse
+double-signe	N303	1:8	-	Un seul signe devant une valeur
+double-negation	N303	1:8	-	Une seule négation devant une valeur
+signe-puis-negation	N303	1:8	-	Un seul signe, quel qu'il soit
+signe-sans-valeur	N303	1:8	-	Un signe attend une valeur
+oppose-du-minimum	N501	3:7	-9223372036854775808\n	Le plus petit entier n'a pas d'opposé
+minimum-ecrit-directement	N203	1:8	-	Un entier est lu avant son signe
+quotient-vers-zero	ok	-	3\n-3\n-3\n3\n	Quotient arrondi vers zéro
+reste-signe-du-divise	ok	-	1\n-1\n1\n-1\n	Le reste a le signe du nombre divisé
+division-par-zero	N502	2:9	1\n	Division par zéro, affichages précédents conservés
+reste-par-zero	N502	1:9	-	Le reste aussi demande un diviseur non nul
+zero-divise-par-zero	N502	1:9	-	Zéro ne fait pas exception
+quotient-du-minimum	N501	2:9	-	Seul quotient qui sort de l'intervalle
+reste-du-minimum	ok	-	0\n-4611686018427387904\n-8\n	Le reste du plus petit entier par -1 vaut 0
+division-de-gauche-a-droite	ok	-	2\n50\n1\n9\n4\n6\n	Même priorité que le produit, de gauche à droite
+division-gauche-calculee-dabord	N501	1:27	-	Le produit échoue avant la division
+division-droite-calculee-dabord	N501	1:32	-	Le diviseur est calculé avant la division
+comparaisons	ok	-	true\nfalse\nfalse\ntrue\ntrue\nfalse\nfalse\nfalse\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\ntrue\nfalse\n	Les six comparaisons, avant, pendant et après l'égalité
+comparaisons-aux-bornes	ok	-	true\nfalse\ntrue\nfalse\n	Comparer n'est pas soustraire
+egalite-de-booleens	ok	-	true\nfalse\ntrue\nfalse\n	Égalité entre booléens
+calcul-avant-comparaison	ok	-	true\ntrue\ntrue\n	Le calcul passe avant la comparaison
+comparaison-parenthesee	ok	-	true\ntrue\n	Une comparaison entre parenthèses est une valeur
+comparaisons-enchainees	N302	1:12	-	Une comparaison ne s'enchaîne pas
+egalites-enchainees	N302	1:19	-	Une égalité ne s'enchaîne pas non plus
+table-et	ok	-	true\nfalse\nfalse\nfalse\n	Table de &&
+table-ou	ok	-	true\ntrue\ntrue\nfalse\n	Table de ||
+table-non	ok	-	false\ntrue\n	Table de !
+et-avant-ou	ok	-	true\nfalse\ntrue\n	&& passe avant ||
+non-avant-et	ok	-	false\ntrue\n	! passe avant &&
+comparaison-avant-et	ok	-	true\ntrue\n	La comparaison passe avant && et ||
+partie-droite-ignoree	ok	-	false\ntrue\n	La partie droite n'est pas calculée si la gauche suffit
+partie-droite-ignoree-en-chaine	ok	-	true\ntrue\nfalse\n	Même règle dans une suite de && et ||
+partie-droite-du-et-calculee	N502	2:20	-	La partie droite de && est calculée si la gauche est vraie
+partie-droite-du-ou-calculee	N502	2:20	-	La partie droite de || est calculée si la gauche est fausse
+variable-booleenne	ok	-	true\ntrue\n	Un booléen se range dans une variable
+type-booleen-a-droite	N405	1:9	-	+ demande deux entiers
+type-booleen-a-gauche	N405	1:12	-	* demande deux entiers
+type-soustraction	N405	1:12	-	- demande deux entiers
+type-division	N405	1:9	-	/ demande deux entiers, le type passe avant le calcul
+type-reste	N405	1:13	-	% demande deux entiers
+type-oppose-d-un-booleen	N405	1:7	-	Le signe demande un entier
+type-negation-d-un-entier	N405	1:7	-	! demande un booléen
+type-et-a-gauche	N405	1:9	-	&& demande un booléen à gauche
+type-et-a-droite	N405	1:12	-	&& demande un booléen à droite
+type-ou-a-gauche	N405	1:9	-	|| demande un booléen à gauche
+type-ou-a-droite	N405	1:12	-	|| demande un booléen à droite, même ignoré
+type-ordre-de-booleens	N405	1:12	-	Les booléens ne sont pas ordonnés
+type-ordre-large-de-booleens	N405	1:12	-	Même règle pour >=
+type-egalite-melangee	N405	1:9	-	Un entier n'est jamais comparé à un booléen
+type-difference-melangee	N405	1:13	-	Même règle pour !=
+type-condition-if	N405	1:1	-	La condition de if est un booléen
+type-condition-else-if	N405	1:19	-	Même règle pour else if
+type-condition-while	N405	1:1	-	La condition de while est un booléen
+type-entier-dans-un-booleen	N405	2:1	-	Une variable garde son type
+type-booleen-dans-un-entier	N405	2:1	-	Une variable garde son type
+type-d-une-variable	N405	2:9	-	La variable prend le type de sa première valeur
+type-avant-execution	N405	2:9	-	Aucun affichage si un type est refusé plus loin
+type-dans-un-bloc-jamais-execute	N405	1:20	-	Tout le source est contrôlé
+type-dans-une-partie-ignoree	N405	1:18	-	Une partie jamais calculée est contrôlée
+nom-avant-type	N401	1:14	-	Les opérandes sont contrôlés avant l'opérateur
+nom-avant-type-du-et	N401	1:12	-	Même règle pour &&
+type-avant-nom-suivant	N405	1:9	-	Noms et types suivent l'ordre du source
+type-operande-gauche-dabord	N405	1:10	-	L'opérande gauche est contrôlé en premier
+type-du-calcul-avant-affectation	N405	2:10	-	L'expression est contrôlée avant l'accord avec la variable
+nom-affecte-avant-expression	N404	2:1	-	Le nom affecté est contrôlé avant l'expression
+expression-avant-type-affecte	N401	2:9	-	L'expression est contrôlée avant l'accord avec la variable
+condition-avant-son-type	N401	1:8	-	La condition est contrôlée avant son type
+type-de-condition-avant-le-bloc	N405	1:1	-	Le type de la condition est contrôlé avant le bloc
+else-controle-apres-le-bloc	N401	1:17	-	Les blocs sont contrôlés dans l'ordre
+affichage-des-deux-types	ok	-	1\ntrue\nfalse\n	print accepte un entier ou un booléen
+variable-modifiable	ok	-	9\n-1\n	L'expression utilise l'ancienne valeur
+mut-sans-affectation	ok	-	5\n	Une variable modifiable peut ne jamais changer
+copie-independante	ok	-	1\n2\n	Une variable reçoit une valeur, pas un lien
+affectation-inconnue	N401	1:1	-	Affecter ne déclare pas
+affectation-avant-declaration	N401	1:1	-	La déclaration doit précéder
+affectation-sans-mut-dans-un-bloc	N404	2:11	-	Une variable fixe le reste dans un bloc
+mut-sans-nom	N304	1:9	-	Un nom suit mut
+mut-mot-reserve	N304	1:9	-	Un mot réservé n'est pas un nom
+mut-deux-fois	N304	1:9	-	mut ne se répète pas
+mut-sans-let	N301	1:1	-	mut ne commence pas une instruction
+nom-seul	N302	2:2	-	Un nom en tête demande une affectation
+comparaison-comme-instruction	N302	2:2	-	== n'est pas une affectation
+affectation-abregee	N302	2:2	-	+= n'existe pas
+affectation-sans-valeur	N303	2:5	-	Une affectation demande une expression
+affectation-sans-point-virgule	N302	2:6	-	Point-virgule obligatoire
+affectation-double	N302	3:6	-	Une affectation n'est pas une valeur
+declaration-sans-valeur	N302	1:10	-	Une variable a toujours une première valeur
+affectation-depuis-un-bloc	ok	-	2\n	Un bloc modifie une variable extérieure
+portee-bloc-interieur	ok	-	4\n	Une variable de bloc est visible dans un bloc intérieur
+portee-apres-le-bloc	N401	2:7	-	Une variable disparaît à la fin de son bloc
+portee-blocs-separes	ok	-	1\ntrue\n	Deux blocs séparés réutilisent un nom, avec un autre type
+portee-nom-libere	ok	-	1\n2\n	Un nom redevient libre après son bloc
+portee-des-deux-branches	ok	-	2\n	Les deux branches sont des blocs séparés
+portee-branche-vers-else	N401	1:38	-	else ne voit pas les variables du premier bloc
+masquage-refuse	N402	2:15	-	Un bloc ne redéclare pas un nom visible
+masquage-refuse-plus-profond	N402	2:28	-	Même règle à deux niveaux
+redeclaration-modifiable	N402	2:5	-	mut n'autorise pas une seconde déclaration
+condition-sans-variable-du-bloc	N401	1:7	-	La condition ne voit pas les variables du bloc
+declaration-refaite-a-chaque-tour	ok	-	0\n2\n4\n	Une déclaration est refaite à chaque tour
+if-seul	ok	-	1\n3\n	Bloc exécuté seulement si la condition est vraie
+if-else	ok	-	1\n4\n	Une seule des deux branches est exécutée
+else-if-premier-vrai	ok	-	20\n0\n	Seule la première condition vraie compte
+else-if-troisieme	ok	-	30\n0\n	Les conditions sont essayées dans l'ordre
+else-if-dernier-else	ok	-	40\n0\n	else final si aucune condition n'est vraie
+else-if-sans-else	ok	-	0\n	Rien si aucune condition n'est vraie
+else-if-condition-ignoree	ok	-	1\n	Une condition n'est pas calculée après une branche choisie
+blocs-vides	ok	-	1\n	Un bloc peut être vide
+condition-parenthesee	ok	-	1\n	Les parenthèses de condition sont facultatives
+blocs-colles	ok	-	1\n3\n	Aucun espace nécessaire autour des accolades
+bloc-sur-plusieurs-lignes	ok	-	1\n	Les fins de ligne ne comptent pas
+boucle-compte	ok	-	0\n1\n2\n9\n	Boucle qui compte puis s'arrête
+boucle-jamais-commencee	ok	-	2\n	La condition est calculée avant le premier tour
+boucle-quittee	ok	-	0\n1\n2\n3\n	break quitte la boucle tout de suite
+boucle-continue	ok	-	1\n3\n5\n	continue passe au tour suivant
+continue-recalcule-la-condition	ok	-	2\n	continue repasse par la condition
+boucles-imbriquees-break	ok	-	0\n1\n10\n11\n	break ne quitte que la boucle la plus proche
+boucles-imbriquees-continue	ok	-	11\n13\n21\n23\n	continue ne vise que la boucle la plus proche
+break-apres-une-boucle-interieure	ok	-	2\n	Après une boucle intérieure, break vise la boucle extérieure
+break-dans-un-else	ok	-	2\n	break dans un else quitte la boucle
+break-dans-un-else-if	ok	-	3\n	break dans un else if quitte la boucle
+continue-dans-un-else	ok	-	2\n4\n	continue dans un else passe au tour suivant
+code-apres-break	ok	-	2\n	Un code jamais atteint est accepté
+code-jamais-atteint-controle	N401	1:27	-	Un code jamais atteint est contrôlé
+debordement-dans-une-boucle	N501	4:11	4611686018427387904\n	Erreur au second tour, affichages conservés
+division-par-zero-dans-une-boucle	N502	3:13	3\n6\n	Erreur au troisième tour, affichages conservés
+exemple-du-contrat	ok	-	18\n	Exemple de docs/NOVA-1.md, 3 + 6 + 9
+euclide	ok	-	21\n	Plus grand diviseur commun de 1071 et 462
+nombres-premiers	ok	-	2\n3\n5\n7\n11\n13\n17\n19\n	Nombres premiers inférieurs à 20
+suite-de-syracuse	ok	-	3\n10\n5\n16\n8\n4\n2\n1\n	Choix à l'intérieur d'une boucle
+accolade-ouvrante-absente	N302	1:8	-	Accolade obligatoire après la condition
+accolade-fermante-absente	N302	1:20	-	Bloc non refermé à la fin du fichier
+accolade-fermante-absente-bloc-vide	N302	1:13	-	Bloc vide non refermé
+accolade-fermante-en-trop	N301	2:1	-	Accolade sans bloc ouvert
+accolade-absente-apres-else	N302	1:17	-	else demande un bloc ou un if
+else-seul	N301	1:1	-	else sans if
+else-apres-une-instruction	N301	3:1	-	else suit immédiatement le bloc
+else-apres-while	N301	1:17	-	while n'a pas de else
+else-deux-fois	N301	1:22	-	Un seul else
+if-sans-condition	N303	1:4	-	if demande une condition
+while-sans-condition	N303	1:7	-	while demande une condition
+else-if-sans-condition	N303	1:21	-	else if demande une condition
+break-hors-boucle	N307	1:1	-	break demande une boucle
+continue-hors-boucle	N307	1:11	-	Un if n'est pas une boucle
+break-apres-la-boucle	N307	2:1	-	La boucle est terminée
+break-hors-boucle-sans-point-virgule	N307	1:1	-	N307 est signalée dès le mot lu
+break-sans-point-virgule	N302	1:19	-	Point-virgule obligatoire après break
+break-avec-valeur	N302	1:19	-	break ne porte pas de valeur
+break-dans-la-condition	N303	1:7	-	break n'est pas une valeur
+bloc-seul	N301	1:1	-	Un bloc n'existe pas seul
+point-virgule-apres-un-bloc	N301	1:12	-	Un bloc ne se termine pas par un point-virgule
+expression-comme-instruction	N301	1:11	-	Une valeur seule n'est pas une instruction
+affectation-dans-une-condition	N302	2:5	-	= n'est pas ==
+parenthese-absente-dans-une-condition	N302	1:10	-	Parenthèse non refermée avant le bloc
+for-reserve	N301	1:1	-	for est réservé, sans rôle
+fn-reserve	N301	1:1	-	fn est réservé, sans rôle
+return-reserve	N301	1:11	-	return est réservé, sans rôle
+syntaxe-avant-noms	N307	2:1	-	Toute la syntaxe est contrôlée avant les noms
+commentaire-avant-syntaxe	N201	2:4	-	Tous les jetons sont contrôlés avant la syntaxe
+blocs-64	ok	-	1\n	64 blocs imbriqués, la limite
+blocs-65	N306	1:649	-	65 blocs imbriqués
+blocs-a-la-suite	ok	-	1\n	Un bloc refermé ne compte plus
+else-if-200	ok	-	199\n	Une suite de else if n'ajoute aucun niveau
+negations-64	ok	-	true\n	64 parenthèses précédées d'une négation
+negations-65	N305	1:136	-	65 parenthèses dans un calcul booléen
+nova-0/division-absente	ok	-	42\n	La division existe
+nova-0/moins-unaire	ok	-	-5\n	Le signe devant une valeur existe
+nova-0/mot-reserve-dans-expression	ok	-	true\n	true est une valeur
+nova-0/affectation-sans-let	N404	2:1	-	L'affectation existe, la variable est fixe

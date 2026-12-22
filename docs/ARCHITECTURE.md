@@ -38,6 +38,7 @@ Trois façons d'exécuter, à ne pas confondre :
 | VM NOVA | Octets `.nvc` et mémoire prêtée par l'appelant | Valeurs affichées ou erreur | `crates/nova-vm` | Compilée, NON TESTÉE (NOVA-05) |
 | Commande `nova` | Arguments et fichiers | Sorties, diagnostics, code de retour | `crates/nova` | Compilée, NON TESTÉE (NOVA-03) |
 | Témoin NOVA-0 | Corpus ou programmes au hasard | Écarts avec les attentes ou le moteur | `outils/temoin_nova0.py` | Existe |
+| Témoin NOVA-1 | Programmes de la [proposition NOVA-1](NOVA-1.md) | Résultat, écarts avec les attentes et avec NOVA-0 | `outils/temoin_nova1.py` | Testé, aucun moteur Rust (NOVA-08) |
 | Témoin NVC-1 | Corpus ou programmes au hasard | Écarts avec le format ou la machine virtuelle | `outils/temoin_nvc.py` | Existe |
 | Correcteur EVE | Fragment candidat, exercice, moteur au choix | Verdict motivé | `eve/banc.py`, [contrat](BANC-EVE.md) | Testé avec les témoins, pas encore avec `nova` (EVE-01) |
 | Générateur EVE | Consigne publique | Fragment candidat | À définir | Prévu, EVE-02 |

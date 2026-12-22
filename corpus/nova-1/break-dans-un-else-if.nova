@@ -1,0 +1,6 @@
+let mut i = 0;
+while true {
+    i = i + 1;
+    if i < 3 { } else if i == 3 { break; } else { print(0); }
+}
+print(i);

@@ -17,7 +17,9 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | EVE-02 | ATTENTE | EVE-01, NOVA-05 | Première génération locale isolée et résultats de référence | non | non | non | non |
 | EVE-03 | ATTENTE | EVE-02 | Expérience d’adaptation avec comparaison indépendante | non | non | non | non |
 | INT-02 | ATTENTE | INT-01, EVE-02 | Candidat réellement généré puis exécuté et contrôlé dans la VM | non | non | non | non |
-| NOVA-06 | ATTENTE | NOVA-05 | Fonctions, types, modules et sémantique mémoire à décomposer | non | non | non | non |
+| NOVA-08 | VALIDE | NOVA-01 | Proposition de contrat NOVA-1 (types, conditions, boucles) éprouvée par un témoin | oui | - | oui | oui |
+| NOVA-09 | ATTENTE | NOVA-08, NOVA-05 | Interpréteur, compilateur, format et machine virtuelle pour NOVA-1 | non | non | non | non |
+| NOVA-06 | ATTENTE | NOVA-09 | Fonctions, types composés, modules et mémoire, à décomposer | non | non | non | non |
 | NOVA-07 | ATTENTE | NOVA-06 | Compilation native et reconstruction du compilateur en NOVA | non | non | non | non |
 | SYS-01 | ATTENTE | OS-02 | Temps, mémoire, tâches et isolation à décomposer | non | non | non | non |
 | SYS-02 | ATTENTE | SYS-01, INT-01 | Console, fichiers, shell et programmes utilisateurs | non | non | non | non |
@@ -154,3 +156,27 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 **Preuve.** 42 puis 63 affichés par le noyau, sur deux images reconstruites, avec l'empreinte du `.nvc` compilé. Même erreur que sur l'hôte pour les deux autres. Le programme tourne avec les droits du noyau : ce lot ne prouve aucune isolation.
 
 **État.** A_VALIDER le 2026-12-22. Lecture et exécution d'un `.nvc` dans `kernel/`, épreuve complète `outils/integration.py`. Compilé et contrôlé avec le noyau de contrôle (D-014). L'enchaînement est testé sur PC-A avec un noyau témoin en Python : 4 programmes, et 9 défauts plantés tous reconnus. Le vrai noyau n'a rien exécuté. À lancer : V-08 de la [validation à domicile](VALIDATION_MAISON.md).
+
+## NOVA-08 | Proposer le contrat de NOVA-1
+
+**But.** Donner à NOVA de quoi décider et répéter, sans changer un seul programme déjà valide. Le contrat est éprouvé avant d'écrire un moteur.
+
+1. Écrire la proposition : grammaire, types, portée des noms, calculs, erreurs et bornes. Signaler les choix qu'Anthony doit confirmer.
+2. Écrire les cas de référence à la main, puis un témoin Python tiré du seul contrat.
+3. Rejouer le corpus NOVA-0 et des programmes au hasard avec les deux témoins. Planter des défauts dans le nouveau témoin pour mesurer la qualité du corpus.
+
+**Preuve.** Le témoin donne les résultats écrits d'avance, tout programme NOVA-0 valide garde son résultat, et le corpus remarque chaque défaut planté. Aucun moteur Rust n'est modifié.
+
+**État.** VALIDE le 2026-12-22 comme proposition éprouvée, voir l'entrée NOVA-08 du [journal](JOURNAL.md). Livrés : [proposition NOVA-1](NOVA-1.md), 198 cas dans `corpus/nova-1`, témoin `outils/temoin_nova1.py`. Le contrat lui-même attend l'accord d'Anthony (D-017).
+
+## NOVA-09 | Exécuter NOVA-1
+
+**But.** Donner conditions et boucles aux deux moteurs, puis au noyau.
+
+1. Étendre l'analyse et l'interpréteur. Passer les corpus NOVA-0 et NOVA-1.
+2. Écrire la version 2 du format `.nvc` : sauts, hauteur de pile contrôlée à chaque arrivée, compte des étapes. Décider du sort des fichiers de version 1.
+3. Étendre le compilateur et la machine virtuelle. Comparer les moteurs et le témoin sur des programmes au hasard, boucles sans fin comprises.
+
+**Preuve.** Aucun écart sur les deux corpus pour les deux moteurs, puis un même programme à boucle sur l'hôte et dans le noyau.
+
+**État.** ATTENTE. Demande l'accord d'Anthony sur D-017 et la validation de NOVA-02 à NOVA-05.

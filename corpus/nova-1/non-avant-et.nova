@@ -1,0 +1,2 @@
+print(!false && false);
+print(!(false && false));

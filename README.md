@@ -48,13 +48,16 @@ Ces résultats sont ceux qu'impose le contrat du langage. L'exécutable n'a pas 
 
 ## Ce que NOVA sait faire
 
-NOVA-0 connaît les entiers de 64 bits, les variables qui ne changent pas, `+`, `-`, `*`, les parenthèses et `print`. Un calcul qui déborde est une erreur, jamais un résultat faux. Conditions, boucles et fonctions viendront ensuite. Les règles complètes sont dans [le contrat NOVA-0](docs/NOVA-0.md).
+NOVA-0 connaît les entiers de 64 bits, les variables qui ne changent pas, `+`, `-`, `*`, les parenthèses et `print`. Un calcul qui déborde est une erreur, jamais un résultat faux. Les règles complètes sont dans [le contrat NOVA-0](docs/NOVA-0.md).
+
+Les conditions et les boucles sont décrites dans [la proposition NOVA-1](docs/NOVA-1.md). La commande `nova` ne les connaît pas encore. Les fonctions viendront ensuite.
 
 ## État
 
 | Composant | Développé | Compilé | Vérifié statiquement | Testé | Situation |
 | --- | --- | --- | --- | --- | --- |
 | Contrat NOVA-0, corpus et témoin Python | oui | sans objet | oui | oui | Acquis |
+| Proposition NOVA-1, corpus et témoin Python | oui | sans objet | oui | oui | À relire par Anthony |
 | Interpréteur NOVA et commande `nova` | oui | oui | oui | non | En attente de validation à domicile |
 | Format `.nvc`, corpus et témoin Python | oui | sans objet | oui | oui | Acquis |
 | Compilateur vers `.nvc` | oui | oui | oui | non | En attente de validation à domicile |
@@ -72,7 +75,7 @@ Le détail par lot est dans [le registre](docs/TACHES.md). Les tests à lancer s
 | --- | --- |
 | `crates/nova` | Analyse du langage, interpréteur de référence, commande `nova` |
 | `crates/nova-vm` | Format `.nvc` et machine virtuelle, sans bibliothèque standard |
-| `corpus` | 79 programmes NOVA et leurs résultats, 74 fichiers `.nvc` valides ou non |
+| `corpus` | Programmes et résultats attendus : 79 pour NOVA-0, 194 de plus pour NOVA-1, 74 fichiers `.nvc` valides ou non |
 | `eve` | Exercices, candidats de contrôle et correcteur |
 | `examples` | Programmes de démonstration |
 | `kernel` | Noyau d'ORIGIN OS, construit à part |

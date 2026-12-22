@@ -1,0 +1,11 @@
+let mut n = 2;
+while n < 20 {
+    let mut premier = true;
+    let mut d = 2;
+    while d * d <= n && premier {
+        premier = n % d != 0;
+        d = d + 1;
+    }
+    if premier { print(n); }
+    n = n + 1;
+}

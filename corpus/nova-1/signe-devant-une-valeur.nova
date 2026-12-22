@@ -1,0 +1,6 @@
+let a = 7;
+print(-a);
+print(-a - a);
+print(4 - -3);
+print(-(2 + 3));
+print(- 5);

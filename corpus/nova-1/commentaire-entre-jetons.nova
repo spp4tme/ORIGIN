@@ -1,0 +1,3 @@
+print( // ouvre
+  6 // premier facteur
+  * 7);

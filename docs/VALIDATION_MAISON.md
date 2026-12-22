@@ -233,7 +233,7 @@ py -3 outils/temoin_nvc.py --comparer target/release/nova.exe
 - Instructions : les sept lignes de l'exemple `nova dump` dans [NVC-1](NVC-1.md).
 - Témoin : `Comparaison : 300 programmes, graine 1, 0 écart(s).`
 
-**En dépendent.** L'exécution d'un programme NOVA dans le noyau (INT-01) et la première génération par EVE (EVE-02).
+**En dépendent.** L'exécution d'un programme NOVA dans le noyau (INT-01), la première génération par EVE (EVE-02), puis les conditions et les boucles (NOVA-09).
 
 **Si ça échoue.** L'interpréteur fait référence. Si les deux moteurs diffèrent, le test affiche le programme et les deux résultats : réduire le programme à la main, puis lire ses instructions avec `nova dump`. Un message `défaut interne` ou une panique est toujours un défaut de la machine ou du contrôle du fichier, dans `crates/nova-vm/src`. Un fichier abîmé accepté à tort se cherche dans `program.rs`, dans l'ordre des contrôles de [NVC-1](NVC-1.md).
 

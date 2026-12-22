@@ -1,0 +1,9 @@
+let iff = 1;
+let mut mutable = 2;
+let true_ = true;
+let mut breaks = 5;
+mutable = iff + mutable;
+breaks = breaks - mutable;
+print(mutable);
+print(true_);
+print(breaks);

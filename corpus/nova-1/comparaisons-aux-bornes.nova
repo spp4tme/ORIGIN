@@ -1,0 +1,6 @@
+let haut = 9223372036854775807;
+let bas = -haut - 1;
+print(bas < haut);
+print(haut < bas);
+print(bas < 0);
+print(bas == haut);

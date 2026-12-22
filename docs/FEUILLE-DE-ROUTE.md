@@ -32,9 +32,13 @@ Les étapes décrivent les résultats recherchés. Les statuts sont dans [le reg
 
 **SYS-01 et SYS-02.** Construire par lots des interruptions fiables, un minuteur, un allocateur, puis des tâches, de la mémoire virtuelle et une séparation des privilèges. Démontrer qu’une tâche en erreur ne fait pas tomber les autres. Ensuite seulement, étendre les appels système, les fichiers, la console et le shell. Garder une image stable pour les régressions.
 
-**NOVA-06 et NOVA-07.** Spécifier les fonctions, le typage, le contrôle de flux, les modules et la mémoire. Observer leur comportement dans plusieurs moteurs. Puis introduire une cible native et reconstruire une version du compilateur en NOVA avec une chaîne d’amorçage vérifiable. Archiver les écarts et conserver une voie de reconstruction sur l’hôte.
+**NOVA-08 et NOVA-09.** Ajouter les conditions, les boucles et les variables modifiables, d'abord dans un contrat éprouvé, puis dans les moteurs et le noyau.
+
+**NOVA-06 et NOVA-07.** Spécifier les fonctions, les types composés, les modules et la mémoire. Observer leur comportement dans plusieurs moteurs. Puis introduire une cible native et reconstruire une version du compilateur en NOVA avec une chaîne d’amorçage vérifiable. Archiver les écarts et conserver une voie de reconstruction sur l’hôte.
 
 **SYS-03.** Migrer un premier composant non critique vers NOVA et comparer son comportement avec la version de référence. Étudier l’IDE, le bureau, le réseau et les autres architectures au rythme des besoins démontrés.
+
+**Avancement** au 2026-12-22. Proposition NOVA-1 écrite et éprouvée par un témoin Python, à relire par Anthony (NOVA-08). Aucun moteur ne l'applique encore.
 
 ## 5. Comparer les évolutions du système
 

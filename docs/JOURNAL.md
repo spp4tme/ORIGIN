@@ -148,3 +148,13 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - **Épreuve renforcée.** `py -3 outils/image.py --construire --controle` compile la seconde fois depuis une copie rangée sous un nom avec espaces, accents et apostrophe, et refuse tout chemin de la machine dans le noyau : RÉUSSI, 0 écart. Avec l'ancienne structure, reconstituée dans une copie : 2 écarts, code 1.
 - **Effet de bord relevé.** `cargo clippy --workspace` inclut maintenant le noyau et échoue. Le guide donne la commande sans cette option.
 - **État.** Inchangé : le noyau n'a jamais démarré, NON TESTÉ.
+
+### 2026-12-22 11:04 UTC | S01 | NOVA-08
+
+- **Changement.** Proposition `docs/NOVA-1.md` : types, `if`, `while`, `mut`, division, commentaires. Corpus `corpus/nova-1`, témoin `outils/temoin_nova1.py`, décision D-017 à l'état proposé. NOVA-06 découpée : contrat (NOVA-08), moteurs (NOVA-09), fonctions et suite (NOVA-06).
+- **Ordre suivi.** Contrat, puis 192 attentes écrites à la main (empreinte de la table `2e27c84c…`), puis témoin.
+- `py -3 outils/temoin_nova1.py` (racine) : RÉUSSI, code 0. Aucun écart sur les 192 cas dès le premier passage, ni sur les 198 après ajouts. 8 bornes. 75 cas NOVA-0 et 705 programmes valides tirés au hasard gardent leur résultat.
+- **Contrôle négatif.** 101 défauts plantés dans le témoin, un seul passait inaperçu : `break` dans un `else`. Six cas ajoutés, dont deux sur le point d'insertion avant un commentaire. Les 103 défauts du second passage sont signalés.
+- **Solidité.** 96 000 sources abîmées au hasard : aucune exception, toujours un code du contrat et une position située dans le fichier.
+- **Limite.** Contrat, attentes et témoin ont le même auteur. Ces résultats prouvent leur cohérence, pas la justesse des choix de langage.
+- **Prochain geste.** Relecture de D-017 par Anthony. Aucun moteur Rust modifié.

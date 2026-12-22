@@ -36,6 +36,28 @@ py -3 outils/temoin_nova0.py
 
 Résultat de référence : `Corpus NOVA-0 : 79 cas, 0 écart(s).`, code 0. En cas d'écart, l'outil affiche le cas, l'attente et ce qu'il a obtenu. L'erreur est alors dans `corpus/nova-0/attendus.tsv`, dans le contrat ou dans le témoin.
 
+### Essayer la proposition NOVA-1
+
+```powershell
+py -3 outils/temoin_nova1.py
+```
+
+Résultat de référence avec Python 3.12, code 0, en une seconde environ :
+
+```text
+Corpus NOVA-1 : 198 cas, 0 écart(s).
+Bornes NOVA-1 : 8 cas, 0 écart(s).
+Compatibilité NOVA-0 : 75 cas inchangés, 4 refus modifiés, 2000 programmes au hasard dont 705 valides, 0 écart(s).
+```
+
+Pour lancer un programme avec des boucles, par exemple les nombres premiers inférieurs à 20 :
+
+```powershell
+py -3 outils/temoin_nova1.py --executer corpus/nova-1/nombres-premiers.nova
+```
+
+La commande `nova` refuse encore ces programmes.
+
 ### Vérifier le format `.nvc` sans moteur Rust
 
 ```powershell

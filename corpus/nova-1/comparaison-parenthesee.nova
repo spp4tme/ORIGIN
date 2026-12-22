@@ -1,0 +1,2 @@
+print((1 < 2) == true);
+print(true != (3 > 4));
