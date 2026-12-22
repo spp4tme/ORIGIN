@@ -1,0 +1,118 @@
+"""Lit le résultat de la validation automatique sur GitHub. Lecture seule, sans compte.
+
+  py -3 outils/validation.py                   le commit présent, sinon la dernière exécution
+  py -3 outils/validation.py --attendre        de même, après avoir attendu la fin
+  py -3 outils/validation.py --commit 88a66d4  un autre commit
+  py -3 outils/validation.py --detail          ajoute les résultats affichés par chaque étape
+
+Code 0 : réussite. Code 1 : échec. Code 2 : résultat inconnu. Python 3.8+, bibliothèque
+standard. GitHub accorde 60 lectures par heure sans compte, un appel en demande cinq.
+"""
+import argparse
+import json
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+RACINE = Path(__file__).resolve().parents[1]
+PATIENCE, PAUSE = 15 * 60, 30  # secondes
+SANS_EFFET = re.compile(r"docs/.*|[^/]*\.md")  # comme « paths-ignore » dans validation.yml
+INTERNES = re.compile(r"Set up job|Complete job|Post .*")  # étapes ajoutées par GitHub
+ETATS = {"success": "réussi", "failure": "ÉCHEC", "skipped": "non fait", "cancelled": "annulé"}
+
+
+class Inconnu(Exception):
+    """Le résultat n'est pas disponible."""
+
+
+def git(*arguments):
+    resultat = subprocess.run(["git", *arguments], cwd=str(RACINE), stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, encoding="utf-8", errors="replace")
+    if resultat.returncode:
+        raise Inconnu("git %s a échoué" % arguments[0])
+    return resultat.stdout.strip()
+
+
+def depot():
+    trouve = re.search(r"github\.com[:/]([^/]+/[^/]+?)(\.git)?$", git("remote", "get-url", "origin"))
+    if not trouve:
+        raise Inconnu("le dépôt distant n'est pas sur GitHub")
+    return trouve.group(1)
+
+
+def lire(nom, chemin):
+    try:
+        with urllib.request.urlopen("https://api.github.com/repos/%s/%s" % (nom, chemin), timeout=30) as reponse:
+            return json.load(reponse)
+    except urllib.error.HTTPError as erreur:
+        limite = ", limite de lecture atteinte" if erreur.code in (403, 429) else ""
+        raise Inconnu("GitHub répond %d%s" % (erreur.code, limite))
+    except OSError as erreur:
+        raise Inconnu("GitHub est injoignable : %s" % erreur)
+
+
+def trouver(nom, commit, attendre):
+    """Exécution du commit si elle existe, sinon la plus récente."""
+    fin = time.monotonic() + PATIENCE
+    while True:
+        executions = lire(nom, "actions/workflows/validation.yml/runs?per_page=50")["workflow_runs"]
+        if not executions:
+            raise Inconnu("aucune exécution")
+        execution = next((e for e in executions if e["head_sha"] == commit), executions[0])
+        if execution["status"] == "completed" or not attendre:
+            return execution
+        if time.monotonic() > fin:
+            raise Inconnu("toujours en cours après %d minutes" % (PATIENCE // 60))
+        time.sleep(PAUSE)
+
+
+def code_change(ancien, commit):
+    """Fichiers changés depuis l'exécution et qui pourraient en modifier le résultat."""
+    return [nom for nom in git("diff", "--name-only", ancien, commit).splitlines() if not SANS_EFFET.fullmatch(nom)]
+
+
+def afficher(commit, attendre, detail):
+    nom, commit = depot(), git("rev-parse", commit + "^{commit}")
+    execution = trouver(nom, commit, attendre)
+    fini, reussi = execution["status"] == "completed", execution["conclusion"] == "success"
+    print("Exécution n°%d, commit %s : %s" % (execution["run_number"], execution["head_sha"][:7],
+          "en cours" if not fini else "RÉUSSIE" if reussi else "ÉCHEC"))
+    print(execution["html_url"])
+    for travail in lire(nom, "actions/runs/%d/jobs" % execution["id"])["jobs"]:
+        print("\n%s" % travail["name"])
+        for etape in travail["steps"]:
+            if not INTERNES.fullmatch(etape["name"]):
+                print("  %-9s %s" % (ETATS.get(etape["conclusion"], "en cours"), etape["name"]))
+        if detail or travail["conclusion"] == "failure":
+            for note in lire(nom, "check-runs/%d/annotations" % travail["id"]):
+                print("\n  [%s]\n    %s" % (note["title"] or "GitHub", note["message"].replace("\n", "\n    ")))
+    if execution["head_sha"] != commit:
+        changes = code_change(execution["head_sha"], commit)
+        print("\nAucune exécution pour le commit %s. Depuis celle-ci, %s." % (commit[:7],
+              "du code a changé : " + ", ".join(changes[:5]) if changes else "seule la documentation a changé"))
+        if changes:
+            return 2
+    return 2 if not fini else 0 if reussi else 1
+
+
+def main():
+    options = argparse.ArgumentParser(description="Résultat de la validation automatique.")
+    options.add_argument("--commit", default="HEAD", help="commit à examiner, le présent par défaut")
+    options.add_argument("--attendre", action="store_true", help="attend la fin de l'exécution")
+    options.add_argument("--detail", action="store_true", help="affiche aussi les résultats de chaque étape")
+    choix = options.parse_args()
+    try:
+        return afficher(choix.commit, choix.attendre, choix.detail)
+    except Inconnu as erreur:
+        print("Résultat inconnu : %s." % erreur)
+        return 2
+
+
+if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
+    raise SystemExit(main())

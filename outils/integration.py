@@ -183,7 +183,7 @@ def main():
     options = argparse.ArgumentParser(description="Même programme sur l'hôte et dans le noyau (INT-01).")
     options.add_argument("--moteur", help="exécutable nova : lance l'épreuve réelle")
     options.add_argument("--qemu", help="chemin de qemu-system-x86_64, s'il n'est pas trouvé seul")
-    options.add_argument("--delai", type=int, default=60, help="secondes laissées à chaque machine")
+    options.add_argument("--delai", type=int, default=30, help="secondes laissées à chaque machine")
     choix = options.parse_args()
     if choix.moteur:
         return integrer(choix.moteur, choix.qemu, choix.delai)

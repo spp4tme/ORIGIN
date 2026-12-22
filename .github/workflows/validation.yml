@@ -37,6 +37,12 @@ jobs:
           mkdir -p target/resultats
           (rustc --version --verbose; cargo --version; python --version) | tee target/resultats/versions.txt
 
+      - name: Témoin NOVA-1 et outils Python
+        run: |
+          for outil in temoin_nova1 image demarrer integration; do
+            py -3 "outils/$outil.py" 2>&1 | tee -a target/resultats/V-00-outils.txt
+          done
+
       - name: Contrôles statiques
         run: |
           cargo fmt --check
@@ -108,6 +114,8 @@ jobs:
     name: Image du noyau, V-06 (Windows)
     runs-on: windows-2025
     timeout-minutes: 15
+    outputs:
+      kernel: ${{ steps.export.outputs.kernel }}
     steps:
       - *checkout
       - *versions
@@ -122,12 +130,19 @@ jobs:
       - name: V-06, deux constructions et trois images
         run: py -3 outils/image.py --construire 2>&1 | tee target/resultats/V-06-image.txt
 
+      - &export
+        name: Transmettre le noyau à la comparaison
+        id: export
+        run: echo "kernel=$(gzip -9nc target/kernel/essai-1/x86_64-unknown-uefi/kernel/origin-kernel.efi | base64 -w0)" >> "$GITHUB_OUTPUT"
+
       - *results
 
   kernel:
     name: Noyau dans QEMU, V-06 à V-08 (Linux)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      kernel: ${{ steps.export.outputs.kernel }}
     steps:
       - *checkout
       - *versions
@@ -140,6 +155,8 @@ jobs:
 
       - name: V-06, deux constructions et trois images
         run: python3 outils/image.py --construire 2>&1 | tee target/resultats/V-06-image.txt
+
+      - *export
 
       - name: V-07, premier démarrage
         run: python3 outils/demarrer.py --demarrer 2>&1 | tee target/resultats/V-07-demarrage.txt
@@ -162,5 +179,25 @@ jobs:
               cat "$(dirname "$trace")/qemu.txt"
             fi
           done > target/resultats/traces.txt
+
+      - *results
+
+  comparison:
+    name: Noyaux de Windows et de Linux
+    needs: [image, kernel]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      WINDOWS: ${{ needs.image.outputs.kernel }}
+      LINUX: ${{ needs.kernel.outputs.kernel }}
+    steps:
+      - *checkout
+      - *versions
+
+      - name: Expliquer leurs différences
+        run: |
+          base64 -d <<< "$WINDOWS" | gunzip > target/windows.efi
+          base64 -d <<< "$LINUX" | gunzip > target/linux.efi
+          python3 outils/image.py --comparer target/windows.efi target/linux.efi 2>&1 | tee target/resultats/noyaux.txt
 
       - *results

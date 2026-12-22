@@ -6,6 +6,7 @@ simple fichier. Python 3.8+, bibliothèque standard.
   py -3 outils/image.py                           éprouve l'écriture et la lecture du volume
   py -3 outils/image.py --construire              construit tout deux fois et compare
   py -3 outils/image.py --construire --controle   de même sans la cible UEFI, non démarrable
+  py -3 outils/image.py --comparer A.efi B.efi    explique ce qui sépare deux noyaux
 """
 import argparse
 import hashlib
@@ -187,6 +188,43 @@ def empreinte(octets):
     return hashlib.sha256(octets).hexdigest()
 
 
+def sans_marque(noyau):
+    """Le noyau, moins ce que le système de construction y inscrit.
+
+    Le séparateur des chemins de sources, cités par les messages de panique. L'empreinte
+    du contenu, que /brepro range à la place de la date, dans l'en-tête puis dans une fiche
+    de type 16 (IMAGE_DEBUG_TYPE_REPRO).
+    """
+    marque = struct.unpack_from("<I", noyau, 0x3C)[0] + 8
+    fiche_repro = bytes(4) + noyau[marque:marque + 4] + bytes(4) + b"\x10\0\0\0"
+    noyau = noyau[:marque] + bytes(4) + noyau[marque + 4:].replace(fiche_repro, bytes(16))
+    return re.sub(rb"[\w./\\-]+\.rs", lambda chemin: chemin.group().replace(b"\\", b"/"), noyau)
+
+
+def plages(premier, second):
+    """Suites d'octets différents, sous la forme (début, fin)."""
+    trouvees = []
+    for i in range(max(len(premier), len(second))):
+        if premier[i:i + 1] != second[i:i + 1]:
+            if trouvees and trouvees[-1][1] == i:
+                trouvees[-1] = (trouvees[-1][0], i + 1)
+            else:
+                trouvees.append((i, i + 1))
+    return trouvees
+
+
+def comparer(premier, second):
+    """Affiche ce qui sépare deux noyaux. Renvoie les différences inexpliquées."""
+    for noyau in (premier, second):
+        print("Noyau : %d octets, %s" % (len(noyau), empreinte(noyau)))
+    toutes, restes = plages(premier, second), plages(sans_marque(premier), sans_marque(second))
+    for titre, liste in (("Différences", toutes), ("Inexpliquées", restes)):
+        print("%s : %d octets en %d endroits" % (titre, sum(fin - debut for debut, fin in liste), len(liste)))
+        for debut, fin in liste[:12]:
+            print("  0x%05x  %r | %r" % (debut, premier[max(debut - 12, 0):fin + 12][:60], second[max(debut - 12, 0):fin + 12][:60]))
+    return restes
+
+
 def eprouver():
     """Contrôle le constructeur et le lecteur sans Rust. Renvoie les écarts."""
     ecarts = []
@@ -238,6 +276,23 @@ def eprouver():
             except (ValueError, UnicodeDecodeError):
                 pass
     exiger(defauts_efi(b"MZ") and defauts_efi(noyau), "un fichier quelconque passe pour un noyau")
+
+    # Le même noyau construit par deux systèmes, puis avec un vrai changement.
+    def construit(date, separateur, code=b"\x90"):
+        fiche_repro = bytes(4) + date + bytes(4) + b"\x10\0\0\0"
+        chemin = separateur.join((b"kernel", b"src", b"main.rs"))
+        return b"MZ" + bytes(58) + b"@\0\0\0PE\0\0\x64\x86\1\0" + date + code + fiche_repro + chemin
+
+    def inexpliquees(a, b):
+        return plages(sans_marque(a), sans_marque(b))
+
+    windows, linux = construit(b"1234", b"\\"), construit(b"main", b"/")
+    exiger(plages(windows, linux) == [(72, 76), (81, 85), (99, 100), (103, 104)], "différences mal repérées")
+    exiger(inexpliquees(windows, linux) == [], "deux systèmes : différence inexpliquée")
+    for autre in (construit(b"main", b"/", b"\xCC"), linux + b"\0", linux.replace(b"src", b"lib")):
+        exiger(inexpliquees(windows, autre), "un vrai changement passe pour une marque")
+    exiger(inexpliquees(construit(b"1234", b"\\", b"\\"), construit(b"main", b"/", b"/")),
+           "un octet de code passe pour un séparateur")
     return ecarts, len(essais)
 
 
@@ -311,7 +366,10 @@ def main():
     options = argparse.ArgumentParser(description="Image de démarrage d'ORIGIN OS.")
     options.add_argument("--construire", action="store_true", help="construit le noyau et les images")
     options.add_argument("--controle", action="store_true", help="sans la cible UEFI, images non démarrables")
+    options.add_argument("--comparer", nargs=2, type=Path, metavar="NOYAU", help="explique ce qui sépare deux noyaux")
     choix = options.parse_args()
+    if choix.comparer:
+        return 1 if comparer(*(chemin.read_bytes() for chemin in choix.comparer)) else 0
     if choix.construire:
         try:
             return construire(choix.controle)

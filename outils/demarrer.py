@@ -227,7 +227,7 @@ def main():
     options.add_argument("--demarrer", nargs="*", choices=list(IMAGES), metavar="IMAGE",
                          help="démarre ces images, toutes par défaut : " + ", ".join(IMAGES))
     options.add_argument("--qemu", help="chemin de qemu-system-x86_64, s'il n'est pas trouvé seul")
-    options.add_argument("--delai", type=int, default=60, help="secondes laissées à chaque machine")
+    options.add_argument("--delai", type=int, default=30, help="secondes laissées à chaque machine")
     choix = options.parse_args()
     if choix.demarrer is not None:
         return demarrer(choix.demarrer or list(IMAGES), choix.qemu, choix.delai)
