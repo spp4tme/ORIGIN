@@ -19,7 +19,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | EVE-03 | ATTENTE | EVE-02 | Expérience d’adaptation avec comparaison indépendante | non | non | non | non |
 | INT-02 | ATTENTE | INT-01, EVE-02 | Candidat réellement généré puis exécuté et contrôlé dans la VM | non | non | non | non |
 | NOVA-08 | VALIDE | NOVA-01 | Proposition de contrat NOVA-1 (types, conditions, boucles) éprouvée par un témoin | oui | - | oui | oui |
-| NOVA-09 | EN_COURS | NOVA-08, NOVA-05 | Interpréteur, compilateur, format et machine virtuelle pour NOVA-1 | oui | oui | oui | non |
+| NOVA-09 | EN_COURS | NOVA-08, NOVA-05 | Interpréteur, compilateur, format et machine virtuelle pour NOVA-1 | oui | oui | oui | oui |
 | NOVA-06 | ATTENTE | NOVA-09 | Fonctions, types composés, modules et mémoire, à décomposer | non | non | non | non |
 | NOVA-07 | ATTENTE | NOVA-06 | Compilation native et reconstruction du compilateur en NOVA | non | non | non | non |
 | SYS-01 | ATTENTE | OS-02 | Temps, mémoire, tâches et isolation à décomposer | non | non | non | non |
@@ -180,7 +180,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Aucun écart sur les deux corpus pour les deux moteurs, puis un même programme à boucle sur l'hôte et dans le noyau.
 
-**État.** EN_COURS depuis le 2026-12-22. Fait : format [NVC-2](NVC-2.md), témoins et corpus. Reste : analyse et interpréteur Rust, compilateur et machine virtuelle, noyau. Preuves au [journal](JOURNAL.md), entrée NOVA-09.
+**État.** EN_COURS depuis le 2026-12-22. Les moteurs, le format [NVC-2](NVC-2.md) et le noyau réussissent tous leurs tests ([exécution n°6](https://github.com/spp4tme/ORIGIN/actions/runs/51058797094)). Reste à mettre à jour les guides. Preuves au [journal](JOURNAL.md), entrées NOVA-09.
 
 ## CI-01 | Valider sur GitHub
 

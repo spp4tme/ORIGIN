@@ -67,15 +67,10 @@ CAS = (
 )
 
 
-def refuse(code):
-    """Vrai si le fichier n'est pas exécuté du tout."""
-    return code.startswith("B") and code != "B301"
-
-
 def trace_attendue(fichier, code, position, sortie):
     """Lignes que le noyau doit écrire, d'après ce que l'hôte vient d'observer."""
     erreur = r"%s: erreur\[%s\]: .+" % (re.escape(position), code)
-    if refuse(code):
+    if code.startswith("B") and code != "B301":
         return (*demarrer.DEBUT, "ORIGIN programme refuse " + erreur, *demarrer.FIN)
     fin = "fini %d etapes" % nvc.executer(fichier)[3] if code == "ok" else "arrete " + erreur
     return (*demarrer.DEBUT, "ORIGIN programme %08X" % int.from_bytes(fichier[-4:], "little"),
@@ -103,22 +98,22 @@ def moteur_nova(binaire, dossier):
 
 
 def suivre(cas, moteur, noyau, machine, dossier, delai):
-    """Mène un programme du source à la trace du noyau. Renvoie (écarts, dossier d'essai)."""
+    """Mène un programme du source à la trace du noyau. Renvoie (écarts, dossier d'essai, durée)."""
     nom, attendu = cas.nom, (cas.code, cas.position, cas.sortie)
     compiler, executer = moteur
     ecarts, fichier = [], compiler(nom, cas.source)
     if fichier != nvc.compiler(cas.source):
-        return ["%s : le fichier compilé n'est pas celui du témoin" % nom], None
+        return ["%s : le fichier compilé n'est pas celui du témoin" % nom], None, 0.0
     fichier = cas.modifier(fichier)
     hote = executer(nom, fichier)
     if hote != attendu:
         ecarts.append("%s : l'hôte donne %s au lieu de %s" % (nom, hote, attendu))
     volume = dossier / (nom + ".img")
     volume.write_bytes(image.ecrire_volume({image.CHARGEUR: noyau, image.PROGRAMME: fichier}))
-    verdict, essai, _ = demarrer.essayer(*machine, volume, delai, dossier, trace_attendue(fichier, *hote))
+    verdict, essai, duree = demarrer.essayer(*machine, volume, delai, dossier, trace_attendue(fichier, *hote))
     if verdict != demarrer.REUSSI:
         ecarts.append("%s : %s dans le noyau" % (nom, verdict))
-    return ecarts, essai
+    return ecarts, essai, duree
 
 
 def noyau_temoin(defaut):
@@ -132,7 +127,9 @@ def noyau_temoin(defaut):
     if defaut == "somme non vérifiée":
         fichier = nvc.resceller(fichier)
     code, position, sortie, etapes = nvc.executer(fichier, BUDGET)
+    refus = code.startswith("B") and etapes == 0
     etapes += defaut == "étapes fausses"
+    code = "N501" if defaut == "code faux" else code
     position = "1:1" if defaut == "position fausse" else position
     valeurs = sortie.splitlines()
     if defaut == "valeur fausse":
@@ -142,7 +139,7 @@ def noyau_temoin(defaut):
     if defaut == "affichage tronqué":
         valeurs.pop()
     erreur = "%s: erreur[%s]: selon le témoin" % (position, code)
-    if refuse(code):
+    if refus:
         programme = ["ORIGIN programme refuse " + erreur]
     else:
         fini = code == "ok" or defaut == "erreur tue"
@@ -164,10 +161,9 @@ def eprouver():
     essais = [(cas, exact, "", None) for cas in CAS] + [
         (par_nom[nom], exact, defaut, demarrer.INCORRECTE) for nom, defaut in (
             ("tours-6", "autre programme"), ("tours-6", "valeur fausse"), ("tours-6", "affichage répété"),
-            ("premiers", "affichage tronqué"), ("premiers", "étapes fausses"),
-            ("booleens", "booléens en nombres"), ("divise-par-zero", "erreur tue"),
-            ("deborde", "position fausse"), ("sans-fin", "erreur tue"), ("sans-fin", "position fausse"),
-            ("abime", "somme non vérifiée"))] + [
+            ("premiers", "affichage tronqué"), ("premiers", "étapes fausses"), ("booleens", "booléens en nombres"),
+            ("divise-par-zero", "erreur tue"), ("divise-par-zero", "code faux"), ("deborde", "position fausse"),
+            ("sans-fin", "erreur tue"), ("sans-fin", "position fausse"), ("abime", "somme non vérifiée"))] + [
         (par_nom["tours-6"], autre_fichier, "", "n'est pas celui du témoin"),
         (par_nom["tours-6"], hote_faux, "valeur fausse", "l'hôte donne")]
     with tempfile.TemporaryDirectory() as temporaire:
@@ -181,7 +177,7 @@ def eprouver():
             dossier = base / str(numero)
             dossier.mkdir()
             qemu = [sys.executable, "-c", lanceur, str(Path(__file__).resolve().parent), defaut]
-            ecarts, _ = suivre(cas, moteur, b"noyau", (qemu, micrologiciel), dossier, 60)
+            ecarts = suivre(cas, moteur, b"noyau", (qemu, micrologiciel), dossier, 60)[0]
             if attendu is None:
                 return ecarts
             juste = len(ecarts) == 1 and attendu in ecarts[0]
@@ -206,8 +202,9 @@ def integrer(binaire, choix_qemu, delai):
     dossier.mkdir(parents=True)
     ecarts = []
     for cas in CAS:
-        nouveaux, essai = suivre(cas, moteur_nova(binaire, dossier), noyau, ([qemu], micrologiciel), dossier, delai)
-        print("\n%s : %s" % (cas.nom, "ÉCART" if nouveaux else "même résultat sur l'hôte et dans le noyau"))
+        nouveaux, essai, duree = suivre(cas, moteur_nova(binaire, dossier), noyau, ([qemu], micrologiciel), dossier, delai)
+        verdict = "ÉCART" if nouveaux else "même résultat sur l'hôte et dans le noyau"
+        print("\n%s : %s, démarrage de %.1f s" % (cas.nom, verdict, duree))
         trace = essai / "trace.txt" if essai else None
         for ligne in demarrer.lignes_noyau(trace.read_bytes()) if trace and trace.is_file() else []:
             print("  | " + ligne)

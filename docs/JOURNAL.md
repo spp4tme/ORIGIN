@@ -194,3 +194,16 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - Exécution n°5, commit `b995db1`, https://github.com/spp4tme/ORIGIN/actions/runs/51055179365 : RÉUSSIE. Elle couvre le témoin NVC-2 et son corpus, pas ces moteurs.
 - **État.** Compilé, NON TESTÉ : PC-A ne peut pas lancer les tests.
 - **Prochain geste.** Lire l'exécution que cet envoi déclenche.
+
+### 2026-12-22 12:40 UTC | S01 | NOVA-09, première exécution des moteurs NOVA-1
+
+- [Exécution n°6](https://github.com/spp4tme/ORIGIN/actions/runs/51058797094), commit `8a420c0`, lue avec `py -3 outils/validation.py --attendre --detail` : RÉUSSI, code 0, toutes les étapes.
+- **Tests Rust.** 59 réussis sous Windows, les mêmes 59 sous Linux : 13, 5, 12, 3, 8, 16 et 2.
+- **Langage face au témoin NOVA-1.** 2 000 programmes au hasard, budget de 2 000 étapes, 0 écart. 784 finissent, 216 échouent en calculant, 55 épuisent le budget, les autres sont refusés avant l'exécution.
+- **Format et machine face au témoin NVC-2.** 500 programmes, les fichiers du corpus et leurs copies abîmées, 0 écart.
+- **Compatibilité NOVA-0.** Les 75 cas du corpus que NOVA-1 ne change pas donnent le même résultat, et les fichiers `.nvc` de version 1 s'exécutent toujours. Les 4 autres cas étaient des refus, ils restent des refus.
+- **EVE.** 48 candidats avec `nova`, 0 écart.
+- **Noyau sous QEMU 8.2.2.** Neuf programmes, même résultat que sur l'hôte : 6 tours, 9 tours, nombres premiers (1 292 étapes), booléens, fichier de version 1, débordement, division par zéro, boucle sans fin arrêtée à dix millions d'étapes, fichier abîmé.
+- **Noyaux.** 22 016 octets. `ac8ef1bd…` sous Windows, `5d091995…` sous Linux, 20 octets différents, tous expliqués.
+- **Complété ensuite.** L'épreuve du noyau ne remarquait pas un mauvais code d'erreur à la bonne position. Essai ajouté, 23 essais. Onze défauts plantés dans `outils/integration.py`, onze signalés. L'outil affiche aussi la durée de chaque démarrage.
+- **Prochain geste.** Lire l'exécution suivante, noter la durée de la boucle sans fin dans le noyau, puis mettre à jour les guides et clore NOVA-09.
