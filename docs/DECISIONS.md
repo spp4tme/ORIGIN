@@ -1,23 +1,55 @@
 # ORIGIN | Décisions techniques
 
-Les pistes suivantes sont des propositions de départ. Le premier développeur doit les confronter au projet présent. Une décision adoptée comporte la date UTC, son statut, le problème, l’option retenue, l’alternative écartée, les conséquences et la condition de réexamen. Une décision remplacée pointe vers celle qui lui succède.
+Une décision adoptée comporte la date UTC, son statut, le problème, l'option retenue, l'alternative écartée, les conséquences et la condition de réexamen. Une décision remplacée pointe vers celle qui lui succède. Une décision « Proposé » n'engage pas encore le projet.
 
-## D-001 | Proposé | Un interpréteur de référence en Rust
+## D-001 | Adopté le 2026-12-22 | Un interpréteur de référence en Rust
 
-Une sémantique observable sur l’hôte permettra de déboguer les programmes avant le démarrage du noyau. Alternative étudiée, compiler directement en code machine. Le coût de l’approche proposée est de maintenir des tests de concordance avec les futurs moteurs. Réévaluer si le dépôt possède déjà un moteur fonctionnel.
+- **Problème.** Il faut une définition exécutable du bon résultat avant d'écrire d'autres moteurs.
+- **Choix.** Un interpréteur sur l'hôte, en Rust, qui parcourt l'arbre du programme. Le dossier était vierge et Rust est présent.
+- **Écarté.** Compiler directement en code machine. Un bug de compilateur serait alors indiscernable d'une règle du langage.
+- **Conséquences.** Chaque nouveau moteur doit être comparé à l'interpréteur sur les mêmes programmes.
+- **À revoir si** le compilateur écrit en NOVA devient la référence (NOVA-07).
 
-## D-002 | Proposé | Un bytecode commun à l’hôte et au noyau
+## D-002 | Adopté le 2026-12-22 | Un bytecode commun à l'hôte et au noyau
 
-Compiler sur l’hôte permet de limiter le travail du premier noyau. Un format versionné et vérifié exige un décodeur, des erreurs définies et des tests de données invalides. Alternative possible, intégrer directement l’analyseur au noyau. Réexaminer lorsque NOVA dispose de fonctions et d’un modèle mémoire.
+- **Problème.** Le premier noyau doit exécuter du NOVA sans embarquer un analyseur de texte.
+- **Choix.** Compiler sur l'hôte vers un fichier `.nvc` versionné, exécuté par une petite VM partagée avec le noyau.
+- **Écarté.** Intégrer l'analyseur au noyau, plus gros et plus exposé à des entrées non fiables.
+- **Conséquences.** Le format demande un contrat, un vérificateur et des tests sur données invalides.
+- **À revoir si** NOVA dispose de fonctions et d'un modèle mémoire (NOVA-06).
 
 ## D-003 | Proposé | Un noyau x86-64 testé dans QEMU
 
-Capturer une sortie série sur une machine virtuelle jetable permet de répéter le démarrage. La prise en charge d’un ordinateur réel reste à démontrer ultérieurement. Choisir et documenter le chargeur et la méthode de création d’image lors du premier lot OS.
+Capturer une sortie série sur une machine virtuelle jetable permet de répéter le démarrage. La prise en charge d'un ordinateur réel reste à démontrer ultérieurement. Le chargeur et la méthode de création d'image seront arrêtés dans OS-01. QEMU est absent de PC-A au 2026-12-22.
 
-## D-004 | Proposé | Un correcteur EVE avant le premier modèle
+## D-004 | Adopté le 2026-12-22 | Un correcteur EVE avant le premier modèle
 
-Un jeu de cas contrôlés doit pouvoir détecter une réponse constante et toute régression du langage. Le premier banc de test pourra être réalisé sans modèle. Une expérience ultérieure comparera des versions identifiées sur des familles d’exercices tenues à part.
+- **Problème.** Sans mesure fiable, on ne peut pas savoir si une IA programme correctement.
+- **Choix.** Construire et éprouver le correcteur sur des candidats écrits à la main, bons et mauvais.
+- **Écarté.** Brancher un modèle d'abord et juger ses réponses à l'œil.
+- **Conséquences.** EVE-01 ne prouve rien sur une IA. Il prouve seulement que le correcteur ne se laisse pas tromper par les cas prévus.
+- **À revoir si** les exercices demandent des entrées que NOVA ne sait pas encore recevoir.
 
-## D-005 | Proposé | Un seul développeur actif
+## D-005 | Adopté le 2026-12-22 | Un seul développeur actif à la fois
 
-Les deux comptes travaillent successivement dans le même dossier. Un seul point de reprise suffit dans cette configuration. Si le travail devient parallèle, il faudra séparer les espaces de travail et organiser l’intégration avant de modifier cette convention.
+- **Problème.** Deux comptes Claude Code travaillent sur le projet, et peut-être deux machines.
+- **Choix.** Des sessions successives, jamais simultanées, avec un seul point de reprise.
+- **Écarté.** Des branches parallèles, qui demanderaient une procédure d'intégration.
+- **Conséquences.** Une session commence par récupérer l'état distant et se termine par un envoi (voir D-006).
+- **À revoir si** le travail devient réellement parallèle.
+
+## D-006 | Adopté le 2026-12-22 | Commit et push à chaque étape validée
+
+- **Problème.** Le kit interdit commits et envois sans accord. Anthony a donné cet accord au lancement et indiqué `https://github.com/spp4tme/ORIGIN.git`. Il travaille aussi sur deux PC.
+- **Choix.** Un commit par étape validée sur `main`, aussitôt envoyé. Le dépôt distant, privé au moment du lancement, sert de relais entre machines.
+- **Écarté.** Garder tout en local, ce qui obligerait à recopier le dossier d'un PC à l'autre.
+- **Conséquences.** Rien de privé ne doit entrer dans le dépôt. Les commits utilisent l'adresse « noreply » du compte GitHub, pas une adresse personnelle. Aucun envoi forcé, aucune réécriture de l'historique.
+- **À revoir si** le dépôt devient public ou si un second contributeur arrive.
+
+## D-007 | Adopté le 2026-12-22 | Un espace de travail Rust sans dépendance externe
+
+- **Problème.** Organiser plusieurs composants sans alourdir le premier résultat.
+- **Choix.** Un espace de travail Cargo, avec un paquet par frontière réelle, créé seulement quand il devient nécessaire. Aucune bibliothèque externe.
+- **Écarté.** Des bibliothèques d'analyse syntaxique, de ligne de commande ou de sérialisation. Le langage est assez petit pour s'en passer, et la VM doit de toute façon vivre sans bibliothèque standard.
+- **Conséquences.** La construction fonctionne hors ligne. Un peu plus de code est écrit à la main, mais il reste entièrement lisible dans le dépôt.
+- **À revoir si** un besoin précis coûte nettement plus cher à écrire qu'à importer.

@@ -1,0 +1,9 @@
+# Fins de ligne LF partout, y compris sous Windows, pour des copies identiques
+# d'une machine à l'autre.
+* text=auto eol=lf
+
+*.nvc binary
+
+# Le corpus contient des octets choisis exprès (CRLF, BOM, encodage invalide).
+# Git ne doit rien y convertir.
+/corpus/**/*.nova -text

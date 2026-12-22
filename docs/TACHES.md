@@ -4,13 +4,13 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 | ID | Statut | Dépendances | Résultat à démontrer |
 | --- | --- | --- | --- |
-| ORG-01 | PRET | - | Environnement identifié, suivi opérationnel et architecture initiale |
-| NOVA-01 | ATTENTE | ORG-01 | Grammaire et exemples de référence de NOVA-0 |
+| ORG-01 | VALIDE | - | Environnement identifié, suivi opérationnel et architecture initiale |
+| NOVA-01 | PRET | ORG-01 | Grammaire et exemples de référence de NOVA-0 |
 | NOVA-02 | ATTENTE | NOVA-01 | Premier calcul depuis un vrai fichier, erreurs comprises |
 | NOVA-03 | ATTENTE | NOVA-02 | Démo tours, tests positifs et négatifs, guide vérifié |
 | NOVA-04 | ATTENTE | NOVA-03 | Format .nvc versionné et compilation reproductible |
 | NOVA-05 | ATTENTE | NOVA-04 | Machine virtuelle bornée et comparaison à la référence |
-| OS-01 | ATTENTE | ORG-01 | Image x86-64 reproductible et plan de démarrage |
+| OS-01 | PRET | ORG-01 | Image x86-64 reproductible et plan de démarrage |
 | OS-02 | ATTENTE | OS-01 | Nouveau démarrage QEMU et trace série vérifiée |
 | INT-01 | ATTENTE | OS-02, NOVA-05 | Même calcul sur l’hôte et le noyau pour deux programmes |
 | EVE-01 | ATTENTE | NOVA-03 | Correcteur indépendant évalué sur des candidats contrôlés |
@@ -42,6 +42,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 4. Commencer `docs/COMMANDES.md` avec les contrôles effectivement réalisés. Si un outil est absent, décrire la piste de déblocage et les lots indépendants possibles.
 
 **Preuve.** Un autre développeur peut trouver la racine, le terminal, les commandes déjà exécutées, les décisions retenues, les contraintes et la prochaine tâche. L’absence de Git ou de QEMU ne bloque pas cette inspection. La présence d’un dossier antérieur demande de conserver son contenu.
+
+**État.** VALIDE le 2026-12-22, voir l’entrée ORG-01 du [journal](JOURNAL.md). Livrés : [architecture](ARCHITECTURE.md), [commandes](COMMANDES.md), [décisions](DECISIONS.md) D-001 à D-007.
 
 ## NOVA-01 | Figer le petit langage de départ
 

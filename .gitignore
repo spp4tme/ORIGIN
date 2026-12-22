@@ -1,0 +1,14 @@
+# Produits de compilation
+target/
+
+# Bytecode produit localement par « nova compile »
+*.nvc
+
+# Réglages personnels de Claude Code, jamais partagés
+.claude/settings.local.json
+
+# Caches Python
+__pycache__/
+
+# Outils téléchargés dans le projet après accord (QEMU portable, par exemple)
+/.outils-locaux/

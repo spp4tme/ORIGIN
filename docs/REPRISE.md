@@ -1,21 +1,21 @@
 # ORIGIN | Point de reprise
 
-Cible : ORG-01
+Cible : NOVA-01
 
 ## Situation
 
-- Session initiale à ouvrir. Dossier courant attendu à la racine d’ORIGIN.
-- Date du constat, terminal, branche et commit à relever sur la machine de développement.
-- Le kit fournit un plan et des procédures. Aucun code produit, test NOVA, démarrage QEMU ou entraînement EVE ne figure dans ce kit.
-- Vérifier les fichiers déjà présents avant d’ajouter ou de modifier quoi que ce soit.
-- Aucune preuve d’exécution du projet disponible. Aucun blocage matériel confirmé.
+- Constat du 2026-12-22, session S01, PC-A (poste de travail), racine du projet, branche `main`.
+- Dernier acquis : ORG-01 validé. Environnement relevé, architecture et décisions écrites, dépôt GitHub opérationnel.
+- Aucun code NOVA pour l'instant.
+- Non testé : rien en attente.
+- Blocage : aucun pour NOVA et EVE-01. QEMU manque pour OS-02.
 
 ## Premier geste
 
-1. Lire `PROMPT_01_ORIGIN.md` et la fiche ORG-01 de `docs/TACHES.md`.
-2. Examiner les fichiers locaux et le contexte Git. Vérifier `rustc --version` et `cargo --version` depuis la racine si disponibles. Relever les résultats réels.
-3. Inscrire la session, les chemins visés et la prochaine vérification ici avant le premier changement produit.
+1. Lire la fiche NOVA-01 de `docs/TACHES.md` et la section 4 de `PROMPT_01_ORIGIN.md`.
+2. Écrire `docs/NOVA-0.md`, `examples/tours.nova` et le corpus `corpus/nova-0/` avec ses résultats attendus.
+3. Succès : les attentes du corpus concordent avec le contrat, vérification consignée au journal.
 
-## Condition de passage à NOVA-01
+## Changer de machine
 
-Le journal décrit le contexte réel, les fichiers préexistants sont préservés, les premiers choix sont justifiés et le parcours du code figure dans `docs/ARCHITECTURE.md` à créer. Remplacer ce contenu initial par le dernier point fiable.
+`git pull --ff-only` avant de commencer. Voir `docs/COMMANDES.md`.

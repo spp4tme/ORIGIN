@@ -1,0 +1,57 @@
+# ORIGIN | Architecture
+
+Ce document fixe qui fait quoi et qui n'a pas le droit de dépendre de qui. La colonne « État » distingue ce qui existe de ce qui est visé. Les statuts officiels sont dans [le registre](TACHES.md).
+
+## Parcours d'un programme
+
+```mermaid
+flowchart LR
+  subgraph hote["Machine de développement"]
+    source["programme.nova"] --> frontal["Frontal<br/>jetons, arbre, noms"]
+    frontal --> interp["Interpréteur<br/>de référence"]
+    frontal --> compil["Compilateur"]
+    compil --> nvc["programme.nvc"]
+    nvc --> vmh["VM NOVA<br/>sur l'hôte"]
+    interp --> sortie1["Sortie A"]
+    vmh --> sortie2["Sortie B = A"]
+  end
+  subgraph invite["Machine virtuelle QEMU"]
+    noyau["Noyau ORIGIN"] --> vmk["La même VM NOVA"]
+    vmk --> serie["Port série"]
+  end
+  nvc -.->|"inclus dans l'image"| noyau
+```
+
+Trois façons d'exécuter, à ne pas confondre :
+
+- **Interprétation.** L'arbre du programme est parcouru directement. C'est la référence qui définit le bon résultat.
+- **Bytecode.** Le programme est traduit en instructions simples pour une machine imaginaire, la VM. Le même fichier `.nvc` peut tourner sur l'hôte et dans le noyau.
+- **Code machine.** Le programme serait traduit en instructions du processeur x86-64. Prévu à NOVA-07, rien n'existe.
+
+## Composants
+
+| Composant | Reçoit | Produit | Emplacement | État |
+| --- | --- | --- | --- | --- |
+| Frontal NOVA | Octets d'un source | Arbre vérifié ou diagnostic situé | `crates/nova` | Prévu, NOVA-02 et NOVA-03 |
+| Interpréteur de référence | Arbre vérifié | Valeurs affichées ou erreur | `crates/nova` | Prévu, NOVA-02 et NOVA-03 |
+| Compilateur | Arbre vérifié | Octets `.nvc` | `crates/nova` | Prévu, NOVA-04 |
+| VM NOVA | Octets `.nvc` et mémoire prêtée par l'appelant | Valeurs affichées ou erreur | `crates/nova-vm` | Prévue, NOVA-05 |
+| Commande `nova` | Arguments et fichiers | Sorties, diagnostics, code de retour | `crates/nova` | Prévue, NOVA-02 |
+| Correcteur EVE | Fragment candidat | Verdict motivé | `crates/eve-bench` | Prévu, EVE-01 |
+| Générateur EVE | Consigne publique | Fragment candidat | À définir | Prévu, EVE-02 |
+| Noyau ORIGIN OS | Image contenant un `.nvc` | Sortie série | À définir | Prévu, OS-02 puis INT-01 |
+| Laboratoire EVOLUTION | Référence et variante | Rapport comparatif | À définir | Prévu, EVO-01 |
+
+## Dépendances interdites
+
+1. La VM n'utilise ni la bibliothèque standard, ni allocation, ni fichier, ni terminal. Sans cette règle, elle ne pourrait pas entrer dans le noyau.
+2. La VM ne connaît pas le frontal. Elle ne reçoit que des octets, et les considère comme non fiables.
+3. Le noyau embarque la VM, jamais l'analyseur du langage.
+4. Le frontal et l'interpréteur ne lisent ni fichier ni terminal. Seule la commande `nova` touche au système.
+5. Aucun composant ne confie l'exécution d'un programme NOVA au shell ou à une évaluation de code de l'hôte.
+6. Le générateur EVE ne voit que la consigne publique d'un exercice. Il n'accède ni aux cas réservés, ni au code du correcteur.
+7. Le correcteur calcule les réponses attendues sans utiliser NOVA.
+
+## Entrées non fiables
+
+Un source `.nova`, un fichier `.nvc` et un fragment d'EVE peuvent contenir n'importe quoi. Ils doivent produire un résultat ou une erreur décrite, jamais une panique interne ni une exécution sans borne.
