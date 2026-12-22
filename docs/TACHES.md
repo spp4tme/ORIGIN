@@ -1,0 +1,74 @@
+# ORIGIN | Registre des tâches
+
+Les trois premières colonnes sont utilisées par l’outil facultatif de suivi. Séparer plusieurs dépendances par une virgule. Garder les identifiants stables, même si les priorités changent. La cible actuelle figure dans [la reprise](REPRISE.md). Les preuves datées sont dans [le journal](JOURNAL.md).
+
+| ID | Statut | Dépendances | Résultat à démontrer |
+| --- | --- | --- | --- |
+| ORG-01 | PRET | - | Environnement identifié, suivi opérationnel et architecture initiale |
+| NOVA-01 | ATTENTE | ORG-01 | Grammaire et exemples de référence de NOVA-0 |
+| NOVA-02 | ATTENTE | NOVA-01 | Premier calcul depuis un vrai fichier, erreurs comprises |
+| NOVA-03 | ATTENTE | NOVA-02 | Démo tours, tests positifs et négatifs, guide vérifié |
+| NOVA-04 | ATTENTE | NOVA-03 | Format .nvc versionné et compilation reproductible |
+| NOVA-05 | ATTENTE | NOVA-04 | Machine virtuelle bornée et comparaison à la référence |
+| OS-01 | ATTENTE | ORG-01 | Image x86-64 reproductible et plan de démarrage |
+| OS-02 | ATTENTE | OS-01 | Nouveau démarrage QEMU et trace série vérifiée |
+| INT-01 | ATTENTE | OS-02, NOVA-05 | Même calcul sur l’hôte et le noyau pour deux programmes |
+| EVE-01 | ATTENTE | NOVA-03 | Correcteur indépendant évalué sur des candidats contrôlés |
+| EVE-02 | ATTENTE | EVE-01, NOVA-05 | Première génération locale isolée et résultats de référence |
+| EVE-03 | ATTENTE | EVE-02 | Expérience d’adaptation avec comparaison indépendante |
+| INT-02 | ATTENTE | INT-01, EVE-02 | Candidat réellement généré puis exécuté et contrôlé dans la VM |
+| NOVA-06 | ATTENTE | NOVA-05 | Fonctions, types, modules et sémantique mémoire à décomposer |
+| NOVA-07 | ATTENTE | NOVA-06 | Compilation native et reconstruction du compilateur en NOVA |
+| SYS-01 | ATTENTE | OS-02 | Temps, mémoire, tâches et isolation à décomposer |
+| SYS-02 | ATTENTE | SYS-01, INT-01 | Console, fichiers, shell et programmes utilisateurs |
+| SYS-03 | ATTENTE | SYS-02, NOVA-07 | Migration vérifiée d’un premier composant en NOVA |
+| EVO-01 | ATTENTE | INT-02 | Comparaison reproductible d’une variante à la référence |
+
+## Comment tenir ce registre
+
+- `ATTENTE` correspond à un lot futur ou dépendant d’un autre résultat. `PRET` signifie que les prérequis sont satisfaits et que le lot est suffisamment défini.
+- `EN_COURS` identifie le seul lot actif. `BLOQUE` demande un motif et une condition de déblocage dans la fiche. Les travaux indépendants peuvent avancer.
+- Pour passer à `VALIDE`, relier la fiche à une entrée datée du journal et montrer que tous ses critères sont satisfaits. Si le comportement régresse, rouvrir le lot concerné et signaler les preuves en aval à recontrôler.
+- En fin de lot, préparer la prochaine fiche, sélectionner la prochaine tâche prête et actualiser la cible. Si une tâche est trop grosse, créer des sous-tâches avec de nouveaux ID et ajuster les dépendances.
+- Conserver une fiche courte par lot proche. Pour les lots éloignés, détailler le contrat et la preuve avant de les activer.
+
+## ORG-01 | Connaître le point de départ
+
+**But.** Donner à une nouvelle session les informations nécessaires pour travailler sans rien écraser.
+
+1. Lire les consignes, relever la racine, le terminal, les fichiers préexistants, l’état de Git et les versions trouvées. Décrire ce qui est manquant sans supposer qu’un outil est installé.
+2. Actualiser le point de reprise et les premières décisions. Conserver les décisions techniques ouvertes comme propositions.
+3. Créer `docs/ARCHITECTURE.md` avec le parcours source, interpréteur, compilateur, bytecode, VM, puis le rôle séparé du noyau et de l’évaluateur. Distinguer les parties existantes et prévues.
+4. Commencer `docs/COMMANDES.md` avec les contrôles effectivement réalisés. Si un outil est absent, décrire la piste de déblocage et les lots indépendants possibles.
+
+**Preuve.** Un autre développeur peut trouver la racine, le terminal, les commandes déjà exécutées, les décisions retenues, les contraintes et la prochaine tâche. L’absence de Git ou de QEMU ne bloque pas cette inspection. La présence d’un dossier antérieur demande de conserver son contenu.
+
+## NOVA-01 | Figer le petit langage de départ
+
+**But.** Faire en sorte que deux implémentations indépendantes puissent interpréter les mêmes exemples.
+
+1. Créer `docs/NOVA-0.md` et `examples/tours.nova`. Écrire une grammaire courte incluant les priorités et les règles de déclaration.
+2. Spécifier les bornes, la portée, l’encodage, les positions de diagnostic et la distinction entre sortie normale et erreur. Définir le sort d’un programme vide, des instructions multiples et des erreurs tardives.
+3. Écrire des cas de référence avec les résultats attendus, notamment 42, 63, 14, 20 et 4 selon le prompt de lancement. Ajouter les erreurs d’identifiant, de syntaxe et de dépassement de capacité.
+
+**Preuve.** Vérification manuelle de la concordance entre grammaire, exemples et attentes, documentée dans le journal. Ce contrôle ne valide pas l’interpréteur. Si Rust manque, les jeux de cas peuvent tout de même être préparés.
+
+## NOVA-02 | Première exécution réelle
+
+**But.** Lire `print(6 * 7);` depuis un fichier et suivre le calcul jusqu’à la sortie.
+
+1. Créer ou réutiliser un paquet hôte et un exécutable. Isoler la logique du langage de la lecture des fichiers.
+2. Lire les positions, analyser les expressions et calculer avec vérification des bornes. Rendre les erreurs lisibles.
+3. Tester un deuxième produit avec une autre valeur, un symbole invalide et un fichier absent. Vérifier les flux et codes de sortie.
+
+**Preuve.** Exécuter le binaire depuis le terminal sur les cas annoncés. Noter la commande, les résultats et les fonctionnalités que cette tranche n’implémente pas encore. Si la compilation est impossible, le lot reste ouvert.
+
+## NOVA-03 | Démonstration reproductible
+
+**But.** Couvrir tout le contrat de NOVA-0 et le présenter dans `README.md`.
+
+1. Terminer les déclarations, les noms et la priorité des opérateurs. Exécuter l’exemple avec 6 tours puis une copie avec 9 tours. Conserver l’original.
+2. Couvrir les cas de référence du contrat, les erreurs, les fins de ligne Windows et les débordements. Vérifier le binaire en plus des tests de bibliothèque.
+3. Mettre à jour `docs/COMMANDES.md` avec les commandes réellement utilisées. Tester la procédure depuis la racine.
+
+**Preuve.** Résultats réels et contrôles négatifs datés. Une fois la démo réussie, préparer NOVA-04. OS-01 ou EVE-01 peuvent avancer séparément lorsque leurs prérequis sont remplis.
