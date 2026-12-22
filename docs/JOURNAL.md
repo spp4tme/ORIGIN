@@ -451,3 +451,12 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - Noyau 281 088 octets, `0200a6aa…`. Exécuteur 18 944 octets, `89f16444…`. Une tâche : 40 Kio.
 - **Écrit.** Décision D-030, architecture, mode d'emploi, plan, commandes et validation à jour. La CI contrôle aussi l'exécuteur et compare ceux de Windows et de Linux.
 - **Prochain geste.** Lire l'exécution de GitHub, clore SYS-08, puis SYS-01.
+
+### 2026-12-22 22:48 UTC | S02 | SYS-08, une attente dépendait de la version de QEMU ; SYS-01 écrit
+
+- **Échec consigné.** [Exécution n°22](https://github.com/spp4tme/ORIGIN/actions/runs/51188576097), commit `52f8c28` : 27 images sur 28 comme prévu sous Linux, `separation` en écart. QEMU 8.2 refuse deux tentatives par une autre faute que QEMU 11.2 : lire une adresse impossible (faute 14 au lieu de 13) et exécuter l'octet `F1` (faute 6 au lieu de 1). Le noyau arrête la tâche dans les deux cas, aucune protection n'est en cause. Les tests Rust sous Linux, placés après, n'ont pas été lancés.
+- **Corrigé** dans `outils/separation.py` : chacune de ces deux tentatives a deux réponses admises. Les 35 tentatives visibles dans la trace de Linux y répondent. Les 23 autres étaient coupées, la prochaine exécution les jugera.
+- `outils/demarrer.py` ne montre plus que les lignes en écart, à la fin, où GitHub les garde.
+- **SYS-01 écrit.** `voisines` réunit maintenant temps, mémoire, tâches, fautes et séparation. `py -3 outils/demarrer.py --demarrer voisines` : RÉUSSI, invite revenue en 32 ms, horloge à 0,8 s de celle du PC après 5 s, limite 2 s. Tableau des propriétés dans `docs/DEMARRAGE-OS.md`.
+- Contrôles : `outils/separation.py`, `outils/demarrer.py`, `outils/taches.py` et les images `separation` et `voisines`, 0 écart.
+- **Prochain geste.** Lire l'exécution de GitHub, clore SYS-08 et SYS-01, puis le contrat des fonctions (NOVA-10).

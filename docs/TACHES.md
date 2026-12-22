@@ -389,3 +389,16 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 **Preuve.** Une image dont l'exécuteur est remplacé par une sonde hostile. Pendant chaque tentative, un calcul témoin continue jusqu'à son résultat et le terminal répond. QEMU, interrogé de l'extérieur, confirme le niveau 3 et les pages accessibles.
 
 **État.** EN_COURS depuis le 2026-12-22, session S02, sur PC-B.
+
+## SYS-01 | Les fondations ensemble
+
+**But.** Montrer dans une seule session que temps, mémoire, tâches, fautes et séparation tiennent en même temps, et pas seulement chacun dans son essai.
+
+1. Compléter l'image `voisines` : une division par zéro à côté des fautes, l'horloge du noyau comparée à celle du PC du début à la fin.
+2. Relier chaque propriété à cette session et à son essai propre, dans [le plan du noyau](DEMARRAGE-OS.md).
+
+**Preuve.** `py -3 outils/demarrer.py --demarrer voisines` : 0 écart, puis toutes les images par la CI.
+
+**Pas démontré.** Fichiers modifiables, second cœur, vrai clavier (V-09).
+
+**État.** Écrit et réussi sur PC-B, en attente de la CI.

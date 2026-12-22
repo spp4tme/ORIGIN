@@ -18,6 +18,7 @@ import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
+from itertools import zip_longest
 from pathlib import Path
 from typing import Callable, NamedTuple
 
@@ -149,6 +150,12 @@ def lignes_noyau(trace):
 
 def conforme(lignes, attendu):
     return attendu is None or len(lignes) == len(attendu) and all(map(re.fullmatch, attendu, lignes))
+
+
+def differences(lignes, attendu):
+    """Lignes qui ne répondent pas à leur motif. Si leur nombre diffère, seule la première compte."""
+    paires = zip_longest(lignes, attendu, fillvalue="rien") if attendu else ()
+    return ["%s, au lieu de %s" % (ligne, motif) for ligne, motif in paires if not re.fullmatch(motif, ligne)]
 
 
 def juger(trace, code, attendu=SANS_PROGRAMME):
@@ -362,8 +369,8 @@ def demarrer(noms, choix, delai, garder):
         octets = trace.read_bytes() if trace.is_file() else b""
         attendu = repond(IMAGES[nom], verdict, octets) and not releves
         ecarts += not attendu
-        print("\n%s : %s en %.1f s, %s" % (nom, verdict, duree, "comme prévu" if attendu else "ÉCART, attendu " + (
-            " ou ".join(IMAGES[nom].verdicts) + "".join("\n  ? " + ligne for ligne in IMAGES[nom].trace or ()))))
+        print("\n%s : %s en %.1f s, %s" % (nom, verdict, duree, "comme prévu" if attendu else
+                                           "ÉCART, attendu " + " ou ".join(IMAGES[nom].verdicts)))
         for ligne in releves[:10]:
             print("  ! " + ligne)
         for ligne in mesures:
@@ -377,6 +384,8 @@ def demarrer(noms, choix, delai, garder):
         if messages:
             print("  QEMU : " + messages)
         if not attendu:
+            for ligne in differences(lignes, IMAGES[nom].trace)[:10]:
+                print("  ? " + ligne)
             print("  Dossier : %s" % dossier.relative_to(image.RACINE))
         elif not garder:
             alleger(dossier)

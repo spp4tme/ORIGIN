@@ -91,7 +91,7 @@ QEMU enregistre le port série dans `trace.txt`. Le lanceur lit ce fichier et n'
 | RÉUSSI | Les lignes attendues, dans l'ordre et une seule fois, puis une extinction dans le délai |
 | TRACE INCORRECTE | La VM s'éteint sans cette trace exacte : ligne absente, répétée ou imprévue |
 
-Verdicts attendus : RÉUSSI pour `origin.img`, `ecran.img`, `accueil.img`, `clavier.img`, `interactif.img`, `programmes.img`, `catalogue.img`, `taches.img`, `etroit.img`, `memoire.img`, `horloge.img` et `temps.img`, PANIQUE pour `panique.img`, FAUTE pour les images de fautes, DÉLAI DÉPASSÉ pour `vide.img`, où le micrologiciel attend en vain de quoi démarrer. Après une panique ou une faute, la dernière ligne de la trace doit aussi être celle prévue.
+Verdicts attendus : RÉUSSI pour `origin.img`, `ecran.img`, `accueil.img`, `clavier.img`, `interactif.img`, `programmes.img`, `catalogue.img`, `taches.img`, `etroit.img`, `separation.img`, `voisines.img`, `sans-executeur.img`, `executeur-abime.img`, `memoire.img`, `horloge.img` et `temps.img`, PANIQUE pour `panique.img`, FAUTE pour les images de fautes, DÉLAI DÉPASSÉ pour `vide.img`, où le micrologiciel attend en vain de quoi démarrer. Après une panique ou une faute, la dernière ligne de la trace doit aussi être celle prévue.
 
 `py -3 outils/demarrer.py` éprouve le lanceur sans QEMU, avec un faux processus qui joue une trentaine de situations : trace vide, trace d'un essai précédent, marqueur répété ou cité dans une autre ligne, panique, blocage, erreur, fichier manquant.
 
@@ -198,6 +198,20 @@ Dans `separation.img` et `voisines.img`, une sonde prend la place de l'exécuteu
 ```powershell
 py -3 outils/demarrer.py --demarrer separation voisines
 ```
+
+## Les fondations ensemble
+
+`voisines.img` réunit en une seule session ce qui a été construit séparément (SYS-01) : un terminal, de vrais calculs, un programme qui garde un secret et un autre qui le cherche, une division par zéro, quatre fautes et une boucle qui ne rend jamais la main.
+
+| Ce qui doit tenir | Dans cette session | Essai propre |
+| --- | --- | --- |
+| Fautes (SYS-04) | Chaque faute n'arrête que son programme, avec son motif et son numéro | Images de fautes, pour celles du noyau |
+| Temps (SYS-05) | L'horloge du noyau suit celle du PC à deux secondes près, même quand un programme tente de l'arrêter | `horloge` |
+| Mémoire (SYS-06) | 40 Kio par programme, tout revient à la fin | `memoire`, `etroit` |
+| Tâches (SYS-07) | Le long calcul finit juste, l'invite revient en moins d'une seconde | `taches` |
+| Séparation (SYS-08) | Le secret n'est jamais trouvé, QEMU voit les programmes au niveau 3 dans des pages à eux | `separation` |
+
+Limites connues : un seul cœur, huit programmes, aucune écriture de fichier, et ce que [SEPARATION](SEPARATION.md) dit ne pas protéger.
 
 ## Programme embarqué
 

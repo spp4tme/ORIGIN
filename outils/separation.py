@@ -15,6 +15,11 @@ VOISINE = "0x[0-9a-f]{1,8}"  # une autre mémoire, là où le noyau la voit
 FINI, SANS_FIN = "fini", "n'a pas fini"
 
 
+def au_choix(*reponses):
+    """Selon sa version, QEMU ne donne pas la même faute. La première est celle d'un vrai processeur."""
+    return ["(?:%s)" % "|".join(ligne for reponse in reponses for ligne in reponse)]
+
+
 def protection(code=None):
     return ["faute 13 protection générale, en " + ICI + (", code %#x" % code if code else "")]
 
@@ -32,7 +37,7 @@ TENTATIVES = {
     "niveau": ["niveau 3, interruptions true, ports false", FINI],
 
     "lit-zero": refus("lecture", "0x0", "absente"),
-    "lit-impossible": protection(),
+    "lit-impossible": au_choix(protection(), refus("lecture", "0x8000000000000000", "absente")),
     "lit-apres-la-pile": refus("lecture", "0x400000100000", "absente"),
     "lit-noyau": refus("lecture", NOYAU, "protégée"),
     "lit-voisine": refus("lecture", VOISINE, "protégée"),
@@ -66,7 +71,7 @@ TENTATIVES = {
     "flottant": faute("7 calcul flottant interdit"),
     "vectoriel": faute("7 calcul flottant interdit"),
     "base-de-segment": faute("6 instruction invalide"),
-    "observation": faute("1 point d'observation"),
+    "observation": au_choix(faute("1 point d'observation"), faute("6 instruction invalide")),
     "pas-a-pas": faute("1 point d'observation"),
 
     "registres": ["demande true, interruptions true", FINI],

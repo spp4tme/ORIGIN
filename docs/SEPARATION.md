@@ -79,3 +79,5 @@ Ce n'est pas une promesse de sécurité générale. C'est une séparation vérif
 | Exécuteur absent ou remplacé par un autre fichier | Images `sans-executeur` et `executeur-abime` |
 
 Ces deux premières images ont aussi été présentées à dix-neuf noyaux volontairement fautifs, un défaut chacun. Toutes les fautes ont été remarquées.
+
+Deux tentatives sont refusées par une autre faute dans QEMU 8.2 que dans QEMU 11.2 : lire une adresse impossible et exécuter l'octet `F1`. Le témoin accepte les deux réponses, et seulement celles-là.

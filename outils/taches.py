@@ -20,6 +20,7 @@ CAPACITE, TRANCHE = 8, 1000  # tâches à la fois, étapes d'un tour
 KIO = 40  # mémoire d'une tâche, pour un programme de 4 Kio au plus
 CADENCE = 25  # lignes par seconde et par tâche, au plus
 PATIENCE = 1  # secondes au plus entre Entrée et l'invite suivante
+DEPUIS = r"Démarré depuis (?:(\d+) min )?(\d+) s"
 HORIZON = 200_000  # étapes après lesquelles le témoin ne suit plus un programme sans fin
 
 VOIR = r" Tapez jobs pour voir les tâches\."
@@ -118,6 +119,11 @@ class Session(terminal.Session):
         if duree > PATIENCE:
             self.ecarts.append("invite revenue en %.1f s" % duree)
         return duree
+
+    def dater(self):
+        """Avance de l'horloge du noyau sur celle de l'hôte, en secondes. Elle ne doit pas changer."""
+        minutes, secondes = re.fullmatch(DEPUIS, self.dire("uptime", DEPUIS)[0]).groups("0")
+        return 60 * int(minutes) + int(secondes) - self.pilote.heure()
 
     def ranger(self):
         """Lignes de chaque tâche depuis le démarrage, dans l'ordre. Une ligne signée par une inconnue est un écart."""
@@ -287,10 +293,14 @@ class Voisines(Session):
 
 
 def verifier_voisines(pilote):
-    """Des programmes hostiles à côté de programmes ordinaires. Chacun reste chez lui, le terminal répond."""
+    """Des programmes hostiles à côté de programmes ordinaires. Chacun reste chez lui, le terminal répond.
+
+    Cette session réunit les fondations du système : temps, mémoire, tâches, fautes et séparation.
+    """
     fichiers = image.voisines()
     session = Voisines(pilote, fichiers)
     session.demarrer(abreger=True)
+    depart, avance = pilote.heure(), session.dater()
     libre, repos = session.peser(), separation.figer(pilote)
     if repos[0] != "0" or repos[2]:
         session.ecarts.append("le noyau seul ouvre des pages aux programmes")
@@ -301,7 +311,7 @@ def verifier_voisines(pilote):
 
     # Un secret et un calcul doivent traverser les fautes des autres.
     garde, calcul = session.lancer("garde"), session.lancer("patience")
-    for nom in ("lit-zero", "ecrit-noyau", "fouille", "pile-epuisee"):
+    for nom in ("lit-zero", "ecrit-noyau", "division", "fouille", "pile-epuisee"):
         session.attendre_fin(session.lancer(nom))
     session.executer("arrete-horloge", fichiers["arrete-horloge"])
     session.attendre_fin(calcul)
@@ -321,6 +331,11 @@ def verifier_voisines(pilote):
     session.peser(libre)
     if separation.figer(pilote) != repos:
         session.ecarts.append("le noyau n'a pas repris sa propre mémoire")
+    session.executer("somme", fichiers["somme"])
+    derive = session.dater() - avance
+    pilote.mesures.append("horloge : %.1f s d'écart avec l'hôte en %.0f s" % (derive, pilote.heure() - depart))
+    if abs(derive) > 2:
+        session.ecarts.append("l'horloge du noyau s'écarte de %.1f s" % derive)
     session.eteindre()
     session.conclure()
     return session.ecarts
