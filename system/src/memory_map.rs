@@ -29,6 +29,8 @@ pub enum Kind {
     FirmwareCode,
     /// Le noyau lui-même, ou des données qu'il peut avoir à lire.
     Occupied,
+    /// Appareil qui répond à des adresses. Ce n'est pas de la mémoire.
+    Device,
     /// Rien qui puisse servir.
     Unusable,
 }
@@ -71,10 +73,11 @@ impl Kind {
     /// Types numérotés par la spécification UEFI.
     fn of(number: u32) -> Self {
         match number {
-            // Noyau chargé, micrologiciel parti ou encore utile, tables ACPI, matériel.
-            1..=4 | 6 | 9..=11 => Kind::Occupied,
+            // Noyau chargé, micrologiciel parti ou encore utile, tables ACPI.
+            1..=4 | 6 | 9 | 10 => Kind::Occupied,
             5 => Kind::FirmwareCode,
             7 => Kind::Free,
+            11 => Kind::Device,
             _ => Kind::Unusable,
         }
     }

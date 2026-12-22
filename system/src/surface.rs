@@ -9,7 +9,12 @@ pub const BACKGROUND: Color = Color(0x0B_0F16);
 impl Color {
     /// Recouvre cette couleur d'encre, pour `part` sur 255.
     pub fn covered_by(self, ink: Color, part: u8) -> Color {
-        let part = u32::from(part);
+        // La plupart des points d'un texte sont entièrement vides ou pleins.
+        let part = match part {
+            0 => return self,
+            u8::MAX => return ink,
+            _ => u32::from(part),
+        };
         let channel = |shift: u32| {
             let (under, over) = (self.0 >> shift & 0xFF, ink.0 >> shift & 0xFF);
             ((under * (255 - part) + over * part + 127) / 255) << shift

@@ -25,6 +25,7 @@ import clavier
 import ecran
 import image
 import pilote
+import session
 
 REUSSI, PANIQUE, FAUTE, DELAI = "RÉUSSI", "PANIQUE", "FAUTE", "DÉLAI DÉPASSÉ"
 IMPOSSIBLE, INCORRECTE = "LANCEMENT IMPOSSIBLE", "TRACE INCORRECTE"
@@ -36,7 +37,10 @@ SANS_PROGRAMME = (*DEBUT, r"ORIGIN programme absent", *FIN)
 
 
 class Attente(NamedTuple):
-    """Verdicts admis pour une image, et trace exacte quand le noyau va jusqu'à sa dernière ligne."""
+    """Verdicts admis pour une image, et trace exacte quand le noyau va jusqu'à sa dernière ligne.
+
+    Sans trace, le scénario a tout vérifié lui-même.
+    """
     verdicts: tuple
     trace: tuple = SANS_PROGRAMME
     delai: float = float("inf")  # secondes au bout desquelles il ne se passera plus rien
@@ -67,6 +71,9 @@ IMAGES = {
     "pile": panne(FAUTE, "ORIGIN faute 8 faute double, %s, pile en %s" % (ICI, NULLE_PART)),
     # Selon l'instruction qui touche la page interdite, une faute simple ou double.
     "recursion": panne(FAUTE, "ORIGIN faute (8 faute double|14 accès mémoire refusé), %s, pile épuisée" % ICI),
+    "visible": Attente((FAUTE,), (*DEBUT, *("Ligne %d" % n for n in range(1, 9)), "",
+                                  "ORIGIN faute (8 faute double|14 accès mémoire refusé), %s, pile épuisée" % ICI),
+                       scenario=ecran.verifier_panne),
     # Mesuré par le noyau avec une autre horloge du PC : 100 tops, à 10 près.
     "horloge": Attente((REUSSI,), (*DEBUT, "ORIGIN interruption imprevue sans effet",
                                    r"ORIGIN horloge (9\d|10\d|110) tops par seconde", *FIN)),
@@ -75,8 +82,9 @@ IMAGES = {
         r"\x1b\[0m(Une ligne trop longue\. ){20}", "ORIGIN ecran pret", *FIN), scenario=ecran.verifier_essai),
     "accueil": Attente((REUSSI,), (
         *DEBUT, r"ORIGIN accueil 85 Mémoire : [1-9]\d* Mio disponibles", "ORIGIN accueil 170 Clavier : prêt",
-        r"ORIGIN accueil 256 Horloge : (9\d|10\d|110) tops par seconde", *FIN), scenario=ecran.verifier_accueil),
+        r"ORIGIN accueil 256 Horloge : \d+ tops par seconde", *FIN), scenario=ecran.verifier_accueil),
     "clavier": Attente((REUSSI,), (*DEBUT, *clavier.trace_attendue(), *FIN), scenario=clavier.verifier_essai),
+    "interactif": Attente((REUSSI,), None, scenario=session.verifier_commandes),
     "memoire": Attente((REUSSI,), (*DEBUT, r"ORIGIN memoire [1-9]\d* pages pretees puis rendues", *FIN)),
     "temps": Attente((REUSSI,), (*DEBUT, "ORIGIN programme [0-9A-F]{8}",
                                  "ORIGIN programme interrompu apres 2 s", *FIN)),
@@ -86,11 +94,12 @@ MICROLOGICIEL = ("edk2-x86_64-code.fd",)  # livré avec QEMU, garde ses réglage
 MICROLOGICIEL_DEBIAN = ("OVMF_CODE_4M.fd", "OVMF_VARS_4M.fd")  # paquet ovmf de Debian et d'Ubuntu
 # La machine n'a que ce qui est écrit ici, et ne voit que les fichiers de son essai.
 OPTIONS = (
-    "-nodefaults", "-nic", "none", "-display", "none", "-no-reboot",
+    "-nodefaults", "-nic", "none", "-display", "none",
     "-machine", "q35", "-m", "256M", "-serial", "file:trace.txt",
     "-drive", "if=pflash,format=raw,unit=0,readonly=on,file=code.fd",
     "-drive", "format=raw,file=image.img",
 )
+UNE_FOIS = ("-no-reboot",)  # QEMU s'arrête au lieu de redémarrer
 ECRAN = ("-device", "VGA")
 REGLAGES = ("-drive", "if=pflash,format=raw,unit=1,file=variables.fd")  # si le micrologiciel en a
 
@@ -120,7 +129,7 @@ def lignes_noyau(trace):
 
 
 def conforme(lignes, attendu):
-    return len(lignes) == len(attendu) and all(map(re.fullmatch, attendu, lignes))
+    return attendu is None or len(lignes) == len(attendu) and all(map(re.fullmatch, attendu, lignes))
 
 
 def juger(trace, code, attendu=SANS_PROGRAMME):
@@ -160,7 +169,7 @@ def essayer(qemu, micrologiciel, source, delai, parent, attendu=SANS_PROGRAMME, 
         try:
             for origine, nom in zip((source, *micrologiciel), ("image.img", "code.fd", "variables.fd")):
                 shutil.copyfile(str(origine), str(dossier / nom))
-            options = [*OPTIONS, *(REGLAGES if len(micrologiciel) > 1 else ())]
+            options = [*OPTIONS, *(REGLAGES if len(micrologiciel) > 1 else ()), *(UNE_FOIS if attendu else ())]
             if scenario:
                 options += [*ECRAN, *conduite.options]
             processus = subprocess.Popen([*map(str, qemu), *options], cwd=str(dossier),
@@ -317,7 +326,8 @@ def demarrer(noms, choix, delai):
                        image.RACINE / "target" / "demarrage", attente.trace, attente.scenario)
 
     ecarts = 0
-    with ThreadPoolExecutor(3) as ensemble:
+    # Des machines trop serrées fausseraient les mesures d'horloge.
+    with ThreadPoolExecutor(max(3, min(6, (os.cpu_count() or 1) // 2))) as ensemble:
         essais = list(ensemble.map(jouer, noms))
     for nom, (verdict, dossier, duree, releves) in zip(noms, essais):
         trace = dossier / "trace.txt"
@@ -325,7 +335,7 @@ def demarrer(noms, choix, delai):
         attendu = repond(IMAGES[nom], verdict, octets) and not releves
         ecarts += not attendu
         print("\n%s : %s en %.1f s, %s" % (nom, verdict, duree, "comme prévu" if attendu else "ÉCART, attendu " + (
-            " ou ".join(IMAGES[nom].verdicts) + "".join("\n  ? " + ligne for ligne in IMAGES[nom].trace))))
+            " ou ".join(IMAGES[nom].verdicts) + "".join("\n  ? " + ligne for ligne in IMAGES[nom].trace or ()))))
         for ligne in releves[:10]:
             print("  ! " + ligne)
         lignes = lignes_noyau(octets)

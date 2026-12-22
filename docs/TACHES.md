@@ -32,9 +32,9 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | SYS-06 | VALIDE | SYS-04 | Pages de mémoire distribuées et rendues, zones du noyau protégées | oui | oui | oui | oui |
 | SYS-09 | VALIDE | SYS-06 | Texte sur l'écran graphique du micrologiciel, relu au pixel près | oui | oui | oui | oui |
 | SYS-10 | VALIDE | SYS-05, SYS-09 | Écran de démarrage avec le logo ORIGIN | oui | oui | oui | oui |
-| SYS-11 | A_VALIDER | SYS-05 | Clavier français, touches reconnues par interruption | oui | oui | oui | partiel |
-| SYS-12 | EN_COURS | SYS-10, SYS-11 | Terminal qui reste ouvert, avec ses sept commandes | non | non | non | non |
-| SYS-13 | ATTENTE | SYS-12 | Programmes NOVA lancés depuis le terminal, interrompus au clavier | non | non | non | non |
+| SYS-11 | VALIDE | SYS-05 | Clavier français, touches reconnues par interruption | oui | oui | oui | oui |
+| SYS-12 | A_VALIDER | SYS-10, SYS-11 | Terminal qui reste ouvert, avec ses sept commandes | oui | oui | oui | partiel |
+| SYS-13 | EN_COURS | SYS-12 | Programmes NOVA lancés depuis le terminal, interrompus au clavier | non | non | non | non |
 | SYS-14 | ATTENTE | SYS-13 | ORIGIN OS démarré sous Windows d'un double-clic | non | non | non | non |
 | SYS-07 | ATTENTE | SYS-05, SYS-06 | Plusieurs programmes NOVA à la fois, une erreur n'arrête que le sien | non | non | non | non |
 | SYS-08 | ATTENTE | SYS-07 | Programmes sans les droits du noyau, appels système contrôlés | non | non | non | non |
@@ -311,7 +311,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Piste.** Contrôleur 8042, interruption 1, codes du jeu 1. Touches envoyées par QEMU avec la commande QMP `send-key`.
 
-**État.** A_VALIDER depuis le 2026-12-22. Sur PC-A, chaque touche a été pressée dans QEMU, dans chaque état, et le noyau a nommé la bonne. Douze tests de plus attendent GitHub.
+**État.** VALIDE le 2026-12-22, [exécution n°15](https://github.com/spp4tme/ORIGIN/actions/runs/51083662290) et PC-A. Le noyau nomme les 313 touches pressées par QEMU, et une touche abrège l'écran de démarrage. Preuves au [journal](JOURNAL.md), entrée SYS-11.
 
 ## SYS-12 | Terminal interactif
 
@@ -323,7 +323,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** QEMU tape chaque commande. L'écran capturé et la trace montrent la réponse prévue, `reboot` redémarre la machine et `shutdown` l'éteint.
 
-**État.** EN_COURS depuis le 2026-12-22.
+**État.** A_VALIDER depuis le 2026-12-22. Session complète réussie dans QEMU sur PC-A, dix-huit captures identiques, redémarrage et extinction compris. Dix tests de plus attendent GitHub.
 
 ## SYS-13 | Programmes NOVA depuis le terminal
 
@@ -336,7 +336,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Piste.** Avancer par `Machine::advance` et lire le clavier entre deux tranches : aucune limite d'étapes n'est alors nécessaire.
 
-**État.** ATTENTE de SYS-12.
+**État.** EN_COURS depuis le 2026-12-22.
 
 ## SYS-14 | Démarrer sous Windows
 

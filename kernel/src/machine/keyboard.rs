@@ -59,6 +59,16 @@ impl Keyboard {
     }
 }
 
+/// Attend qu'une touche s'enfonce, sans l'aide des interruptions. Sert après une panne :
+/// sans clavier, le message reste affiché.
+pub fn wait_for_any_key() {
+    const RELEASED: u8 = 0x80;
+    interrupts::stop();
+    while receive().is_none_or(|code| code & RELEASED != 0) {
+        core::hint::spin_loop();
+    }
+}
+
 /// Appelée à chaque interruption du clavier.
 pub fn collect() {
     if let Some(code) = receive() {

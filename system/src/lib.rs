@@ -6,21 +6,27 @@
 #![no_std]
 
 mod address_space;
+pub mod command;
 mod console;
+mod editor;
 mod font;
 mod free_pages;
 mod keyboard;
 mod memory_map;
+pub mod notice;
+mod quantity;
 mod queue;
 pub mod splash;
 mod surface;
 
 pub use address_space::{AddressSpace, OutOfTables, Rights};
-pub use console::{Console, Ink};
+pub use console::{CLEAR, Column, Console, ERASE_REST, Ink};
+pub use editor::{Edit, Editor};
 pub use font::{GLYPH_HEIGHT, GLYPH_WIDTH, Glyph, glyph};
 pub use free_pages::{FreePages, Refused};
 pub use keyboard::{Key, Keyboard};
 pub use memory_map::{Kind, MemoryMap, Region};
+pub use quantity::{Duration, Size};
 pub use queue::Queue;
 pub use surface::{BACKGROUND, Color, Surface};
 

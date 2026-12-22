@@ -45,6 +45,8 @@ La commande compile le noyau deux fois depuis un dossier vide, compare les deux 
 | `ecran.img` | Le noyau et l'ordre de remplir l'écran | Comparer l'affichage à un second dessin |
 | `accueil.img` | Le noyau et l'ordre de montrer l'écran de démarrage | Comparer le logo à son dessin, à chaque étape |
 | `clavier.img` | Le noyau et l'ordre de nommer chaque touche | Comparer à la table d'un clavier français |
+| `interactif.img` | Le noyau et l'ordre d'ouvrir le terminal | Taper chaque commande et vérifier l'écran |
+| `visible.img` | Le noyau et l'ordre d'échouer, terminal ouvert | Vérifier que la cause reste à l'écran |
 | `horloge.img` | Le noyau et l'ordre de mesurer son horloge | Comparer deux sources de temps du PC |
 | `temps.img` | Le noyau et une boucle sans fin | Vérifier qu'il l'arrête après 2 secondes |
 | `vide.img` | Rien | Vérifier que le lanceur ne croit pas un succès sans noyau |
@@ -85,7 +87,7 @@ QEMU enregistre le port série dans `trace.txt`. Le lanceur lit ce fichier et n'
 | RÉUSSI | Les lignes attendues, dans l'ordre et une seule fois, puis une extinction dans le délai |
 | TRACE INCORRECTE | La VM s'éteint sans cette trace exacte : ligne absente, répétée ou imprévue |
 
-Verdicts attendus : RÉUSSI pour `origin.img`, `ecran.img`, `accueil.img`, `clavier.img`, `memoire.img`, `horloge.img` et `temps.img`, PANIQUE pour `panique.img`, FAUTE pour les images de fautes, DÉLAI DÉPASSÉ pour `vide.img`, où le micrologiciel attend en vain de quoi démarrer. Après une panique ou une faute, la dernière ligne de la trace doit aussi être celle prévue.
+Verdicts attendus : RÉUSSI pour `origin.img`, `ecran.img`, `accueil.img`, `clavier.img`, `interactif.img`, `memoire.img`, `horloge.img` et `temps.img`, PANIQUE pour `panique.img`, FAUTE pour les images de fautes, DÉLAI DÉPASSÉ pour `vide.img`, où le micrologiciel attend en vain de quoi démarrer. Après une panique ou une faute, la dernière ligne de la trace doit aussi être celle prévue.
 
 `py -3 outils/demarrer.py` éprouve le lanceur sans QEMU, avec un faux processus qui joue une trentaine de situations : trace vide, trace d'un essai précédent, marqueur répété ou cité dans une autre ligne, panique, blocage, erreur, fichier manquant.
 
@@ -164,6 +166,26 @@ N'importe quelle touche abrège cet écran.
 Le contrôleur 8042 signale chaque touche par une interruption. Le noyau range son code, puis le traduit avec la disposition française (D-025).
 
 `clavier.img` attend des touches et les nomme sur le port série. QEMU les presse à la demande du lanceur : chacune seule, avec Maj, avec AltGr, sous verrouillage, puis les accents, les touches spéciales et le pavé numérique. La trace doit correspondre exactement à la table de `outils/clavier.py`, écrite à part de celle du noyau.
+
+## Mode interactif
+
+Avec l'ordre `interactif` dans `ORIGIN\BOOT.TXT`, le noyau montre l'écran de démarrage puis ouvre un terminal, qui reste ouvert jusqu'à `shutdown` ou `reboot` (D-020, D-026).
+
+| Commande | Réponse |
+| --- | --- |
+| `help` | La liste des commandes |
+| `clear` | Vide l'écran |
+| `version` | Versions du système et de NOVA |
+| `memory` | Mémoire libre et mémoire occupée |
+| `uptime` | Temps écoulé depuis le démarrage |
+| `reboot` | Redémarre la machine |
+| `shutdown` | Éteint la machine |
+
+Les flèches gauche et droite, Début et Fin déplacent le curseur. Haut et bas retrouvent les seize dernières lignes. Échap efface la ligne, Ctrl+C l'abandonne, Ctrl+L vide l'écran.
+
+Si le noyau échoue, la cause s'affiche dans un bandeau rouge, et une touche redémarre la machine. En validation automatique, une panne éteint toujours la machine aussitôt.
+
+`interactif.img` joue une session entière. QEMU tape, et `outils/session.py` vérifie tout le texte de l'écran à chaque étape, puis compare une capture à son propre dessin.
 
 ## Programme embarqué
 

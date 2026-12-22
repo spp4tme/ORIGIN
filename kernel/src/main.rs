@@ -6,6 +6,7 @@
 mod fault;
 mod machine;
 mod program;
+mod session;
 mod terminal;
 mod trial;
 mod welcome;
@@ -14,7 +15,8 @@ use core::fmt::{self, Write};
 use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicBool, Ordering};
 
-use machine::{Keyboard, Memory, Screen, Serial};
+use machine::{Keyboard, Leave, Memory, Screen, Serial};
+use origin_system::notice;
 
 /// Fichier de l'image : lu, absent, ou refusé avec un code du micrologiciel.
 pub type File = Result<Option<&'static [u8]>, usize>;
@@ -35,7 +37,7 @@ pub struct Boot {
 /// Première fonction du noyau, une fois le micrologiciel écarté.
 fn start(boot: Boot) -> ! {
     let _ = report(&mut Serial::open(), boot);
-    machine::shut_down()
+    machine::leave(Leave::PowerOff)
 }
 
 /// Écrit la trace lue par le lanceur. Le retour à la ligne initial la sépare de ce que
@@ -45,9 +47,12 @@ fn report(serial: &mut Serial, boot: Boot) -> fmt::Result {
     writeln!(serial, "ORIGIN memoire {} Kio", boot.memory.free_kib())?;
     match boot.order {
         Ok(None) => program::report(boot.program, serial, program::Limit::Steps)?,
-        Ok(Some(order)) => match order.trim_ascii().strip_prefix(b"essai ") {
-            Some(name) => trial::run(name, boot, serial)?,
-            None => writeln!(serial, "ORIGIN ordre inconnu")?,
+        Ok(Some(order)) => match order.trim_ascii() {
+            b"interactif" => session::run(boot, serial)?,
+            order => match order.strip_prefix(b"essai ") {
+                Some(name) => trial::run(name, boot, serial)?,
+                None => writeln!(serial, "ORIGIN ordre inconnu")?,
+            },
         },
         Err(status) => writeln!(serial, "ORIGIN ordre illisible {status:#x}")?,
     }
@@ -59,12 +64,20 @@ fn panic(info: &PanicInfo) -> ! {
     fail(format_args!("panique {info}"))
 }
 
-/// Dernière ligne du noyau : la cause de la panne, puis l'extinction. Une autre panne
-/// pendant ce récit éteint la machine sans rien ajouter.
+/// Fin du noyau : la cause de la panne sur le port série, puis l'extinction. En mode
+/// interactif, elle reste aussi à l'écran jusqu'à ce qu'une touche redémarre la machine.
+/// Une autre panne pendant ce récit éteint la machine sans rien ajouter.
 fn fail(cause: fmt::Arguments) -> ! {
     static FAILED: AtomicBool = AtomicBool::new(false);
     if !FAILED.swap(true, Ordering::Relaxed) {
         let _ = writeln!(Serial::open(), "\nORIGIN {cause}");
+        if let Some(mut screen) = Screen::after_failure() {
+            let advice = "Appuyez sur une touche pour redémarrer.";
+            let text = format_args!("ORIGIN OS s'est arrêté.\n{cause}\n{advice}");
+            notice::show(&mut screen, text);
+            machine::wait_for_any_key();
+            machine::leave(Leave::Restart);
+        }
     }
-    machine::shut_down()
+    machine::leave(Leave::PowerOff)
 }

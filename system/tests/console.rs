@@ -6,7 +6,9 @@ use std::fmt::Write;
 
 use common::Random;
 use common::paper::Paper;
-use origin_system::{BACKGROUND, Color, Console, GLYPH_HEIGHT, GLYPH_WIDTH, Ink, glyph};
+use origin_system::{
+    BACKGROUND, CLEAR, Color, Column, Console, ERASE_REST, GLYPH_HEIGHT, GLYPH_WIDTH, Ink, glyph,
+};
 
 const INKS: [Ink; 4] = [Ink::Text, Ink::Quiet, Ink::Accent, Ink::Error];
 
@@ -22,7 +24,7 @@ fn the_screen_shows_the_last_lines() {
     let mut lines = vec![Vec::new()];
     for step in 0..400 {
         let ink = INKS[random.below(4) as usize];
-        console.set_ink(ink);
+        write!(console, "{ink}").expect("la grille accepte tout");
         for _ in 0..random.below(30) {
             let sign = match random.below(12) {
                 0 => '\n',
@@ -82,12 +84,48 @@ fn only_changed_cells_are_painted() {
         2,
         "le signe, puis le curseur déplacé"
     );
-    console.clear();
+    write!(console, "{CLEAR}").expect("la grille accepte tout");
     assert_eq!(
         painted(&mut console, &mut paper),
         10,
         "tout effacer, curseur revenu au début"
     );
+}
+
+/// Texte de la première ligne, relu sur le papier.
+fn first_line(paper: &Paper, columns: usize) -> String {
+    let signs = "abcdefghijklmnopqrstuvwxyz ";
+    let read = |column| {
+        let (x, y) = (10 + column * GLYPH_WIDTH, 10);
+        let shown = |&sign: &char| INKS.into_iter().any(|ink| paper.shows(x, y, sign, ink));
+        signs.chars().find(shown).unwrap_or('?')
+    };
+    (0..columns).map(read).collect()
+}
+
+#[test]
+fn orders_written_in_the_text_are_obeyed() {
+    let mut paper = Paper::new(120, 60); // 10 colonnes, 2 lignes
+    let mut console = Console::new();
+    console.open(&mut paper);
+    for (text, expected) in [
+        ("abcdefghij".to_string(), "abcdefghij"),
+        (format!("{}xy", Column(2)), "abxyefghij"),
+        (format!("{}{ERASE_REST}", Column(5)), "abxye     "),
+        (format!("{}z{ERASE_REST}", Column(99)), "abxye    z"),
+        (format!("{}q", Column(0)), "qbxye    z"),
+        ("\x1b[31m\x1b[7A\x1b[2;5Q\x1bcr".to_string(), "qrxye    z"),
+        (format!("{CLEAR}fin"), "fin       "),
+    ] {
+        write!(console, "{text}").expect("la grille accepte tout");
+        console.refresh(&mut paper);
+        assert_eq!(first_line(&paper, 10), expected, "après {text:?}");
+    }
+    for ink in INKS {
+        write!(console, "{CLEAR}{ink}a").expect("la grille accepte tout");
+        console.refresh(&mut paper);
+        assert!(paper.shows(10, 10, 'a', ink), "{ink:?}");
+    }
 }
 
 #[test]

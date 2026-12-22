@@ -161,7 +161,6 @@ type LocateProtocol = unsafe extern "efiapi" fn(
 type ResetSystem =
     unsafe extern "efiapi" fn(kind: u32, status: Status, bytes: usize, data: *const u8);
 
-const SHUTDOWN: u32 = 2;
 const READ_ONLY: u64 = 1;
 
 // Un champ mal placé appellerait une autre fonction du micrologiciel. Le compilateur
@@ -350,17 +349,25 @@ fn leave_firmware(image: Handle, boot: *const BootServices) -> MemoryMap<'static
     panic!("le micrologiciel refuse de rendre la machine")
 }
 
-/// Éteint la machine. Si le micrologiciel ignore la demande, la met en attente.
-pub fn shut_down() -> ! {
+/// Façon de quitter le système. Valeurs fixées par la spécification UEFI.
+#[derive(Clone, Copy)]
+#[repr(u32)]
+pub enum Leave {
+    Restart = 0,
+    PowerOff = 2,
+}
+
+/// Éteint ou redémarre la machine. Si le micrologiciel ignore la demande, la met en
+/// attente.
+pub fn leave(how: Leave) -> ! {
     // Une panne dans le micrologiciel ramènerait ici : la demande n'est faite qu'une fois.
     static ASKED: AtomicBool = AtomicBool::new(false);
-    // SAFETY: plus rien ne doit interrompre la fin du noyau.
-    unsafe { asm!("cli", options(nomem, nostack)) };
+    interrupts::stop();
     let runtime = RUNTIME.load(Ordering::Relaxed);
     if !runtime.is_null() && !ASKED.swap(true, Ordering::Relaxed) {
         // SAFETY: cette table reste valide après la sortie du micrologiciel. Les tables de
         // pages du noyau laissent ce service à sa place, avec tous ses droits.
-        unsafe { ((*runtime).reset_system)(SHUTDOWN, SUCCESS, 0, ptr::null()) };
+        unsafe { ((*runtime).reset_system)(how as u32, SUCCESS, 0, ptr::null()) };
     }
     loop {
         // SAFETY: interruptions coupées, le processeur attend sans rien modifier.

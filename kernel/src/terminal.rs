@@ -2,14 +2,14 @@
 
 use core::fmt::{Result, Write};
 
-use origin_system::{Console, Ink};
+use origin_system::Console;
 
 use crate::machine::{Reserved, Screen, Serial};
 
 static CONSOLE: Reserved<Console> = Reserved::new(Console::new());
 
-/// Texte en couleurs. La copie les transmet avec les codes des terminaux courants, ce qui
-/// permet à un témoin de redessiner l'écran.
+/// Texte en couleurs. L'écran et le port série reçoivent les mêmes signes, ordres compris :
+/// un témoin peut donc redessiner l'écran d'après la copie.
 pub struct Terminal {
     serial: Serial,
     /// Absent, le port série suffit.
@@ -30,18 +30,9 @@ impl Terminal {
         }
     }
 
-    /// Encre des prochains signes.
-    pub fn set_ink(&mut self, ink: Ink) -> Result {
-        if let Some((console, _)) = &mut self.screen {
-            console.set_ink(ink);
-        }
-        let code = match ink {
-            Ink::Text => 0,
-            Ink::Quiet => 90,
-            Ink::Accent => 96,
-            Ink::Error => 91,
-        };
-        write!(self.serial, "\x1b[{code}m")
+    /// Signes d'une ligne de l'écran, s'il y en a un.
+    pub fn columns(&self) -> Option<usize> {
+        self.screen.as_ref().map(|(console, _)| console.size().0)
     }
 
     /// Montre à l'écran ce qui a été écrit, avec le curseur s'il est demandé.

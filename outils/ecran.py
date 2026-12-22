@@ -25,6 +25,7 @@ LARGEUR, HAUTEUR = dessin.LARGEUR, dessin.HAUTEUR
 HAUT_NOM, HAUTS_LIGNES = 244, (318, 352)
 HAUT_ACCUEIL = HAUTS_LIGNES[-1] + HAUTEUR
 PERLE = 0xFFF0CF  # couleur du point lumineux
+BANDEAU, BLANC = 0x7A1F2B, 0xFFFFFF  # message d'une panne
 VIDE = ("\0", TEXTE)
 
 
@@ -47,9 +48,14 @@ class Grille:
         self.colonne = self.rangee = 0
 
     def ecrire(self, texte):
-        for couleur, effacer, signe in re.findall(r"\x1b\[(\d+)m|(\x1b\[2J\x1b\[H)|([^\r])", texte, re.S):
+        for couleur, colonne, fin, effacer, signe in re.findall(
+                r"\x1b\[(\d+)m|\x1b\[(\d+)G|(\x1b\[K)|(\x1b\[2J\x1b\[H)|([^\r])", texte, re.S):
             if couleur:
                 self.encre = ENCRES[couleur]
+            elif colonne:
+                self.colonne = int(colonne) - 1
+            elif fin:
+                self.cases[self.rangee][self.colonne:] = [VIDE] * (self.colonnes - self.colonne)
             elif effacer:
                 self.effacer()
             elif signe == "\n":
@@ -67,6 +73,13 @@ class Grille:
             self.rangee -= 1
             self.cases = self.cases[1:] + [[VIDE] * self.colonnes]
 
+    def texte(self):
+        """Lignes montrées, sans les espaces de fin ni les lignes vides du bas."""
+        lignes = ["".join(signe for signe, _ in rangee).replace("\0", " ").rstrip() for rangee in self.cases]
+        while lignes and not lignes[-1]:
+            lignes.pop()
+        return lignes
+
     def coin(self):
         """Premier point de la grille, centrée dans l'écran."""
         return (self.taille[0] - self.colonnes * LARGEUR) // 2, (self.taille[1] - self.rangees * HAUTEUR) // 2
@@ -77,9 +90,8 @@ def lire_police():
     return {chr(struct.unpack_from("<H", fichier, i)[0]): fichier[i + 2:i + pas] for i in range(0, len(fichier), pas)}
 
 
-def peindre_signe(police, signe, encre, inverse):
+def peindre_signe(police, signe, papier, encre):
     """Les vingt lignes d'une case, en rouge, vert et bleu."""
-    papier, encre = (encre, FOND) if inverse else (FOND, encre)
     points = police.get(signe, police["\ufffd"])
     melange = {part: bytes((sous * (255 - part) + sur * part + 127) // 255 for sous, sur in zip(octets(papier), octets(encre)))
                for part in set(points)}
@@ -98,12 +110,25 @@ def dessiner(grille, police):
     for r, rangee in enumerate(grille.cases):
         cases = []
         for c, (signe, encre) in enumerate(rangee):
-            cle = signe, encre, (r, c) == curseur
+            cle = (signe, encre, FOND) if (r, c) == curseur else (signe, FOND, encre)
             if cle not in connus:
                 connus[cle] = peindre_signe(police, *cle)
             cases.append(connus[cle])
         lignes += [bord + b"".join(case[y] for case in cases) + fin for y in range(HAUTEUR)]
     return lignes + [vide] * (hauteur - len(lignes))
+
+
+def dessiner_panne(grille, lignes, police):
+    """Lignes de points de l'écran après une panne : un bandeau par-dessus la grille."""
+    largeur = grille.taille[0]
+    vide, bord = octets(BANDEAU) * largeur, octets(BANDEAU) * MARGE
+    bandeau = [vide] * MARGE
+    for ligne in lignes:
+        signes = [peindre_signe(police, signe, BANDEAU, BLANC) for signe in ligne]
+        fin = octets(BANDEAU) * (largeur - MARGE - len(signes) * LARGEUR)
+        bandeau += [bord + b"".join(signe[y] for signe in signes) + fin for y in range(HAUTEUR)]
+    bandeau += [vide] * MARGE
+    return bandeau + dessiner(grille, police)[len(bandeau):]
 
 
 def dessiner_accueil(taille, pas, lignes, police):
@@ -190,8 +215,9 @@ def texte(capture, police):
     largeur, hauteur, lignes = lire_ppm(capture)
     grille = Grille(largeur, hauteur)
     gauche, haut = grille.coin()
-    connus = {b"".join(peindre_signe(police, signe, encre, inverse)): signe
-              for signe in police if signe != "\0" for encre in ENCRES.values() for inverse in (False, True)}
+    couleurs = [couple for encre in ENCRES.values() for couple in ((FOND, encre), (encre, FOND))]
+    connus = {b"".join(peindre_signe(police, signe, *couple)): signe
+              for signe in police if signe != "\0" for couple in couleurs}
     rangees = []
     for r in range(grille.rangees):
         bande = lignes[haut + r * HAUTEUR:haut + (r + 1) * HAUTEUR]
@@ -218,6 +244,21 @@ def verifier_accueil(pilote):
     return [ecart for etape in etapes for ecart in comparer_accueil(*etape, police)]
 
 
+def verifier_panne(pilote):
+    """La cause d'une panne reste à l'écran, puis une touche quitte la machine."""
+    copie, cause = pilote.attendre(r"Kio\n((?:Ligne \d\n)+)\nORIGIN (faute .+)\n").groups()
+    grille, police = Grille(1280, 800), lire_police()
+    grille.ecrire(copie)
+    lignes = "ORIGIN OS s'est arrêté.", cause, "Appuyez sur une touche pour redémarrer."
+    for _ in range(20):  # la trace précède l'affichage de quelques instants
+        largeur, hauteur, obtenues = lire_ppm(pilote.capturer("panne.ppm"))
+        faux = list(points_faux(obtenues, dessiner_panne(grille, lignes, police)))
+        if (largeur, hauteur) == grille.taille and not faux:
+            break
+    pilote.conclure("spc")
+    return ["%d points faux, le premier ligne %d, colonne %d" % (len(faux), *faux[0])] if faux else []
+
+
 def verifier_essai(pilote):
     """Compare l'écran de l'essai « ecran » à la copie reçue sur le port série."""
     taille, copie = pilote.attendre(r"\nORIGIN ecran (\d+ x \d+)\n((?:.*\n)*)ORIGIN ecran pret\n").groups()
@@ -241,13 +282,13 @@ def eprouver():
     exiger((grille.colonnes, grille.rangees) == (38, 7), "taille de la grille")
     grille.ecrire("perdue\r\n" * 3 + "\x1b[96morigin> \x1b[0mété ☃\n" + "x" * 38 + "\n" + "0123456789" * 4
                   + "\n\x1b[91merreur\x1b[0m\n")
-    lignes = ["".join(signe for signe, _ in rangee).replace("\0", " ").rstrip() for rangee in grille.cases]
-    exiger(lignes == ["perdue", "origin> été ☃", "x" * 38, "0123456789" * 3 + "01234567", "89", "erreur", ""],
+    lignes = grille.texte()
+    exiger(lignes == ["perdue", "origin> été ☃", "x" * 38, "0123456789" * 3 + "01234567", "89", "erreur"],
            "retours à la ligne ou défilement : %s" % lignes)
     exiger(grille.cases[1][0] == ("o", ACCENT) and grille.cases[1][8] == ("é", TEXTE), "encres")
     juste = dessiner(grille, police)
     exiger(comparer(ecrire_ppm(juste), grille, police) == [], "une capture juste est refusée")
-    exiger(texte(ecrire_ppm(juste), police).split("\n") == [ligne.replace("☃", "\ufffd") for ligne in lignes[:6]],
+    exiger(texte(ecrire_ppm(juste), police).split("\n") == [ligne.replace("☃", "\ufffd") for ligne in lignes],
            "le texte relu diffère")
 
     def abimer(y, x, couleur):
@@ -278,6 +319,12 @@ def eprouver():
         trouves = comparer(ecrire_ppm(lignes), grille, police)
         exiger(len(trouves) >= minimum and (minimum > 1 or len(trouves) == 1), "%s : %d écarts signalés" % (nom, len(trouves)))
     exiger(comparer(ecrire_ppm(juste[:-1]), grille, police), "une capture trop courte est acceptée")
+
+    ligne = Grille(400, 175)
+    ligne.ecrire("origin> vrsion\x1b[9Gversion\x1b[K\x1b[11G")
+    exiger((ligne.texte(), ligne.colonne) == (["origin> version"], 10), "ligne récrite : %s" % ligne.texte())
+    ligne.ecrire("\x1b[9G\x1b[K")
+    exiger(ligne.texte() == ["origin>"], "fin de ligne effacée : %s" % ligne.texte())
 
     attendu = 100, (("Version 1", DISCRET), ("Clavier : prêt", TEXTE))
     accueils = {

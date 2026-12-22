@@ -303,3 +303,17 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - Une touche abrège l'écran de démarrage, vérifié par le même essai. Sans contrôleur, `i8042=off`, le noyau écrit `Clavier : absent` et continue. Machine `pc` : RÉUSSI aussi.
 - `cargo test --no-run`, Clippy : RÉUSSI. Douze tests de plus NON EXÉCUTÉS ici, soit 90 attendus sur GitHub.
 - **Prochain geste.** Lire l'exécution de cet envoi, puis le terminal interactif (SYS-12).
+
+### 2026-12-22 14:42 UTC | S01 | SYS-11, clôture, puis SYS-12, terminal interactif
+
+- [Exécution n°15](https://github.com/spp4tme/ORIGIN/actions/runs/51083662290), commit `89d030f` : RÉUSSI, code 0. 90 tests sous Windows et sous Linux, dix-huit images dont `clavier`, neuf programmes, 0 octet inexpliqué.
+- **SYS-12, écrit.** L'ordre `interactif` montre l'écran de démarrage puis ouvre un terminal qui reste ouvert : `kernel/src/session.rs`. Ligne modifiable avec historique, commandes et mesures dans `system`. Les commandes `help`, `clear`, `version`, `memory`, `uptime`, `reboot` et `shutdown` répondent. Sans cet ordre, la validation automatique est inchangée.
+- **Une panne reste lisible.** En mode interactif, sa cause s'affiche dans un bandeau rouge jusqu'à ce qu'une touche redémarre la machine. En validation automatique, elle éteint toujours la machine aussitôt.
+- **Preuve, image `interactif`.** QEMU tape chaque commande, corrige une ligne au milieu, retrouve une ancienne ligne, en abandonne une, vide l'écran, redémarre, abrège le second démarrage, puis éteint. `outils/session.py` vérifie tout le texte de l'écran à chaque étape, puis le compare point par point : dix-huit captures, 0 écart, 10 secondes.
+- **Preuve, image `visible`.** Pile épuisée volontairement dans un terminal ouvert : le bandeau est identique au dessin attendu, et une touche quitte la machine.
+- `memory` annonce 200,8 Mio libres sur 255,1. Les 54 Mio occupés sont surtout ceux du micrologiciel, que le noyau ne reprend pas encore.
+- **Un écart, expliqué.** Lancé en même temps que les compilations, l'essai `accueil` a mesuré 72 tops par seconde au lieu de 100. L'hôte était saturé et QEMU perdait des interruptions. La mesure exacte reste exigée par l'essai `horloge`, `accueil` ne juge plus que l'affichage.
+- **Un second écart, dans le lanceur.** L'essai `visible` avait une capture et une trace justes, mais QEMU était parti avant de répondre à la dernière touche, celle qui arrête la machine. Le pilote admet maintenant ce départ, et seulement là.
+- `cargo test --no-run`, Clippy : RÉUSSI. Dix tests de plus NON EXÉCUTÉS ici, soit 100 attendus sur GitHub.
+- Trente répétitions des essais `visible`, `clavier` et `interactif`, puis les vingt images : RÉUSSI, 0 écart.
+- **Prochain geste.** Lire l'exécution de cet envoi, puis les programmes NOVA depuis le terminal (SYS-13).

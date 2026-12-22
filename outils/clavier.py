@@ -97,5 +97,5 @@ def verifier_essai(pilote):
             pilote.presser(*touches)
         pilote.presser("spc")
         pilote.attendre(r"ORIGIN touche « »\n")  # QEMU garde peu de touches en attente
-    pilote.presser("esc")
+    pilote.conclure("esc")
     return []

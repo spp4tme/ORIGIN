@@ -13,6 +13,8 @@ use super::{image, interrupts, processor};
 /// Mémoire que personne n'utilise. Elle se prête par pages entières.
 pub struct Memory {
     free: FreePages,
+    /// Toute la mémoire de la machine, en pages, libre ou non.
+    total: u64,
 }
 
 impl Memory {
@@ -28,7 +30,15 @@ impl Memory {
             // Refusée, une région est perdue, sans autre conséquence.
             let _ = free.add(first, pages);
         }
-        Memory { free }
+        let memory = map
+            .regions()
+            .filter(|region| !matches!(region.kind, Kind::Device | Kind::Unusable));
+        let total = memory.map(|region| region.pages).sum();
+        Memory { free, total }
+    }
+
+    pub fn total_kib(&self) -> u64 {
+        self.total * PAGE_BYTES / 1024
     }
 
     pub fn free_kib(&self) -> u64 {
@@ -96,7 +106,7 @@ fn describe(
             Kind::Unusable => None,
             // Le micrologiciel range les variables de ses services à côté de leur code.
             Kind::FirmwareCode => Some(Rights::ALL),
-            Kind::Free | Kind::Occupied => Some(Rights::WRITE),
+            Kind::Free | Kind::Occupied | Kind::Device => Some(Rights::WRITE),
         };
         space.set(region.addresses(), rights)?;
     }

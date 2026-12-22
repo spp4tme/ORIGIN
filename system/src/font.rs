@@ -1,5 +1,7 @@
 //! Police du projet. `outils/dessin.py` la trace et vérifie que le fichier est à jour.
 
+use crate::surface::{Color, Surface};
+
 pub const GLYPH_WIDTH: usize = 10;
 pub const GLYPH_HEIGHT: usize = 20;
 
@@ -17,6 +19,24 @@ pub fn glyph(sign: char) -> &'static Glyph {
     find(u32::from(sign))
         .or_else(|| find(UNKNOWN))
         .expect("la police contient le cadre vide")
+}
+
+/// Peint un signe et son fond. `corner` est son premier point, en haut à gauche.
+pub(crate) fn paint(
+    surface: &mut impl Surface,
+    corner: (usize, usize),
+    sign: char,
+    paper: Color,
+    ink: Color,
+) {
+    let (x, y) = corner;
+    for (y, parts) in (y..).zip(glyph(sign).chunks_exact(GLYPH_WIDTH)) {
+        let mut colors = [paper; GLYPH_WIDTH];
+        for (color, &part) in colors.iter_mut().zip(parts) {
+            *color = paper.covered_by(ink, part);
+        }
+        surface.paint(x, y, &colors);
+    }
 }
 
 fn find(number: u32) -> Option<&'static Glyph> {

@@ -28,10 +28,13 @@ impl Paper {
 
     /// Vrai si la case dont le premier point est (x, y) montre ce signe.
     pub fn shows(&self, x: usize, y: usize, sign: char, ink: Ink) -> bool {
+        self.shows_on(x, y, sign, BACKGROUND, ink.color())
+    }
+
+    pub fn shows_on(&self, x: usize, y: usize, sign: char, paper: Color, ink: Color) -> bool {
         glyph(sign).iter().enumerate().all(|(place, &part)| {
             let (column, line) = (x + place % GLYPH_WIDTH, y + place / GLYPH_WIDTH);
-            let expected = BACKGROUND.covered_by(ink.color(), part);
-            self.points[line * self.width + column] == expected
+            self.at(column, line) == paper.covered_by(ink, part)
         })
     }
 }

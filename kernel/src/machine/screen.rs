@@ -2,6 +2,7 @@
 
 use core::ops::Range;
 use core::ptr;
+use core::sync::atomic::{AtomicU64, Ordering};
 
 use origin_system::{Color, Surface};
 
@@ -17,6 +18,9 @@ pub struct Screen {
 }
 
 const POINT_BYTES: usize = 4;
+
+/// Champs de l'écran confié au récit des pannes, tous nuls s'il n'y en a pas.
+static SPARE: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
 
 impl Screen {
     /// Rend `None` si ces dimensions ne tiennent pas dans les `bytes` octets annoncés.
@@ -39,6 +43,30 @@ impl Screen {
             height,
             stride,
             red_first,
+        })
+    }
+
+    /// Autorise une panne à écrire sur cet écran, dont le propriétaire ne reprendra pas la
+    /// main.
+    pub fn keep_for_failures(&self) {
+        let sizes = [self.width, self.height, self.stride].map(|size| size as u64);
+        let [width, height, stride] = sizes;
+        let fields = [width, height, stride, u64::from(self.red_first), self.start];
+        for (place, field) in SPARE.iter().zip(fields) {
+            place.store(field, Ordering::Relaxed);
+        }
+    }
+
+    /// Écran confié par `keep_for_failures`, une fois le noyau arrêté.
+    pub fn after_failure() -> Option<Self> {
+        let [width, height, stride, red_first, start] =
+            SPARE.each_ref().map(|place| place.load(Ordering::Relaxed));
+        (start != 0).then_some(Screen {
+            start,
+            width: width as usize,
+            height: height as usize,
+            stride: stride as usize,
+            red_first: red_first != 0,
         })
     }
 

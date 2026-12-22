@@ -22,6 +22,7 @@ pub fn run(name: &[u8], mut boot: Boot, serial: &mut Serial) -> Result {
         b"donnee" => provoke::run_data(),
         b"pile" => provoke::lost_stack(),
         b"recursion" => _ = endless_recursion(0),
+        b"visible" => return fail_on_screen(boot.screen),
         b"horloge" => return measure_clock(serial),
         b"ecran" => return fill_screen(boot.screen, serial),
         b"clavier" => return name_keys(boot, serial),
@@ -64,8 +65,7 @@ fn fill_screen(screen: Option<Screen>, serial: &mut Serial) -> Result {
         writeln!(terminal, "Ligne {line}")?;
     }
     for ink in [Ink::Text, Ink::Quiet, Ink::Accent, Ink::Error] {
-        terminal.set_ink(ink)?;
-        terminal.write_str("\n")?;
+        writeln!(terminal, "{ink}")?;
         for sign in ('!'..='~')
             .chain("£¤§¨«°²µ·»×÷".chars())
             .chain("ÀÂÄÆÇÈÉÊËÎÏÔÖŒÙÛÜŸ".chars())
@@ -74,7 +74,7 @@ fn fill_screen(screen: Option<Screen>, serial: &mut Serial) -> Result {
         }
         writeln!(terminal, "àâäæçèéêëîïôöœùûüÿ–—’…€\u{2603}")?;
     }
-    terminal.set_ink(Ink::Text)?;
+    write!(terminal, "{}", Ink::Text)?;
     for _ in 0..20 {
         write!(terminal, "Une ligne trop longue. ")?;
     }
@@ -82,6 +82,19 @@ fn fill_screen(screen: Option<Screen>, serial: &mut Serial) -> Result {
     writeln!(serial, "\nORIGIN ecran pret")?;
     clock::sleep(SECONDS * clock::TICKS_PER_SECOND);
     Ok(())
+}
+
+/// Épuise la pile alors qu'un terminal est ouvert. La cause doit rester à l'écran.
+fn fail_on_screen(screen: Option<Screen>) -> Result {
+    if let Some(screen) = &screen {
+        screen.keep_for_failures();
+    }
+    let mut terminal = Terminal::open(screen);
+    for line in 1..=8 {
+        writeln!(terminal, "Ligne {line}")?;
+    }
+    terminal.refresh(false);
+    writeln!(terminal, "{}", endless_recursion(0))
 }
 
 /// Montre l'écran de démarrage, qu'une touche doit abréger. Nomme ensuite chaque touche,

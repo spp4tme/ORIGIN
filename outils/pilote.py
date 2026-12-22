@@ -3,6 +3,7 @@
 QEMU appelle une prise ouverte ici, sur 127.0.0.1 seulement. Python 3.8+, bibliothèque
 standard. Utilisé par outils/demarrer.py.
 """
+import contextlib
 import json
 import re
 import socket
@@ -84,6 +85,11 @@ class Pilote:
     def presser(self, *touches):
         """Presse ces touches l'une après l'autre, puis les relâche. Noms de QEMU."""
         self.ordonner("send-key", keys=[{"type": "qcode", "data": touche} for touche in touches], **{"hold-time": 2})
+
+    def conclure(self, *touches):
+        """Presse des touches qui arrêtent la machine. QEMU peut partir sans répondre."""
+        with contextlib.suppress(OSError):
+            self.presser(*touches)
 
     def capturer(self, nom):
         """Fige la machine le temps de photographier son écran. Rend l'image PPM."""

@@ -111,6 +111,7 @@ fn the_firmware_map_is_read_field_by_field() {
         descriptor(5, 0x7E00000, 16),
         descriptor(2, 0x100000, 1),
         descriptor(0, 0xB0000000, 256),
+        descriptor(11, 0xFFC00000, 1024),
     ]
     .concat();
     let regions: Vec<Region> = MemoryMap::new(&bytes, 48).regions().collect();
@@ -119,6 +120,7 @@ fn the_firmware_map_is_read_field_by_field() {
         (Kind::FirmwareCode, 0x7E00, 16),
         (Kind::Occupied, 0x100, 1),
         (Kind::Unusable, 0xB0000, 256),
+        (Kind::Device, 0xFFC00, 1024),
     ];
     assert_eq!(
         regions,

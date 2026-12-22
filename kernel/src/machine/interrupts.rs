@@ -30,6 +30,12 @@ pub fn start() {
     unsafe { asm!("sti", options(nomem, nostack)) };
 }
 
+/// N'en laisse plus arriver aucune.
+pub fn stop() {
+    // SAFETY: le noyau ne compte plus sur elles, il s'arrête.
+    unsafe { asm!("cli", options(nomem, nostack)) };
+}
+
 /// Associe les lignes aux entrées 32 à 47. Le réglage d'origine les confondrait avec les
 /// fautes du processeur. Seule la ligne de l'horloge reste ouverte.
 fn place_lines() {

@@ -1,9 +1,12 @@
 //! Texte à l'écran : une grille de signes, repeinte seulement là où elle change.
+//!
+//! La grille obéit à quelques ordres des terminaux courants, écrits dans le texte. Le même
+//! texte, envoyé ailleurs, y montre donc la même chose.
 
 use core::fmt;
 use core::mem::swap;
 
-use crate::font::{GLYPH_HEIGHT, GLYPH_WIDTH, glyph};
+use crate::font::{self, GLYPH_HEIGHT, GLYPH_WIDTH};
 use crate::surface::{BACKGROUND, Color, Surface};
 
 /// Assez pour un écran de 2560 x 1440. Sur un plus grand, la grille reste au centre.
@@ -12,7 +15,22 @@ const MAX_ROWS: usize = 72;
 /// Bord laissé vide autour de la grille, en points.
 const MARGIN: usize = 10;
 
-/// Couleur d'un texte, d'après son rôle.
+/// Vide l'écran et revient à son début.
+pub const CLEAR: &str = "\x1b[2J\x1b[H";
+
+/// Efface la fin de la ligne, à partir du prochain signe.
+pub const ERASE_REST: &str = "\x1b[K";
+
+/// Place le prochain signe dans cette colonne de la ligne. La première est la colonne zéro.
+pub struct Column(pub usize);
+
+impl fmt::Display for Column {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "\x1b[{}G", self.0 + 1)
+    }
+}
+
+/// Couleur d'un texte, d'après son rôle. Écrite dans un texte, elle en teinte la suite.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ink {
     Text,
@@ -22,6 +40,18 @@ pub enum Ink {
 }
 
 impl Ink {
+    const ALL: [Ink; 4] = [Ink::Text, Ink::Quiet, Ink::Accent, Ink::Error];
+
+    /// Numéro de cette couleur pour un terminal.
+    fn code(self) -> usize {
+        match self {
+            Ink::Text => 0,
+            Ink::Quiet => 90,
+            Ink::Accent => 96,
+            Ink::Error => 91,
+        }
+    }
+
     pub fn color(self) -> Color {
         Color(match self {
             Ink::Text => 0xD8_DEE9,
@@ -29,6 +59,12 @@ impl Ink {
             Ink::Accent => 0x5F_D3E6,
             Ink::Error => 0xFF_7D78,
         })
+    }
+}
+
+impl fmt::Display for Ink {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "\x1b[{}m", self.code())
     }
 }
 
@@ -51,6 +87,15 @@ impl Cell {
 
 type Cells = [Cell; MAX_COLUMNS * MAX_ROWS];
 
+/// Avancement dans la lecture d'un ordre : le signe d'échappement, un crochet, un nombre,
+/// puis une lettre.
+#[derive(Clone, Copy)]
+enum Order {
+    None,
+    Started,
+    Number(usize),
+}
+
 /// Grille de texte. Écrire ne peint rien : `refresh` met l'écran à jour.
 pub struct Console {
     columns: usize,
@@ -62,7 +107,10 @@ pub struct Console {
     column: usize,
     row: usize,
     ink: Ink,
+    order: Order,
     cursor: bool,
+    /// Rien n'a été écrit depuis la dernière mise à jour de l'écran.
+    settled: bool,
 }
 
 impl Console {
@@ -76,7 +124,9 @@ impl Console {
             column: 0,
             row: 0,
             ink: Ink::Text,
+            order: Order::None,
             cursor: false,
+            settled: false,
         }
     }
 
@@ -87,7 +137,9 @@ impl Console {
         self.rows = (height.saturating_sub(2 * MARGIN) / GLYPH_HEIGHT).min(MAX_ROWS);
         surface.fill(0, 0, width, height, BACKGROUND);
         self.shown.fill(Cell::EMPTY);
-        self.clear();
+        self.wanted.fill(Cell::EMPTY);
+        (self.column, self.row) = (0, 0);
+        self.settled = false;
     }
 
     /// Nombre de colonnes, puis de lignes.
@@ -95,18 +147,9 @@ impl Console {
         (self.columns, self.rows)
     }
 
-    pub fn clear(&mut self) {
-        self.wanted.fill(Cell::EMPTY);
-        (self.column, self.row) = (0, 0);
-    }
-
-    /// Encre des prochains signes.
-    pub fn set_ink(&mut self, ink: Ink) {
-        self.ink = ink;
-    }
-
     /// Montre ou cache le curseur, à la place du prochain signe.
     pub fn show_cursor(&mut self, visible: bool) {
+        self.settled &= self.cursor == visible;
         self.cursor = visible;
     }
 
@@ -114,9 +157,45 @@ impl Console {
         if self.columns == 0 || self.rows == 0 {
             return;
         }
-        if sign == '\n' {
-            return self.next_line();
+        self.settled = false;
+        self.order = match (self.order, sign) {
+            (Order::None, '\x1b') => Order::Started,
+            (Order::None, '\n') => return self.next_line(),
+            (Order::None, _) => return self.print(sign),
+            (Order::Started, '[') => Order::Number(0),
+            (Order::Started, _) => Order::None,
+            (Order::Number(number), '0'..='9') => {
+                let digit = sign as usize - '0' as usize;
+                Order::Number(number.saturating_mul(10).saturating_add(digit))
+            }
+            (Order::Number(_), ';') => Order::Number(0), // seul le dernier nombre compte
+            (Order::Number(number), _) => {
+                self.obey(sign, number);
+                Order::None
+            }
+        };
+    }
+
+    /// Suit un ordre. Les autres terminaux en ont bien plus, ignorés ici.
+    fn obey(&mut self, order: char, number: usize) {
+        let start = self.row * self.columns;
+        match order {
+            'm' => {
+                let inks = Ink::ALL.into_iter();
+                self.ink = inks
+                    .rev()
+                    .find(|ink| ink.code() == number)
+                    .unwrap_or(self.ink);
+            }
+            'G' => self.column = number.clamp(1, self.columns) - 1,
+            'K' => self.wanted[start + self.column..start + self.columns].fill(Cell::EMPTY),
+            'J' => self.wanted.fill(Cell::EMPTY),
+            'H' => (self.column, self.row) = (0, 0),
+            _ => {}
         }
+    }
+
+    fn print(&mut self, sign: char) {
         if self.column == self.columns {
             self.next_line();
         }
@@ -141,6 +220,9 @@ impl Console {
 
     /// Repeint les cases qui ont changé depuis la dernière fois.
     pub fn refresh(&mut self, surface: &mut impl Surface) {
+        if core::mem::replace(&mut self.settled, true) {
+            return;
+        }
         let (width, height) = surface.size();
         let left = width.saturating_sub(self.columns * GLYPH_WIDTH) / 2;
         let top = height.saturating_sub(self.rows * GLYPH_HEIGHT) / 2;
@@ -153,28 +235,14 @@ impl Console {
             if self.shown[place] != cell {
                 self.shown[place] = cell;
                 let (column, row) = (place % self.columns, place / self.columns);
-                paint(
-                    surface,
-                    left + column * GLYPH_WIDTH,
-                    top + row * GLYPH_HEIGHT,
-                    cell,
-                );
+                let corner = (left + column * GLYPH_WIDTH, top + row * GLYPH_HEIGHT);
+                let (mut paper, mut ink) = (BACKGROUND, cell.ink.color());
+                if cell.reversed {
+                    swap(&mut paper, &mut ink);
+                }
+                font::paint(surface, corner, cell.sign, paper, ink);
             }
         }
-    }
-}
-
-fn paint(surface: &mut impl Surface, x: usize, y: usize, cell: Cell) {
-    let (mut paper, mut ink) = (BACKGROUND, cell.ink.color());
-    if cell.reversed {
-        swap(&mut paper, &mut ink);
-    }
-    for (y, parts) in (y..).zip(glyph(cell.sign).chunks_exact(GLYPH_WIDTH)) {
-        let mut colors = [paper; GLYPH_WIDTH];
-        for (color, &part) in colors.iter_mut().zip(parts) {
-            *color = paper.covered_by(ink, part);
-        }
-        surface.paint(x, y, &colors);
     }
 }
 

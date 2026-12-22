@@ -16,8 +16,8 @@ mod reserved;
 mod screen;
 mod serial;
 
-pub use firmware::shut_down;
-pub use keyboard::Keyboard;
+pub use firmware::{Leave, leave};
+pub use keyboard::{Keyboard, wait_for_any_key};
 pub use memory::Memory;
 pub use processor::provoke;
 pub use reserved::Reserved;

@@ -183,6 +183,7 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Choix.** La plus ancienne, que tout PC compatible et QEMU connaissent sans configuration. Le contrôleur propre au processeur laisse passer les signaux du 8259 et rien d'autre. L'horloge bat 100 fois par seconde.
 - **Écarté.** Le minuteur du processeur (APIC) et l'horloge HPET. Il faudrait lire les tables ACPI pour les trouver, puis régler le premier à l'aide du 8254.
 - **Conséquences.** Une durée est connue à un centième de seconde près. Un seul processeur travaille.
+- **Limite constatée.** Sur un PC hôte saturé, QEMU perd des interruptions : 72 tops par seconde mesurés une fois au lieu de 100. Le temps du noyau retarde alors d'autant.
 - **À revoir** pour utiliser plusieurs processeurs, ou pour un PC qui n'aurait plus ces circuits.
 
 ## D-022 | Adopté le 2026-12-22 | Décider dans un paquet à part, prêter la mémoire par pages
@@ -221,3 +222,12 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Écarté.** Un clavier USB : il demande un pilote complet, bien plus gros que le reste du noyau. La disposition américaine : ce n'est pas celle d'Anthony.
 - **Limites.** Une seule disposition. Un PC récent sans contrôleur 8042 n'aurait pas de clavier. Les voyants du clavier ne suivent pas les verrouillages.
 - **À revoir** pour une seconde disposition, ou un démarrage hors de QEMU.
+
+## D-026 | Adopté le 2026-12-22 | Un seul texte pour l'écran et le port série
+
+- **Problème.** Modifier une ligne au milieu, colorer, vider l'écran : autant d'ordres que la copie série doit transmettre, sinon un témoin ne peut plus redessiner l'écran.
+- **Choix.** Le terminal écrit partout le même texte. Les couleurs, la place du curseur et l'effacement y sont écrits avec les codes habituels des terminaux, et la grille du noyau leur obéit. L'écran et la copie ne peuvent donc pas diverger.
+- **Ligne de commande.** Une seule rangée, sans retour à la ligne, avec les seize dernières commandes. Les commandes portent des noms anglais, demandés par Anthony, et répondent en français. Les majuscules ne comptent pas.
+- **Pannes.** En mode interactif, la cause reste à l'écran jusqu'à une touche. Ce message n'utilise ni la grille ni les interruptions, que la panne a pu laisser dans n'importe quel état.
+- **Écarté.** Des ordres séparés pour l'écran et pour la copie : deux chemins à garder d'accord. Un éditeur sur plusieurs rangées : inutile pour des commandes courtes.
+- **Limites.** Pas de retour en arrière dans les textes sortis de l'écran.
