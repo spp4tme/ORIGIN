@@ -26,8 +26,8 @@ fn declarations(count: usize) -> String {
 
 #[test]
 fn source_size_is_bounded() {
-    let mut source = format!("{:<MAX_SOURCE_BYTES$}", "print(1);");
-    assert_eq!(source.len(), MAX_SOURCE_BYTES);
+    let mut source = String::from("print(1);");
+    source += &" ".repeat(MAX_SOURCE_BYTES - source.len());
     assert_eq!(run(&source), "1\n");
     source.push(' ');
     let error = refusal(&source);

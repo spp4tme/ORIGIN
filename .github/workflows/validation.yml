@@ -98,7 +98,8 @@ jobs:
           import pathlib, re
           for trace in sorted(pathlib.Path("target/resultats").glob("*.txt")):
               texte = trace.read_text(encoding="utf-8", errors="replace")
-              texte = re.sub(r"\x1b\[[0-9;?=]*[A-Za-z]", "", texte).strip()[-3900:]
+              texte = re.sub(r"\x1b\[[0-9;?=]*[A-Za-z]", "", texte)
+              texte = re.sub(r"(?m)^(test .* ok|running \d+ tests?|)\n", "", texte).strip()[-3900:]
               for signe, code in ("%", "%25"), ("\r", "%0D"), ("\n", "%0A"):
                   texte = texte.replace(signe, code)
               print("::notice title=%s::%s" % (trace.stem, texte))
@@ -137,9 +138,6 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 ovmf
 
-      - name: Tests Rust sous Linux
-        run: cargo test --no-fail-fast 2>&1 | tee target/resultats/tests-linux.txt
-
       - name: V-06, deux constructions et trois images
         run: python3 outils/image.py --construire 2>&1 | tee target/resultats/V-06-image.txt
 
@@ -150,6 +148,9 @@ jobs:
         run: |
           cargo build --release
           python3 outils/integration.py --moteur target/release/nova 2>&1 | tee target/resultats/V-08-integration.txt
+
+      - name: Tests Rust sous Linux
+        run: cargo test --no-fail-fast 2>&1 | tee target/resultats/tests-linux.txt
 
       - name: Traces des démarrages, en cas d'échec
         if: failure()
