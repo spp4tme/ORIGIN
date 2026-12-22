@@ -16,6 +16,8 @@ pub struct Fault {
     pub address: u64,
     /// Adresses occupées par le noyau.
     pub kernel: Range<u64>,
+    /// Page interdite sous sa pile.
+    pub guard: Range<u64>,
 }
 
 const DOUBLE: u64 = 8;
@@ -49,21 +51,34 @@ fn name(vector: u64) -> &'static str {
     }
 }
 
+/// Adresse, comptée depuis le début du noyau si elle s'y trouve. Le micrologiciel le place
+/// où il veut : un décalage se retrouve d'un démarrage à l'autre, pas une adresse.
+struct Place<'a>(u64, &'a Range<u64>);
+
+impl fmt::Display for Place<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Place(address, kernel) = self;
+        if kernel.contains(address) {
+            write!(formatter, "noyau+{:#x}", address - kernel.start)
+        } else {
+            write!(formatter, "{address:#x}")
+        }
+    }
+}
+
 impl fmt::Display for Fault {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{} {}, en ", self.vector, name(self.vector))?;
-        // Le micrologiciel place le noyau où il veut. Un décalage se retrouve d'un
-        // démarrage à l'autre, pas une adresse.
-        if self.kernel.contains(&self.instruction) {
-            write!(
-                formatter,
-                "noyau+{:#x}",
-                self.instruction - self.kernel.start
-            )?;
-        } else {
-            write!(formatter, "{:#x}", self.instruction)?;
-        }
+        let instruction = Place(self.instruction, &self.kernel);
+        write!(
+            formatter,
+            "{} {}, en {instruction}",
+            self.vector,
+            name(self.vector)
+        )?;
         match self.vector {
+            DOUBLE | MEMORY if self.guard.contains(&self.address) => {
+                formatter.write_str(", pile épuisée")
+            }
             DOUBLE => write!(formatter, ", pile en {:#x}", self.stack),
             MEMORY => {
                 let access = match self.code {
@@ -76,7 +91,8 @@ impl fmt::Display for Fault {
                 } else {
                     "protégée"
                 };
-                write!(formatter, ", {access} en {:#x}, page {page}", self.address)
+                let address = Place(self.address, &self.kernel);
+                write!(formatter, ", {access} en {address}, page {page}")
             }
             _ if self.code != 0 => write!(formatter, ", code {:#x}", self.code),
             _ => Ok(()),

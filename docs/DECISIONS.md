@@ -184,3 +184,13 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Écarté.** Le minuteur du processeur (APIC) et l'horloge HPET. Il faudrait lire les tables ACPI pour les trouver, puis régler le premier à l'aide du 8254.
 - **Conséquences.** Une durée est connue à un centième de seconde près. Un seul processeur travaille.
 - **À revoir** pour utiliser plusieurs processeurs, ou pour un PC qui n'aurait plus ces circuits.
+
+## D-022 | Adopté le 2026-12-22 | Décider dans un paquet à part, prêter la mémoire par pages
+
+- **Problème.** Le noyau doit distribuer la mémoire libre et protéger la sienne. Ce code est long, et ses erreurs ne se voient qu'après coup.
+- **Choix.** `crates/system` contient ce que le noyau décide sans toucher au matériel. Il n'a ni `unsafe` ni allocation, et ses tests comparent chaque décision à un modèle naïf, sur le PC. `kernel/src/machine` applique ces décisions.
+- **Mémoire.** Une liste des plages libres, prêtées et rendues par pages de 4 Kio. Chaque adresse permise mène à la même adresse en mémoire, avec les seuls droits nécessaires. Le reste n'existe pas.
+- **Exception.** Le code du micrologiciel garde tous les droits. `ResetSystem`, qui éteint la machine, range ses variables à côté de son code.
+- **Écarté.** Une carte de bits : trouver une grande zone demanderait de la parcourir en entier. Un tas général : rien n'en a encore besoin. Reprendre la mémoire que le micrologiciel n'utilise plus : certains PC s'en servent encore.
+- **Conséquences.** Au plus 128 morceaux de mémoire libre. Les tables sont écrites une fois, au démarrage.
+- **À revoir** avec SYS-08, qui donnera à chaque programme ses propres tables.

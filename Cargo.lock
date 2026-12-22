@@ -18,4 +18,9 @@ name = "origin-kernel"
 version = "0.1.0"
 dependencies = [
  "nova-vm",
+ "origin-system",
 ]
+
+[[package]]
+name = "origin-system"
+version = "0.1.0"

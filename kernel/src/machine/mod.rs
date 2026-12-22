@@ -6,13 +6,16 @@
 
 pub mod clock;
 mod firmware;
+mod image;
 mod interrupts;
+mod memory;
 mod ports;
 mod processor;
 mod reserved;
 mod serial;
 
 pub use firmware::shut_down;
+pub use memory::Memory;
 pub use processor::provoke;
 pub use reserved::Reserved;
 pub use serial::Serial;

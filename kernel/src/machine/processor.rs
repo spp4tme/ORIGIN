@@ -1,15 +1,16 @@
-//! Segments, table des interruptions et fautes du processeur.
+//! Segments, table des interruptions, fautes et registres du processeur.
 //!
 //! Le micrologiciel laisse ses propres tables dans une mémoire qu'il vient de rendre. Le
 //! noyau installe donc les siennes dès qu'il est seul aux commandes.
 
 use core::arch::{asm, global_asm};
 use core::mem::offset_of;
-use core::ops::Range;
 use core::ptr;
 
 use super::interrupts::{self, FIRST_VECTOR, LINES};
 use super::reserved::Reserved;
+use super::{image, memory};
+use crate::Boot;
 use crate::fault::Fault;
 
 /// Les fautes du processeur, puis les lignes du matériel.
@@ -164,6 +165,83 @@ fn task_segment(address: u64) -> u64 {
     last_byte | (address & 0xFF_FFFF) << 16 | AVAILABLE_TASK << 40 | (address >> 24 & 0xFF) << 56
 }
 
+/// Fait appliquer les tables de pages qui commencent en `first_table`.
+///
+/// # Safety
+///
+/// Elles doivent donner accès au noyau, à sa pile et à tout ce qu'il utilise, et rester
+/// en place.
+pub unsafe fn use_tables(first_table: u64) {
+    const OPTIONS: u32 = 0xC000_0080;
+    const FORBID_EXECUTION: u64 = 1 << 11;
+    const PROTECT_FROM_KERNEL: u64 = 1 << 16;
+    const FIVE_STAGES: u64 = 1 << 12;
+    let stages: u64;
+    // SAFETY: lire ce registre ne change rien.
+    unsafe { asm!("mov {}, cr4", out(reg) stages, options(nomem, nostack, preserves_flags)) };
+    assert!(
+        stages & FIVE_STAGES == 0,
+        "le micrologiciel utilise cinq étages de tables"
+    );
+    // SAFETY: les deux options ne font que donner un effet aux droits écrits dans les
+    // tables. Pour celles-ci, voir la condition de cette fonction.
+    unsafe {
+        write_register(OPTIONS, read_register(OPTIONS) | FORBID_EXECUTION);
+        asm!(
+            "mov cr3, {tables}",
+            "mov {rules}, cr0",
+            "or {rules}, {protect}",
+            "mov cr0, {rules}",
+            tables = in(reg) first_table,
+            protect = in(reg) PROTECT_FROM_KERNEL,
+            rules = out(reg) _,
+            options(nostack),
+        );
+    }
+}
+
+/// Continue le démarrage sur la pile qui finit en `top`. L'ancienne ne sert plus.
+///
+/// # Safety
+///
+/// `top` doit être la fin d'une zone alignée que rien d'autre n'utilise.
+pub unsafe fn start_on(top: u64, boot: Boot) -> ! {
+    extern "sysv64" fn arrive(boot: *const Boot) -> ! {
+        // SAFETY: `boot` est sur l'ancienne pile, intacte, et n'est lu qu'ici.
+        crate::start(unsafe { boot.read() })
+    }
+    // SAFETY: rien de l'ancienne pile ne sert, sauf `boot`, donné par son adresse.
+    unsafe {
+        asm!(
+            "mov rsp, {top}",
+            "xor ebp, ebp",
+            "call {arrive}",
+            top = in(reg) top,
+            arrive = sym arrive,
+            in("rdi") &raw const boot,
+            options(noreturn),
+        )
+    }
+}
+
+pub fn read_register(number: u32) -> u64 {
+    let (low, high): (u32, u32);
+    // SAFETY: les registres que lit ce dossier existent sur tout processeur de 64 bits.
+    unsafe {
+        asm!("rdmsr", in("ecx") number, out("eax") low, out("edx") high, options(nomem, nostack))
+    };
+    u64::from(high) << 32 | u64::from(low)
+}
+
+/// # Safety
+///
+/// Le registre `number` doit exister, et `value` convenir au noyau en cours.
+pub unsafe fn write_register(number: u32, value: u64) {
+    let (low, high) = (value as u32, (value >> 32) as u32);
+    // SAFETY: garanti par l'appelant.
+    unsafe { asm!("wrmsr", in("ecx") number, in("eax") low, in("edx") high, options(nostack)) };
+}
+
 /// Ce que l'assembleur a rangé sur la pile, puis ce que le processeur y a mis.
 #[repr(C)]
 struct State {
@@ -179,8 +257,6 @@ struct State {
 
 unsafe extern "C" {
     static origin_entries: u8;
-    /// Premier octet du noyau en mémoire, fourni par l'éditeur de liens.
-    static __ImageBase: u8;
 }
 
 const ENTRY_BYTES: usize = 16;
@@ -265,31 +341,16 @@ extern "sysv64" fn on_interrupt(state: &State) {
             instruction: state.instruction,
             stack: state.stack,
             address,
-            kernel: kernel(),
+            kernel: image::addresses(),
+            guard: memory::guard(),
         }
     ))
-}
-
-/// Adresses occupées par le noyau, d'après son propre en-tête.
-fn kernel() -> Range<u64> {
-    const HEADER_PLACE: usize = 0x3C;
-    const IMAGE_BYTES: usize = 0x50;
-    let base = &raw const __ImageBase;
-    // SAFETY: le micrologiciel a chargé l'en-tête avec le noyau. `outils/image.py` en
-    // vérifie la forme à la construction.
-    let bytes = unsafe {
-        let header = base.add(HEADER_PLACE).cast::<u32>().read_unaligned();
-        base.add(header as usize + IMAGE_BYTES)
-            .cast::<u32>()
-            .read_unaligned()
-    };
-    let start = base as u64;
-    start..start + u64::from(bytes)
 }
 
 /// Pannes volontaires. Chacune revient si le processeur n'a rien signalé.
 pub mod provoke {
     use core::arch::asm;
+    use core::sync::atomic::AtomicU8;
 
     use super::FIRST_VECTOR;
 
@@ -317,6 +378,44 @@ pub mod provoke {
     pub fn absent_page() {
         // SAFETY: aucune mémoire ne se trouve à cette adresse, rien ne peut être abîmé.
         unsafe { asm!("mov byte ptr [{}], 0", in(reg) NOWHERE, options(nostack)) };
+    }
+
+    /// Écrit dans le code du noyau, ici cette fonction.
+    pub fn write_code() {
+        rewrite(write_code as fn() as *const u8);
+    }
+
+    /// Écrit dans une constante du noyau.
+    pub fn write_constant() {
+        static CONSTANT: u64 = 0;
+        rewrite((&raw const CONSTANT).cast());
+    }
+
+    /// Remplace un octet par sa propre valeur : sans protection, rien n'est abîmé.
+    fn rewrite(address: *const u8) {
+        // SAFETY: l'octet garde sa valeur. L'écriture seule est interdite.
+        unsafe {
+            asm!(
+                "mov {byte}, byte ptr [{address}]",
+                "mov byte ptr [{address}], {byte}",
+                address = in(reg) address,
+                byte = out(reg_byte) _,
+                options(nostack),
+            )
+        };
+    }
+
+    /// Exécute une donnée. Sans protection, cette instruction revient aussitôt.
+    pub fn run_data() {
+        const RETURN: u8 = 0xC3;
+        static DATA: AtomicU8 = AtomicU8::new(RETURN);
+        // SAFETY: l'instruction ne modifie aucun registre.
+        unsafe { asm!("call {}", in(reg) DATA.as_ptr()) };
+    }
+
+    pub fn read_zero() {
+        // SAFETY: lire un octet ne change rien.
+        unsafe { asm!("mov {}, byte ptr [{}]", out(reg_byte) _, in(reg) 0_u64, options(nostack)) };
     }
 
     /// Reçoit une interruption qu'aucun appareil n'a demandée. Vrai si le code interrompu

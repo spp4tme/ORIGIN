@@ -10,7 +10,7 @@ GitHub exécute V-01 à V-08 à chaque envoi de code (D-018). Cette page sert de
 | V-07, démarrages et essais du noyau | - | Réussi, QEMU 8.2.2 | Réussi, QEMU 11.2.0 | À faire |
 | V-08, NOVA dans le noyau | - | Réussi | Réussi avec le témoin | À faire |
 
-Dernier résultat lu : [exécution n°9](https://github.com/spp4tme/ORIGIN/actions/runs/51066895541), 2026-12-22. Pour connaître le plus récent :
+Dernier résultat lu : [exécution n°10](https://github.com/spp4tme/ORIGIN/actions/runs/51075190741), 2026-12-22. Pour connaître le plus récent :
 
 ```powershell
 py -3 outils/validation.py
@@ -316,6 +316,10 @@ py -3 eve/banc.py --moteur target/release/nova.exe --corriger perimetre target/r
 **Prérequis.** Rust, Python et la cible Rust UEFI du tableau ci-dessus. V-01 à V-05 ne sont pas nécessaires. QEMU non plus : rien ne démarre ici.
 
 ```powershell
+cargo test -p origin-system
+```
+
+```powershell
 py -3 outils/image.py
 ```
 
@@ -325,6 +329,7 @@ py -3 outils/image.py --construire
 
 **Attendu.**
 
+- Logique du noyau : deux fois `5 passed; 0 failed`, pour les tables de pages puis pour la mémoire libre.
 - `Constructeur d'image : 7 volumes relus, 0 écart(s).`
 - Chaque image et son empreinte, puis `Images : deux constructions comparées, 0 écart(s).` Celle de `vide.img` est la même sur toutes les machines : `5db84269068294b75b9f68273465b74964a6a2a17237fb38ce71e1f5ad385f32`.
 - Une empreinte de noyau, à noter au journal. Avec la même version de Rust, une autre machine du même système retrouve la même. Avec Rust 1.100.1 et le code de SYS-04 : `e11c110b…` sous Windows, `074fffc6…` sous Linux.
@@ -357,7 +362,7 @@ py -3 outils/demarrer.py --demarrer
 **Attendu.**
 
 - `Lanceur :` suivi du nombre de situations, puis `0 écart(s).`
-- `origin : RÉUSSI` avec ses quatre lignes, `panique : PANIQUE` avec le fichier et la ligne de la panique, `instruction`, `division`, `page` et `pile` : FAUTE avec le nom de la faute, `horloge` et `temps` : RÉUSSI, `vide : DÉLAI DÉPASSÉ` au bout de 10 secondes.
+- `origin : RÉUSSI` avec ses quatre lignes, `panique : PANIQUE` avec le fichier et la ligne de la panique, FAUTE avec le nom de la faute pour chaque accès interdit, `horloge`, `memoire` et `temps` : RÉUSSI, `vide : DÉLAI DÉPASSÉ` au bout de 10 secondes.
 - `Démarrage :` suivi du nombre d'images, puis `0 écart(s).`
 - Noter au journal la version de QEMU, la durée d'`origin` et la mémoire annoncée.
 
@@ -456,7 +461,7 @@ cargo test -p nova nom_du_test -- --nocapture
 
 Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat attendu.
 
-### Sur GitHub, cochée d'après l'exécution n°9
+### Sur GitHub, cochée d'après l'exécution n°10
 
 - [x] **V-01, premier calcul** (NOVA-02). Débloque V-02.
   - [x] Bibliothèque : 13 tests

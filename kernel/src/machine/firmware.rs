@@ -11,10 +11,11 @@ use core::slice;
 use core::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 
 use nova_vm::format::MAX_FILE_BYTES;
+use origin_system::MemoryMap;
 
+use super::memory::{self, Memory};
 use super::reserved::Reserved;
 use super::{clock, interrupts, processor};
-use crate::memory::MemoryMap;
 use crate::{Boot, File as BootFile, ORDER_PATH, program};
 
 type Handle = *mut c_void;
@@ -158,15 +159,20 @@ extern "efiapi" fn efi_main(image: Handle, system: *const SystemTable) -> ! {
     // Le micrologiciel sait lire le volume. Le noyau en profite avant de l'écarter.
     let order = read_file(image, boot, ORDER_PATH, &ORDER);
     let program = read_file(image, boot, program::PATH, &PROGRAM);
-    let memory = leave_firmware(image, boot);
+    let map = leave_firmware(image, boot);
     processor::install();
+    // SAFETY: le micrologiciel vient de donner cette carte et de partir.
+    let mut memory = unsafe { Memory::new(map) };
+    let stack = memory::protect(&mut memory, map);
     clock::start();
     interrupts::start();
-    crate::start(Boot {
+    let boot = Boot {
         memory,
         order,
         program,
-    })
+    };
+    // SAFETY: cette pile vient d'être réservée pour le noyau.
+    unsafe { processor::start_on(stack, boot) }
 }
 
 /// Lit un fichier du volume de démarrage, au plus autant d'octets que `buffer` en
@@ -227,7 +233,7 @@ fn succeed(status: Status) -> Result<(), Status> {
 }
 
 /// Demande au micrologiciel de rendre la machine, et garde la carte de la mémoire.
-fn leave_firmware(image: Handle, boot: *const BootServices) -> MemoryMap {
+fn leave_firmware(image: Handle, boot: *const BootServices) -> MemoryMap<'static> {
     // SAFETY: cette table vient du micrologiciel, encore aux commandes à cet instant.
     let (get_memory_map, exit_boot_services) =
         unsafe { ((*boot).get_memory_map, (*boot).exit_boot_services) };
@@ -271,8 +277,8 @@ pub fn shut_down() -> ! {
     unsafe { asm!("cli", options(nomem, nostack)) };
     let runtime = RUNTIME.load(Ordering::Relaxed);
     if !runtime.is_null() && !ASKED.swap(true, Ordering::Relaxed) {
-        // SAFETY: cette table reste valide après la sortie du micrologiciel, et le noyau
-        // n'a pas changé l'organisation de la mémoire.
+        // SAFETY: cette table reste valide après la sortie du micrologiciel. Les tables de
+        // pages du noyau laissent ce service à sa place, avec tous ses droits.
         unsafe { ((*runtime).reset_system)(SHUTDOWN, SUCCESS, 0, ptr::null()) };
     }
     loop {

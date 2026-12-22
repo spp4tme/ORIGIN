@@ -1,8 +1,12 @@
 //! Interruptions du matériel, transmises par le contrôleur 8259 présent dans tout PC.
 
 use core::arch::asm;
+use core::ops::Range;
 use core::ptr;
 
+use origin_system::PAGE_BYTES;
+
+use super::processor::{read_register, write_register};
 use super::{clock, ports};
 
 /// Première entrée de la table réservée au matériel. Les précédentes sont des fautes.
@@ -45,14 +49,40 @@ fn place_lines() {
     ports::write(SECOND_CHIP + 1, !0);
 }
 
-/// Chaque processeur récent a son propre contrôleur, placé devant le 8259. Le noyau lui
-/// demande de laisser passer les signaux du 8259 et rien d'autre.
-fn open_local_controller() {
-    const ADDRESS_REGISTER: u32 = 0x1B;
-    const ENABLED: u64 = 1 << 11;
-    const BY_REGISTERS: u64 = 1 << 10;
-    const ADDRESS: u64 = 0x000F_FFFF_FFFF_F000;
+/// Contrôleur propre à chaque processeur récent, placé devant le 8259.
+enum LocalController {
+    Absent,
+    /// Il se règle par des registres du processeur.
+    Registers,
+    /// Il se règle par une page de mémoire, à cette adresse.
+    Memory(u64),
+}
 
+impl LocalController {
+    fn find() -> Self {
+        const SETTING: u32 = 0x1B;
+        const ENABLED: u64 = 1 << 11;
+        const BY_REGISTERS: u64 = 1 << 10;
+        const ADDRESS: u64 = 0x000F_FFFF_FFFF_F000;
+        match read_register(SETTING) {
+            setting if setting & ENABLED == 0 => LocalController::Absent,
+            setting if setting & BY_REGISTERS != 0 => LocalController::Registers,
+            setting => LocalController::Memory(setting & ADDRESS),
+        }
+    }
+}
+
+/// Adresses à rendre accessibles avant `start`.
+pub fn local_controller() -> Option<Range<u64>> {
+    match LocalController::find() {
+        LocalController::Memory(address) => Some(address..address + PAGE_BYTES),
+        LocalController::Absent | LocalController::Registers => None,
+    }
+}
+
+/// Demande au contrôleur du processeur de laisser passer les signaux du 8259, et rien
+/// d'autre.
+fn open_local_controller() {
     const SPURIOUS: u32 = 0xF0;
     const TIMER: u32 = 0x320;
     const FROM_8259: u32 = 0x350;
@@ -60,25 +90,25 @@ fn open_local_controller() {
     const MASKED: u32 = 1 << 16;
     const PASS_THROUGH: u32 = 0x700;
 
-    let setting = read_register(ADDRESS_REGISTER);
-    if setting & ENABLED == 0 {
-        return; // sans contrôleur local, le 8259 est relié directement
-    }
+    let controller = LocalController::find();
     let last_vector = (FIRST_VECTOR + LINES - 1) as u32;
     for (place, value) in [
         (SPURIOUS, ACTIVE | last_vector),
         (TIMER, MASKED), // le micrologiciel a pu le laisser en marche
         (FROM_8259, PASS_THROUGH),
     ] {
-        if setting & BY_REGISTERS != 0 {
-            write_register(0x800 + place / 16, u64::from(value));
-        } else {
-            let address = (setting & ADDRESS) + u64::from(place);
-            // SAFETY: le processeur vient de donner l'adresse de ce contrôleur, que rien
-            // d'autre n'utilise.
-            unsafe {
-                ptr::with_exposed_provenance_mut::<u32>(address as usize).write_volatile(value)
-            };
+        match controller {
+            LocalController::Absent => {} // le 8259 est relié directement
+            // SAFETY: ces trois registres n'agissent que sur les interruptions.
+            LocalController::Registers => unsafe {
+                write_register(0x800 + place / 16, u64::from(value))
+            },
+            LocalController::Memory(address) => {
+                let address = (address + u64::from(place)) as usize;
+                // SAFETY: le processeur vient de donner l'adresse de son contrôleur, que
+                // rien d'autre n'utilise.
+                unsafe { ptr::with_exposed_provenance_mut::<u32>(address).write_volatile(value) };
+            }
         }
     }
 }
@@ -99,21 +129,4 @@ pub fn wait() {
     // SAFETY: le processeur s'arrête jusqu'à la prochaine interruption, à laquelle le
     // noyau sait répondre.
     unsafe { asm!("hlt", options(nomem, nostack)) };
-}
-
-fn read_register(number: u32) -> u64 {
-    let (low, high): (u32, u32);
-    // SAFETY: ce registre existe sur tout processeur de 64 bits. Le lire ne change rien.
-    unsafe {
-        asm!("rdmsr", in("ecx") number, out("eax") low, out("edx") high, options(nomem, nostack))
-    };
-    u64::from(high) << 32 | u64::from(low)
-}
-
-fn write_register(number: u32, value: u64) {
-    // SAFETY: l'appelant ne donne que des registres du contrôleur local, qui n'agissent
-    // pas sur la mémoire.
-    unsafe {
-        asm!("wrmsr", in("ecx") number, in("eax") value as u32, in("edx") (value >> 32) as u32, options(nomem, nostack))
-    };
 }

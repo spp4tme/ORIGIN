@@ -45,6 +45,7 @@ def panne(verdict, *lignes):
 # Images de outils/image.py. Les pannes sont provoquées par kernel/src/trial.rs. Sans noyau,
 # le micrologiciel attend.
 ICI = r"en noyau\+0x[0-9a-f]+"
+REFUS = "ORIGIN faute 14 accès mémoire refusé, %s, %s, page %s"
 NULLE_PART = "0x700000000000"  # adresse sans mémoire, voir kernel/src/machine/processor.rs
 IMAGES = {
     "origin": Attente((REUSSI,)),
@@ -53,11 +54,18 @@ IMAGES = {
                      "panique demandée par l'essai"),
     "instruction": panne(FAUTE, "ORIGIN faute 6 instruction invalide, " + ICI),
     "division": panne(FAUTE, "ORIGIN faute 0 division impossible, " + ICI),
-    "page": panne(FAUTE, "ORIGIN faute 14 accès mémoire refusé, %s, écriture en %s, page absente" % (ICI, NULLE_PART)),
+    "page": panne(FAUTE, REFUS % (ICI, "écriture en " + NULLE_PART, "absente")),
+    "zero": panne(FAUTE, REFUS % (ICI, "lecture en 0x0", "absente")),
+    "code": panne(FAUTE, REFUS % (ICI, "écriture " + ICI, "protégée")),
+    "constante": panne(FAUTE, REFUS % (ICI, "écriture " + ICI, "protégée")),
+    "donnee": panne(FAUTE, REFUS % (ICI, "exécution " + ICI, "protégée")),
     "pile": panne(FAUTE, "ORIGIN faute 8 faute double, %s, pile en %s" % (ICI, NULLE_PART)),
+    # Selon l'instruction qui touche la page interdite, une faute simple ou double.
+    "recursion": panne(FAUTE, "ORIGIN faute (8 faute double|14 accès mémoire refusé), %s, pile épuisée" % ICI),
     # Mesuré par le noyau avec une autre horloge du PC : 100 tops, à 10 près.
     "horloge": Attente((REUSSI,), (*DEBUT, "ORIGIN interruption imprevue sans effet",
                                    r"ORIGIN horloge (9\d|10\d|110) tops par seconde", *FIN)),
+    "memoire": Attente((REUSSI,), (*DEBUT, r"ORIGIN memoire [1-9]\d* pages pretees puis rendues", *FIN)),
     "temps": Attente((REUSSI,), (*DEBUT, "ORIGIN programme [0-9A-F]{8}",
                                  "ORIGIN programme interrompu apres 2 s", *FIN)),
 }

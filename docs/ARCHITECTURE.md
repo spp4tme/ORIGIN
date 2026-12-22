@@ -42,6 +42,7 @@ Trois façons d'exécuter, à ne pas confondre :
 | Correcteur EVE | Fragment candidat, exercice, moteur au choix | Verdict motivé | `eve/banc.py`, [contrat](BANC-EVE.md) | Testé avec les témoins et avec `nova` (EVE-01) |
 | Générateur EVE | Consigne publique | Fragment candidat | À définir | Prévu, EVE-02 |
 | Noyau ORIGIN OS | `ORIGIN\INIT.NVC`, lu sur le volume de démarrage | Sortie série | `kernel`, voir le [plan](DEMARRAGE-OS.md) | Démarré dans QEMU, exécute NOVA (OS-02, INT-01) |
+| Logique du noyau | Carte de la mémoire, demandes de pages | Pages prêtées, tables de pages | `crates/system` | Écrite, tests à lire (SYS-06) |
 | Constructeur d'image | Noyau compilé et fichiers à embarquer | Volume FAT16 reproductible | `outils/image.py` | Testé (OS-01) |
 | Lanceur du noyau | Images, QEMU et son micrologiciel | Verdict et trace série | `outils/demarrer.py` | Testé avec QEMU sous Linux et sous Windows (OS-02) |
 | Épreuve d'intégration | Programmes, `nova`, noyau et QEMU | Écarts entre hôte et noyau | `outils/integration.py` | Testée avec le vrai noyau (INT-01) |
@@ -58,6 +59,7 @@ Trois façons d'exécuter, à ne pas confondre :
 6. Le générateur EVE ne voit que la consigne publique d'un exercice. Il n'accède ni aux cas réservés, ni au code du correcteur.
 7. Le correcteur calcule les réponses attendues sans utiliser NOVA.
 8. Seul le dossier `kernel/src/machine` contient du code `unsafe`.
+9. `crates/system` ne touche jamais au matériel. Il doit pouvoir s'éprouver sur le PC.
 
 ## Entrées non fiables
 

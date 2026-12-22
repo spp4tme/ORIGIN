@@ -39,6 +39,9 @@ La commande compile le noyau deux fois depuis un dossier vide, compare les deux 
 | `origin.img` | Le noyau, sans programme | Démarrer |
 | `panique.img` | Le noyau et l'ordre de paniquer | Vérifier que le lanceur voit une panique |
 | `instruction.img`, `division.img`, `page.img`, `pile.img` | Le noyau et l'ordre de commettre cette faute | Vérifier que le noyau la nomme |
+| `zero.img`, `code.img`, `constante.img`, `donnee.img` | Le noyau et l'ordre de faire un accès interdit | Vérifier que chaque page a les bons droits |
+| `recursion.img` | Le noyau et l'ordre de s'appeler sans fin | Vérifier que la pile ne déborde pas ailleurs |
+| `memoire.img` | Le noyau et l'ordre de tout emprunter | Vérifier que chaque page libre se prête et se rend |
 | `horloge.img` | Le noyau et l'ordre de mesurer son horloge | Comparer deux sources de temps du PC |
 | `temps.img` | Le noyau et une boucle sans fin | Vérifier qu'il l'arrête après 2 secondes |
 | `vide.img` | Rien | Vérifier que le lanceur ne croit pas un succès sans noyau |
@@ -79,7 +82,7 @@ QEMU enregistre le port série dans `trace.txt`. Le lanceur lit ce fichier et n'
 | RÉUSSI | Les lignes attendues, dans l'ordre et une seule fois, puis une extinction dans le délai |
 | TRACE INCORRECTE | La VM s'éteint sans cette trace exacte : ligne absente, répétée ou imprévue |
 
-Verdicts attendus : RÉUSSI pour `origin.img`, `horloge.img` et `temps.img`, PANIQUE pour `panique.img`, FAUTE pour les quatre images de fautes, DÉLAI DÉPASSÉ pour `vide.img`, où le micrologiciel attend en vain de quoi démarrer. Après une panique ou une faute, la dernière ligne de la trace doit aussi être celle prévue.
+Verdicts attendus : RÉUSSI pour `origin.img`, `memoire.img`, `horloge.img` et `temps.img`, PANIQUE pour `panique.img`, FAUTE pour les images de fautes, DÉLAI DÉPASSÉ pour `vide.img`, où le micrologiciel attend en vain de quoi démarrer. Après une panique ou une faute, la dernière ligne de la trace doit aussi être celle prévue.
 
 `py -3 outils/demarrer.py` éprouve le lanceur sans QEMU, avec un faux processus qui joue une trentaine de situations : trace vide, trace d'un essai précédent, marqueur répété ou cité dans une autre ligne, panique, blocage, erreur, fichier manquant.
 
@@ -94,6 +97,27 @@ ORIGIN faute 14 accès mémoire refusé, en noyau+0x2530, écriture en 0x7000000
 L'endroit est compté depuis le début du noyau, car le micrologiciel le place où il veut en mémoire. Une faute double, qui arrive quand la pile est inutilisable, est racontée depuis une pile de secours.
 
 Les essais demandent une faute précise avec `ORIGIN\BOOT.TXT`, un fichier de l'image (D-020). Sans ce fichier, le noyau se comporte comme décrit plus haut.
+
+## Mémoire
+
+Dès que le micrologiciel est écarté, le noyau écrit ses propres tables de pages (D-022). Il quitte ensuite la pile du micrologiciel pour la sienne.
+
+| Zone | Droits |
+| --- | --- |
+| Code du noyau | Lecture, exécution |
+| Constantes et en-tête du noyau | Lecture |
+| Données, pile, mémoire libre | Lecture, écriture |
+| Code du micrologiciel encore utile | Tous |
+| Adresse zéro, page sous la pile, adresses sans mémoire | Aucun |
+
+Un accès interdit est une faute, racontée comme les autres. Une pile épuisée se reconnaît à l'adresse refusée :
+
+```text
+ORIGIN faute 14 accès mémoire refusé, en noyau+0x3ebe, écriture en noyau+0x4780, page protégée
+ORIGIN faute 8 faute double, en noyau+0x3b07, pile épuisée
+```
+
+La mémoire libre se prête par pages de 4 Kio et se rend. La ligne `ORIGIN memoire` annonce ce qu'il en reste une fois le noyau servi. `memoire.img` emprunte tout, écrit un numéro dans chaque page, relit les numéros et rend tout.
 
 ## Interruptions et horloge
 
@@ -144,7 +168,8 @@ Pour chacun, `nova` compile et exécute sur l'hôte, puis une image neuve démar
 - Il a besoin de code `unsafe` pour parler au port série et au micrologiciel. Ces lignes restent dans le dossier `kernel/src/machine`. Le reste du noyau et du projet se l'interdit.
 - Le compilateur vérifie la place de chaque champ lu dans les tables du micrologiciel. Un décalage faux appellerait une autre fonction.
 - La cible UEFI désactive par défaut MMX, SSE et le calcul flottant. NOVA n'utilise que des entiers, ce n'est pas gênant.
-- Aucune allocation au départ. La VM NOVA est conçue pour s'en passer. Les grandes zones (programme, carte mémoire, pile de la VM) sont réservées dans l'image du noyau et prêtées une seule fois.
+- Pas de tas. La VM NOVA est conçue pour s'en passer. Les zones de taille connue (programme, carte mémoire, pile de la VM) sont réservées dans l'image du noyau. Les autres se prêtent par pages.
+- Ce que le noyau décide sans toucher au matériel va dans `crates/system`, testé sur le PC.
 - Le micrologiciel lit le programme avant de partir (D-015). Le noyau n'a donc ni pilote de disque ni lecteur FAT.
 
 ## Outils requis

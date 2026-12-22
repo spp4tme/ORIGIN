@@ -5,7 +5,6 @@
 
 mod fault;
 mod machine;
-mod memory;
 mod program;
 mod trial;
 
@@ -13,8 +12,7 @@ use core::fmt::{self, Write};
 use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicBool, Ordering};
 
-use machine::Serial;
-use memory::MemoryMap;
+use machine::{Memory, Serial};
 
 /// Fichier de l'image : lu, absent, ou refusé avec un code du micrologiciel.
 pub type File = Result<Option<&'static [u8]>, usize>;
@@ -24,7 +22,7 @@ pub const ORDER_PATH: &str = "\\ORIGIN\\BOOT.TXT";
 
 /// Ce que le micrologiciel a transmis avant de s'effacer.
 pub struct Boot {
-    pub memory: MemoryMap,
+    pub memory: Memory,
     pub order: File,
     /// Programme NOVA livré avec l'image.
     pub program: File,
@@ -44,7 +42,7 @@ fn report(serial: &mut Serial, boot: Boot) -> fmt::Result {
     match boot.order {
         Ok(None) => program::report(boot.program, serial, program::Limit::Steps)?,
         Ok(Some(order)) => match order.trim_ascii().strip_prefix(b"essai ") {
-            Some(name) => trial::run(name, boot.program, serial)?,
+            Some(name) => trial::run(name, boot, serial)?,
             None => writeln!(serial, "ORIGIN ordre inconnu")?,
         },
         Err(status) => writeln!(serial, "ORIGIN ordre illisible {status:#x}")?,

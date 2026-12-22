@@ -254,3 +254,14 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - `py -3 outils/integration.py --moteur temoin` : RÉUSSI, neuf programmes. Nouveau : le témoin Python tient le rôle de l'hôte quand `nova` ne peut pas s'exécuter.
 - **Corrigé.** Le lanceur refusait la panique sous Windows, où le chemin cité contient `\`. Aucun registre vectoriel dans l'assembleur du noyau, donc rien d'autre à sauver pendant une interruption.
 - **Prochain geste.** Lire l'exécution de cet envoi, puis SYS-06.
+
+### 2026-12-22 14:03 UTC | S01 | SYS-05, clôture, puis SYS-06, mémoire protégée et distribuée
+
+- [Exécution n°10](https://github.com/spp4tme/ORIGIN/actions/runs/51075190741), commit `90af4d7` : RÉUSSI, code 0. Sous Linux, l'horloge donne aussi 100 tops par seconde et la boucle sans fin s'arrête après 2 secondes. Neuf images, neuf programmes, 60 tests, 0 octet inexpliqué entre les deux noyaux.
+- **SYS-06, écrit.** Nouveau paquet `crates/system`, sans matériel ni `unsafe` : carte du micrologiciel, pages libres, tables de pages. `kernel/src/machine/memory.rs` et `image.rs` les appliquent. Décision D-022.
+- **Droits.** Code du noyau en lecture et exécution, constantes en lecture, données et pile en écriture sans exécution, page zéro absente. Le noyau quitte la pile du micrologiciel pour la sienne, 128 Kio, avec une page interdite dessous.
+- `py -3 outils/demarrer.py --demarrer` : RÉUSSI sur PC-A pour les images de ce lot. Lire l'adresse zéro, écrire dans le code, écrire dans une constante, exécuter une donnée : quatre refus nommés, à la bonne adresse. Récursion sans fin : `pile épuisée`. `memoire` : 51 573 pages prêtées, numérotées, relues et rendues, il n'en manque aucune.
+- **Autres machines virtuelles**, essayées une fois à la main : processeur complet de QEMU, 4 processeurs, carte mère `pc`, 96 Mio, 6 Gio. `origin` et `horloge` : RÉUSSI partout.
+- `cargo test -p origin-system --no-run` : RÉUSSI. Dix tests NON EXÉCUTÉS sur PC-A, attendus sur GitHub, soit 70 en tout.
+- **Limite.** Environ 50 Mio restent au micrologiciel, même ce qu'il n'utilise plus.
+- **Prochain geste.** Lire l'exécution de cet envoi, puis l'écran (SYS-09).

@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/nova", "crates/nova-vm", "kernel"]
+members = ["crates/nova", "crates/nova-vm", "crates/system", "kernel"]
 # Le noyau ne tourne pas sur le PC : il se construit à part, depuis son dossier.
-default-members = ["crates/nova", "crates/nova-vm"]
+default-members = ["crates/nova", "crates/nova-vm", "crates/system"]
 
 [workspace.package]
 version = "0.1.0"
