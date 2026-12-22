@@ -109,7 +109,7 @@ Le mode d'emploi est dans [ORIGIN-OS](ORIGIN-OS.md).
 
 | Commande | Résultat de référence sur PC-A |
 | --- | --- |
-| `py -3 outils/demarrer.py --demarrer` | Un verdict par image, tous comme prévu, 0 écart, en 15 secondes environ |
+| `py -3 outils/demarrer.py --demarrer` | Un verdict par image, tous comme prévu, 0 écart, en 30 secondes environ |
 | `py -3 outils/demarrer.py --demarrer horloge` | `ORIGIN horloge 100 tops par seconde`, à 10 près |
 | `py -3 outils/integration.py --moteur temoin` | `Intégration : 9 programmes, hôte témoin Python, 0 écart(s).` |
 

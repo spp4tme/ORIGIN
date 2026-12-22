@@ -2,19 +2,23 @@
 
 Cible : AUCUNE
 
-## En cours, session S01, PC-A, branche `main`
+## Session S01, PC-A, branche `main`
 
-- Demande d'Anthony : un ORIGIN OS utilisable. Écran, logo, clavier, terminal, programmes NOVA, lanceur Windows. Le mode automatique reste.
-- Tout est écrit. SYS-14, le lanceur, attend la lecture de GitHub. Une exécution GitHub lue après chaque lot. Fiches et pistes au [registre](TACHES.md).
+- La demande d'Anthony est livrée : un ORIGIN OS utilisable, de SYS-04 à SYS-14. Écran, logo, clavier, terminal, programmes NOVA, lanceur Windows. Le mode automatique reste.
+- Pour le voir : double-clic sur `ORIGIN.cmd`. Mode d'emploi : [ORIGIN-OS](ORIGIN-OS.md).
 
-**Premier geste.** `py -3 outils/validation.py --attendre --detail` pour clore SYS-14 : 101 tests, 21 images, « V-09, image du lanceur » et deux outils absents nommés par `ORIGIN.cmd`.
+**Premier geste.** Demander à Anthony le résultat de V-09 et la suite voulue, puis passer le lot choisi en `EN_COURS`.
+
+- SYS-07 : plusieurs programmes à la fois, première marche vers l'isolation. Fiche prête.
+- NOVA-10 : proposer les fonctions du langage.
+- EVE-04 : exercices à boucles pour EVE.
 
 ## Situation
 
-- Validés et exécutés : NOVA-01 à NOVA-05, NOVA-08, NOVA-09, OS-01, OS-02, SYS-04 à SYS-06, SYS-09 à SYS-13, INT-01, EVE-01, CI-01.
-- PC-A démarre le noyau dans QEMU : `py -3 outils/demarrer.py --demarrer`, puis `py -3 outils/integration.py --moteur temoin`. `nova.exe` et les tests Rust n'y tournent toujours pas, GitHub les exécute.
+- Validés et exécutés : NOVA-01 à NOVA-05, NOVA-08, NOVA-09, OS-01, OS-02, SYS-04 à SYS-06, SYS-09 à SYS-14, INT-01, EVE-01, CI-01.
+- Contrôles du noyau sur PC-A : `py -3 outils/demarrer.py --demarrer`, `py -3 outils/integration.py --moteur temoin`, `py -3 outils/ouvrir.py --essai`.
+- `nova.exe` et les tests Rust ne tournent pas sur PC-A, GitHub les exécute. Résultat : `py -3 outils/validation.py --attendre --detail`, après chaque envoi de code.
 - `origin_uefi.py`, à la racine, appartient à Anthony et n'est pas dans le dépôt. `ORIGIN.cmd` et `outils/demarrer.py` le remplacent, sans téléchargement.
-- Prêts aussi : EVE-04 (exercices à boucles) et NOVA-10 (proposer les fonctions).
 
 ## À décider par Anthony
 

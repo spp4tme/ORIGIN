@@ -5,7 +5,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | ID | Statut | Dépendances | Résultat à démontrer | Développé | Compilé | Statique | Testé |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | ORG-01 | VALIDE | - | Environnement identifié, suivi opérationnel et architecture initiale | oui | - | oui | - |
-| CI-01 | VALIDE | ORG-01 | Validations V-01 à V-08 exécutées par les machines de GitHub | oui | - | oui | oui |
+| CI-01 | VALIDE | ORG-01 | Validations V-01 à V-09 exécutées par les machines de GitHub | oui | - | oui | oui |
 | NOVA-01 | VALIDE | ORG-01 | Grammaire et exemples de référence de NOVA-0 | oui | - | oui | oui |
 | NOVA-02 | VALIDE | NOVA-01 | Premier calcul depuis un vrai fichier, erreurs comprises | oui | oui | oui | oui |
 | NOVA-03 | VALIDE | NOVA-02 | Démo tours, tests positifs et négatifs, guide vérifié | oui | oui | oui | oui |
@@ -35,8 +35,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | SYS-11 | VALIDE | SYS-05 | Clavier français, touches reconnues par interruption | oui | oui | oui | oui |
 | SYS-12 | VALIDE | SYS-10, SYS-11 | Terminal qui reste ouvert, avec ses sept commandes | oui | oui | oui | oui |
 | SYS-13 | VALIDE | SYS-12 | Programmes NOVA lancés depuis le terminal, interrompus au clavier | oui | oui | oui | oui |
-| SYS-14 | A_VALIDER | SYS-13 | ORIGIN OS démarré sous Windows d'un double-clic | oui | - | oui | partiel |
-| SYS-07 | ATTENTE | SYS-05, SYS-06 | Plusieurs programmes NOVA à la fois, une erreur n'arrête que le sien | non | non | non | non |
+| SYS-14 | VALIDE | SYS-13 | ORIGIN OS démarré sous Windows d'un double-clic | oui | - | oui | oui |
+| SYS-07 | PRET | SYS-05, SYS-06 | Plusieurs programmes NOVA à la fois, une erreur n'arrête que le sien | non | non | non | non |
 | SYS-08 | ATTENTE | SYS-07 | Programmes sans les droits du noyau, appels système contrôlés | non | non | non | non |
 | SYS-01 | ATTENTE | SYS-08 | Temps, mémoire, tâches et isolation : réunit SYS-04 à SYS-08 | non | non | non | non |
 | SYS-02 | ATTENTE | SYS-01, SYS-13 | Fichiers modifiables, shell complet et programmes utilisateurs | non | non | non | non |
@@ -349,4 +349,17 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Piste.** Un fichier `ORIGIN.cmd` à la racine, qui appelle un outil Python. QEMU avec `-device VGA`, sans `-no-reboot`.
 
-**État.** A_VALIDER depuis le 2026-12-22. `ORIGIN.cmd` ouvre ORIGIN OS dans une fenêtre sur PC-A, programmes et touches vérifiés. L'essai sans fenêtre et les messages d'outils absents attendent GitHub.
+**État.** VALIDE le 2026-12-22, [exécution n°19](https://github.com/spp4tme/ORIGIN/actions/runs/51091815505) et PC-A. `ORIGIN.cmd` ouvre ORIGIN OS dans une fenêtre, programmes et touches vérifiés. Reste à Anthony une session tapée sur un vrai clavier, fiche V-09. Preuves au [journal](JOURNAL.md), entrée SYS-14.
+
+## SYS-07 | Plusieurs programmes à la fois
+
+**But.** Faire tourner plusieurs programmes NOVA ensemble. L'erreur de l'un n'arrête que le sien.
+
+1. Une machine NOVA par programme, avancée tour à tour par tranches. Le terminal répond pendant ce temps.
+2. Lancer un programme sans l'attendre, montrer ceux qui tournent, en arrêter un. Sa sortie dit de qui elle vient.
+
+**Preuve.** Un calcul finit avec le résultat de `nova exec` pendant que deux boucles sans fin tournent. Une division par zéro n'arrête que son programme.
+
+**Piste.** `Machine::advance` rend déjà la main entre deux tranches. Une machine occupe environ 10 Kio : la placer dans des pages prêtées par `Memory`.
+
+**État.** PRET depuis le 2026-12-22.

@@ -17,7 +17,7 @@ flowchart LR
   end
   subgraph invite["Machine virtuelle QEMU"]
     noyau["Noyau ORIGIN"] --> vmk["La même VM NOVA"]
-    vmk --> serie["Port série"]
+    vmk --> serie["Port série et écran"]
   end
   nvc -.->|"inclus dans l'image"| noyau
 ```
@@ -41,16 +41,16 @@ Trois façons d'exécuter, à ne pas confondre :
 | Témoins du format | Corpus, programmes au hasard ou fichiers abîmés | Écarts avec le format ou avec `nova` | `outils/temoin_nvc.py`, `outils/temoin_nvc2.py` | Testés (NOVA-04, NOVA-09) |
 | Correcteur EVE | Fragment candidat, exercice, moteur au choix | Verdict motivé | `eve/banc.py`, [contrat](BANC-EVE.md) | Testé avec les témoins et avec `nova` (EVE-01) |
 | Générateur EVE | Consigne publique | Fragment candidat | À définir | Prévu, EVE-02 |
-| Noyau ORIGIN OS | `ORIGIN\INIT.NVC`, lu sur le volume de démarrage | Sortie série | `kernel`, voir le [plan](DEMARRAGE-OS.md) | Démarré dans QEMU, exécute NOVA (OS-02, INT-01) |
+| Noyau ORIGIN OS | Un ordre et des programmes `.nvc`, lus sur le volume de démarrage, puis le clavier | Port série et écran | `kernel`, voir le [plan](DEMARRAGE-OS.md) et le [mode d'emploi](ORIGIN-OS.md) | Démarré dans QEMU, terminal interactif, exécute NOVA (OS-02, INT-01, SYS-04 à SYS-14) |
 | Logique du noyau | Carte de la mémoire, demandes de pages, texte à montrer, codes du clavier | Pages prêtées, tables de pages, points à peindre, touches, commandes | `system` | Testée (SYS-06, SYS-09 à SYS-13) |
 | Constructeur d'image | Noyau compilé et fichiers à embarquer | Volume FAT16 reproductible | `outils/image.py` | Testé (OS-01) |
 | Dessin et témoin de l'écran | Tracés de la police, captures de QEMU | Fichier de la police, écarts point par point | `outils/dessin.py`, `outils/ecran.py` | Testés (SYS-09) |
 | Pilote de QEMU et table du clavier | Trace en cours, texte à taper | Touches pressées, captures | `outils/pilote.py`, `outils/clavier.py` | Testés (SYS-11) |
 | Témoin de session | Commandes et réponses attendues | Écarts entre l'écran et le texte prévu | `outils/session.py` | Testé (SYS-12) |
-| Ouverture dans une fenêtre | Programmes `.nova`, Rust, QEMU | ORIGIN OS dans une fenêtre, ou le nom des outils absents | `ORIGIN.cmd`, `outils/ouvrir.py` | Testée sur PC-A (SYS-14) |
+| Ouverture dans une fenêtre | Programmes `.nova`, Rust, QEMU | ORIGIN OS dans une fenêtre, ou le nom des outils absents | `ORIGIN.cmd`, `outils/ouvrir.py` | Testée (SYS-14) |
 | Lanceur du noyau | Images, QEMU et son micrologiciel | Verdict et trace série | `outils/demarrer.py` | Testé avec QEMU sous Linux et sous Windows (OS-02) |
 | Épreuve d'intégration | Programmes, `nova`, noyau et QEMU | Écarts entre hôte et noyau | `outils/integration.py` | Testée avec le vrai noyau (INT-01) |
-| Validation automatique | Chaque envoi de code | Résultat des validations V-01 à V-08 | `.github/workflows/validation.yml`, lue par `outils/validation.py` | En service (CI-01) |
+| Validation automatique | Chaque envoi de code | Résultat des validations V-01 à V-09 | `.github/workflows/validation.yml`, lue par `outils/validation.py` | En service (CI-01) |
 | Laboratoire EVOLUTION | Référence et variante | Rapport comparatif | À définir | Prévu, EVO-01 |
 
 ## Dépendances interdites
@@ -67,4 +67,4 @@ Trois façons d'exécuter, à ne pas confondre :
 
 ## Entrées non fiables
 
-Un source `.nova`, un fichier `.nvc` et un fragment d'EVE peuvent contenir n'importe quoi. Ils doivent produire un résultat ou une erreur décrite, jamais une panique interne ni une exécution sans borne. NOVA sait boucler sans fin : c'est le budget d'étapes, compté de la même façon par les deux moteurs, qui garantit l'arrêt.
+Un source `.nova`, un fichier `.nvc` et un fragment d'EVE peuvent contenir n'importe quoi. Ils doivent produire un résultat ou une erreur décrite, jamais une panique interne ni une exécution sans borne. NOVA sait boucler sans fin : c'est le budget d'étapes, compté de la même façon par les deux moteurs, qui garantit l'arrêt. Le terminal d'ORIGIN OS fait seul exception : l'utilisateur y interrompt un programme avec Ctrl+C (D-027).

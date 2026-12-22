@@ -9,15 +9,15 @@ GitHub exécute V-01 à V-09 à chaque envoi de code (D-018). Cette page sert de
 | V-06, image du noyau | Réussi | Réussi | Réussi | À faire |
 | V-07, démarrages et essais du noyau | - | Réussi, QEMU 8.2.2 | Réussi, QEMU 11.2.0 | À faire |
 | V-08, NOVA dans le noyau | - | Réussi | Réussi avec le témoin | À faire |
-| V-09, ORIGIN OS dans une fenêtre | Messages d'outils absents, à lire | Sans fenêtre, à lire | Réussi, sauf un vrai clavier | À faire |
+| V-09, ORIGIN OS dans une fenêtre | Outils absents nommés | Réussi, sans fenêtre | Réussi, sauf un vrai clavier | À faire |
 
-Dernier résultat lu : [exécution n°17](https://github.com/spp4tme/ORIGIN/actions/runs/51089146114), 2026-12-22. Pour connaître le plus récent :
+Dernier résultat lu : [exécution n°19](https://github.com/spp4tme/ORIGIN/actions/runs/51091815505), 2026-12-22. Pour connaître le plus récent :
 
 ```powershell
 py -3 outils/validation.py
 ```
 
-**Reste à faire à domicile.** Rejouer le parcours rapide sur PC-B. Rien d'autre n'en dépend : le développement continue sans attendre.
+**Reste à faire à domicile.** Rejouer le parcours rapide sur PC-B, puis V-09, la seule fiche qui demande un vrai clavier. Rien d'autre n'en dépend : le développement continue sans attendre.
 
 ## Comment s'en servir
 
@@ -375,7 +375,7 @@ py -3 outils/demarrer.py --demarrer
 | --- | --- |
 | LANCEMENT IMPOSSIBLE | Lire `qemu.txt`. Une option peut être refusée par cette version. QEMU installé ailleurs : ajouter `--qemu` et son chemin |
 | DÉLAI DÉPASSÉ, aucune ligne `ORIGIN` | Lire `trace.txt`. Presque vide : machine lente, essayer `--delai 180`. Avec un message du micrologiciel : il n'a pas reconnu l'image |
-| DÉLAI DÉPASSÉ après `ORIGIN fin` | Le noyau marche, mais le micrologiciel ignore l'extinction. Voir `shut_down` dans `kernel/src/machine/firmware.rs` |
+| DÉLAI DÉPASSÉ après `ORIGIN fin` | Le noyau marche, mais le micrologiciel ignore l'extinction. Voir `leave` dans `kernel/src/machine/firmware.rs` |
 | TRACE INCORRECTE, aucune ligne `ORIGIN` | La VM s'est arrêtée avant le port série. Suspecter `leave_firmware` dans `kernel/src/machine/firmware.rs` |
 | TRACE INCORRECTE, lignes manquantes | Le défaut est juste après la dernière ligne reçue, dans `kernel/src/main.rs` |
 | PANIQUE sur `origin` | La ligne de panique donne le fichier et la ligne du noyau |
@@ -465,6 +465,7 @@ Si Windows refuse de lancer `nova.exe`, `py -3 outils/integration.py --moteur te
 | --- | --- |
 | Une lettre à la place d'une autre | Clavier de Windows non français, ou table de `system/src/keyboard.rs` |
 | AltGr sans effet | Noter la version de QEMU et le signe attendu |
+| « QEMU s'est arrêté avec le code » | Lire la ligne écrite par QEMU juste au-dessus |
 | Rien ne s'affiche | Lancer `py -3 outils/ouvrir.py --essai`, qui fait la même chose sans fenêtre |
 
 ## Diagnostic
@@ -497,7 +498,7 @@ cargo test -p nova nom_du_test -- --nocapture
 
 Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat attendu.
 
-### Sur GitHub, cochée d'après l'exécution n°17
+### Sur GitHub, cochée d'après l'exécution n°19
 
 - [x] **V-01, premier calcul** (NOVA-02). Débloque V-02.
   - [x] Bibliothèque : 13 tests
@@ -532,9 +533,9 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
   - [x] Enchaînement avec le noyau témoin : 23 essais, 0 écart
   - [x] Cinq programmes finissent avec le même résultat sur le PC et dans le noyau, dont deux avec des boucles ou des booléens et un fichier de version 1
   - [x] Débordement, division par zéro, boucle sans fin et fichier abîmé : même erreur que sur le PC
-- [ ] **V-09, ORIGIN OS dans une fenêtre** (SYS-14)
-  - [ ] Image du lanceur, sans fenêtre : 0 écart
-  - [ ] `ORIGIN.cmd` nomme les outils absents, code 1
+- [x] **V-09, ORIGIN OS dans une fenêtre** (SYS-14)
+  - [x] Image du lanceur, sans fenêtre : 0 écart
+  - [x] `ORIGIN.cmd` nomme les outils absents, code 1
 
 ### Sur PC-B, à domicile
 

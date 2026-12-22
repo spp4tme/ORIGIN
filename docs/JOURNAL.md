@@ -344,10 +344,18 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - Vingt et une images, neuf programmes INT-01, témoins, constructeur, lanceur, Clippy et `cargo test --no-run` : RÉUSSI, 0 écart.
 - **Prochain geste.** Lire l'exécution de cet envoi, puis clore SYS-14.
 
-### 2026-12-22 | S01 | SYS-14, première exécution en échec, corrigée
+### 2026-12-22 15:10 UTC | S01 | SYS-14, première exécution en échec, corrigée
 
 - [Exécution n°18](https://github.com/spp4tme/ORIGIN/actions/runs/51091187397), commit `a2150ff` : ÉCHEC, code 1, dans l'étape « V-02 à V-05, démonstrations ». Toutes ses vérifications étaient justes, y compris les deux outils absents nommés par `ORIGIN.cmd`. GitHub reprend le code de la dernière commande, ici le 1 attendu du lanceur. Le script finit maintenant par `exit 0`, et un écart l'interrompt toujours.
 - Le reste a réussi : 101 tests par système, vingt et une images, neuf programmes, image du lanceur démarrée en 8,2 secondes avec 0 écart, 0 octet inexpliqué.
 - **Corrigé dans le même envoi.** Un arrêt brutal de QEMU donne son code et laisse la fenêtre de commandes ouverte. Certains codes de Windows passaient pour un succès.
 - **Autres machines virtuelles, sur PC-A.** L'image du lanceur réussit la même session avec 128 Mio, 2 Gio et 6 Gio de mémoire, quatre processeurs, la carte mère `pc`, le processeur `max`, et des écrans de 800 x 600 et 1920 x 1080. Essai unique, 0 écart.
 - **Prochain geste.** Lire l'exécution suivante, puis clore SYS-14.
+
+### 2026-12-22 15:13 UTC | S01 | SYS-14, clôture : ORIGIN OS est utilisable
+
+- [Exécution n°19](https://github.com/spp4tme/ORIGIN/actions/runs/51091815505), commit `badb4df` : RÉUSSI, code 0. 101 tests sous Windows et sous Linux, vingt et une images, neuf programmes, 0 octet inexpliqué. L'image du lanceur démarre sous Linux avec 0 écart. Sous Windows, `ORIGIN.cmd` nomme les deux outils absents et rend le code 1.
+- **Essais uniques sur PC-A.** La suite de commandes de la fiche V-09, tapée par QEMU, donne ce que la fiche annonce. Le lanceur réussit aussi depuis une copie neuve du dépôt, dans un chemin avec espace et accent. Sur une machine sans contrôleur de clavier, le terminal prévient puis s'éteint après 10 secondes.
+- La demande d'Anthony est satisfaite, de SYS-04 à SYS-14, chaque étape lue sur GitHub. La validation automatique existante n'a pas changé de comportement.
+- **Reste à Anthony.** La fiche V-09 sur un vrai clavier, ici puis sur PC-B.
+- **Prochain geste.** Choisir la suite : SYS-07, plusieurs programmes à la fois, NOVA-10, les fonctions, ou EVE-04, des exercices à boucles.
