@@ -15,16 +15,17 @@ use nova_vm::{Machine, Placed, Program, Stop};
 
 const USAGE: &str = "\
 Utilisation :
-  nova run <fichier.nova>                    exécute un source avec l'interpréteur de référence
-  nova compile <source.nova> <sortie.nvc>    traduit un source en bytecode
-  nova exec <fichier.nvc>                    exécute un bytecode avec la machine virtuelle
-  nova dump <fichier.nvc>                    montre les instructions d'un bytecode
-  nova --help                                affiche cette aide
-  nova --version                             affiche la version
+  nova run <fichier.nova>                        exécute un source avec l'interpréteur de référence
+  nova compile <source.nova> <sortie.nvc>        traduit un source en bytecode
+  nova exec [--budget <étapes>] <fichier.nvc>    exécute un bytecode avec la machine virtuelle
+  nova dump <fichier.nvc>                        montre les instructions d'un bytecode
+  nova --help                                    affiche cette aide
+  nova --version                                 affiche la version
 ";
 
-/// Budget de `nova exec`. Aucun fichier NVC-1 ne l'atteint, faute de boucles.
-const MAX_STEPS: u64 = 1_000_000;
+/// Budget de `nova exec` sans `--budget`. Aucun fichier NVC-1 ne l'atteint, faute
+/// de boucles.
+const DEFAULT_BUDGET: u64 = 1_000_000;
 
 /// Codes de retour, fixés par `docs/NOVA-0.md` et `docs/NVC-1.md`.
 mod exit {
@@ -50,7 +51,16 @@ fn main() -> ExitCode {
         [command, source, target] if command == "compile" => {
             compile(Path::new(source), Path::new(target))
         }
-        [command, file] if command == "exec" => exec(Path::new(file)),
+        [command, file] if command == "exec" => exec(Path::new(file), DEFAULT_BUDGET),
+        [command, option, budget, file] if command == "exec" && option == "--budget" => {
+            match budget.to_str().map(str::parse) {
+                Some(Ok(budget)) => exec(Path::new(file), budget),
+                _ => Err(fail(
+                    exit::USAGE,
+                    "nova: le budget doit être un nombre d'étapes\n",
+                )),
+            }
+        }
         [command, file] if command == "dump" => dump(Path::new(file)),
         _ => Err(fail(exit::USAGE, USAGE)),
     };
@@ -104,11 +114,11 @@ impl<W: Write> nova_vm::Output for Lines<W> {
     }
 }
 
-fn exec(path: &Path) -> Result<(), Failed> {
+fn exec(path: &Path, budget: u64) -> Result<(), Failed> {
     let file = read(path, MAX_FILE_BYTES)?;
     let program = load(path, &file)?;
     let mut output = Lines(BufWriter::new(io::stdout().lock()));
-    let result = Machine::new().run(&program, &mut output, MAX_STEPS);
+    let result = Machine::new().run(&program, &mut output, budget);
     output.0.flush().map_err(output_failed)?;
     let path = path.display();
     result.map_err(|stop| match stop {
@@ -120,7 +130,7 @@ fn exec(path: &Path) -> Result<(), Failed> {
             )
         }
         Stop::BudgetExhausted { offset } => {
-            let message = format!("budget de {MAX_STEPS} étapes épuisé");
+            let message = format!("budget de {budget} étapes épuisé");
             fail(
                 exit::RUNTIME,
                 &format!("{path}:+{offset}: erreur[B301]: {message}\n"),

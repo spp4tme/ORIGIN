@@ -93,3 +93,15 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - Comparateur éprouvé avec de faux moteurs : le fidèle passe, cinq défauts plantés sont détectés. **Défaut trouvé dans le comparateur** : plantage sur un programme vide, corrigé. Une double écriture de variable échappait au hasard : mutations ciblées ajoutées, 2 écarts attendus en 300 essais, calculés sans moteur.
 - **État.** Machine virtuelle : NON TESTÉ. Validation V-04 préparée, checklist passée en cases à cocher, parcours rapide ajouté.
 - **Prochain geste.** EVE-01, exercices et correcteur.
+
+### 2026-12-22 10:19 UTC | S01 | EVE-01
+
+- **Changement.** `docs/BANC-EVE.md`, `eve/exercices.json` (6 exercices), `eve/corriges.py` (règles sans NOVA), `eve/candidats.tsv` (35 candidats), `eve/banc.py`. Option `nova exec --budget`, avec un test. Décision D-013.
+- **Méthode.** Verdict, cas en cause et position d'erreur de chaque candidat fixés à la main avant l'écriture du correcteur.
+- `py -3 eve/banc.py` (racine) : RÉUSSI, code 0, 39 candidats, 0 écart, les dix verdicts observés.
+- 200 graines : 0 écart, et le message de chaque candidat reste identique quels que soient les cas réservés.
+- Contrôle négatif : 15 défauts plantés un par un dans une copie du correcteur. 13 signalés par un écart, 1 par un plantage. Le dernier, un budget trop large d'une étape, n'est pas observable : un programme NOVA-0 consomme toujours un nombre pair d'étapes.
+- **Défaut trouvé dans un lot précédent.** Windows ne trouve pas `target/release/nova.exe` quand Python le lance sans chemin complet. La comparaison de V-02 et celle de V-04 auraient échoué à domicile. Corrigé dans `temoin_nova0.py`, qui sert maintenant aux trois outils, et vérifié avec des moteurs factices désignés par un chemin relatif.
+- `cargo check`, `clippy -D warnings`, `test --no-run`, `build --release`, `fmt --check` : RÉUSSI. 48 tests Rust construits, aucun lancé.
+- **État.** Correcteur testé avec les témoins. Avec `nova` : NON TESTÉ, V-05 préparée. Rien n'est prouvé sur une IA.
+- **Prochain geste.** OS-01, noyau minimal et image.

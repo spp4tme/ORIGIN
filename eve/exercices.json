@@ -1,0 +1,90 @@
+{
+  "langage": "NOVA-0",
+  "exercices": [
+    {
+      "id": "points-par-tour",
+      "famille": "produit",
+      "consigne": "Chaque tour rapporte 7 points. Affiche le nombre total de points.",
+      "entrees": [{"nom": "tours", "sens": "nombre de tours", "min": 0, "max": 1000}],
+      "octets": 500,
+      "etapes": 200,
+      "exemples": [
+        {"entrees": {"tours": 6}, "sortie": [42]},
+        {"entrees": {"tours": 9}, "sortie": [63]}
+      ]
+    },
+    {
+      "id": "perimetre",
+      "famille": "parenthèses",
+      "consigne": "Affiche le périmètre d'un terrain rectangulaire.",
+      "entrees": [
+        {"nom": "largeur", "sens": "largeur en mètres", "min": 0, "max": 1000},
+        {"nom": "hauteur", "sens": "hauteur en mètres", "min": 0, "max": 1000}
+      ],
+      "octets": 500,
+      "etapes": 200,
+      "exemples": [
+        {"entrees": {"largeur": 3, "hauteur": 4}, "sortie": [14]},
+        {"entrees": {"largeur": 10, "hauteur": 1}, "sortie": [22]}
+      ]
+    },
+    {
+      "id": "ecart-de-temperature",
+      "famille": "soustraction signée",
+      "consigne": "Affiche de combien de degrés la température a monté entre le matin et le soir. Le résultat est négatif si elle a baissé.",
+      "entrees": [
+        {"nom": "matin", "sens": "température du matin", "min": -50, "max": 50},
+        {"nom": "soir", "sens": "température du soir", "min": -50, "max": 50}
+      ],
+      "octets": 500,
+      "etapes": 200,
+      "exemples": [
+        {"entrees": {"matin": 2, "soir": 9}, "sortie": [7]},
+        {"entrees": {"matin": 5, "soir": -3}, "sortie": [-8]}
+      ]
+    },
+    {
+      "id": "carre-de-la-somme",
+      "famille": "résultat intermédiaire",
+      "consigne": "Additionne a et b, puis affiche le carré de cette somme.",
+      "entrees": [
+        {"nom": "a", "sens": "premier nombre", "min": -1000, "max": 1000},
+        {"nom": "b", "sens": "second nombre", "min": -1000, "max": 1000}
+      ],
+      "octets": 500,
+      "etapes": 200,
+      "exemples": [
+        {"entrees": {"a": 2, "b": 3}, "sortie": [25]},
+        {"entrees": {"a": -4, "b": 1}, "sortie": [9]}
+      ]
+    },
+    {
+      "id": "trois-suivants",
+      "famille": "plusieurs lignes",
+      "consigne": "Affiche les trois entiers qui suivent n, du plus petit au plus grand, un par ligne.",
+      "entrees": [{"nom": "n", "sens": "entier de départ", "min": -1000, "max": 1000}],
+      "octets": 500,
+      "etapes": 200,
+      "exemples": [
+        {"entrees": {"n": 4}, "sortie": [5, 6, 7]},
+        {"entrees": {"n": -2}, "sortie": [-1, 0, 1]}
+      ]
+    },
+    {
+      "id": "duree-en-secondes",
+      "famille": "conversion",
+      "consigne": "Convertis une durée en secondes et affiche le total.",
+      "entrees": [
+        {"nom": "heures", "sens": "heures", "min": 0, "max": 23},
+        {"nom": "minutes", "sens": "minutes", "min": 0, "max": 59},
+        {"nom": "secondes", "sens": "secondes", "min": 0, "max": 59}
+      ],
+      "octets": 500,
+      "etapes": 200,
+      "exemples": [
+        {"entrees": {"heures": 1, "minutes": 2, "secondes": 3}, "sortie": [3723]},
+        {"entrees": {"heures": 0, "minutes": 10, "secondes": 0}, "sortie": [600]}
+      ]
+    }
+  ]
+}

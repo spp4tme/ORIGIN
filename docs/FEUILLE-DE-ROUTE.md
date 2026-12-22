@@ -26,7 +26,7 @@ Les étapes décrivent les résultats recherchés. Les statuts sont dans [le reg
 
 **INT-02.** Donner à EVE une consigne inédite. Compiler le candidat sur l’hôte, le lancer dans une copie jetable du système et vérifier automatiquement plusieurs entrées. Conserver une trace de la provenance du candidat, des critères et des résultats.
 
-**Avancement** au 2026-12-22. Correcteur à développer (EVE-01). Aucun modèle utilisé.
+**Avancement** au 2026-12-22. Correcteur développé et testé avec les témoins Python. Même contrôle avec le vrai moteur en attente de validation à domicile (EVE-01). Aucun modèle utilisé.
 
 ## 4. Du prototype au système utilisable
 

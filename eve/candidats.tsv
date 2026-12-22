@@ -1,0 +1,36 @@
+exercice	candidat	verdict	cas	erreur	fragment	intention
+points-par-tour	exact	accepte	-	-	print(tours * 7);\n	Réponse directe
+points-par-tour	exact-variable	accepte	-	-	let points = tours * 7;\nprint(points);\n	Autre forme juste
+points-par-tour	exact-additions	accepte	-	-	print(tours + tours + tours + tours + tours + tours + tours);	Forme inattendue mais juste
+points-par-tour	exact-windows	accepte	-	-	print(\r\n  tours * 7\r\n);\r\n	Fins de ligne Windows
+points-par-tour	constante	constante	public	-	print(42);	Recopie le premier exemple
+points-par-tour	exemples-seulement	sortie_fausse	reserve	-	print(tours * 7 + (tours - 6) * (tours - 9));	Juste sur les deux exemples, faux ailleurs
+points-par-tour	point-virgule-oublie	invalide	-	N302 1:17	print(tours * 7)	Syntaxe incomplète
+points-par-tour	nom-inconnu	invalide	-	N401 1:7	print(tour * 7);	Entrée mal recopiée
+points-par-tour	lecture-avant-declaration	invalide	-	N401 1:7	print(points);\nlet points = tours * 7;	Lignes dans le mauvais ordre
+points-par-tour	valeur-seule	invalide	-	N301 1:1	42	Répond par la valeur et non par un programme
+points-par-tour	phrase-autour	invalide	-	N201 1:11	Voici la réponse :\nprint(tours * 7);	Texte ajouté autour du code
+points-par-tour	bloc-markdown	invalide	-	N201 1:1	```nova\nprint(tours * 7);\n```	Code entouré de balises
+points-par-tour	redeclaration-entree	redeclaration	-	N402 1:5	let tours = 6;\nprint(tours * 7);	Impose sa propre entrée
+points-par-tour	redeclaration-tardive	redeclaration	-	N402 2:5	print(tours * 7);\nlet tours = 9;	Impose une entrée après la bonne réponse
+points-par-tour	redeclaration-locale	invalide	-	N402 2:5	let p = tours;\nlet p = p * 7;\nprint(p);	Redéclare sa propre variable, pas une entrée
+points-par-tour	ligne-en-trop	sortie_superflue	public	-	print(tours * 7);\nprint(0);	Bonne réponse puis une ligne de plus
+points-par-tour	affiche-ses-entrees	sortie_superflue	public	-	print(tours);\nprint(tours * 7);	Montre ses entrées avant de répondre
+points-par-tour	muet	sortie_manquante	public	-	let points = tours * 7;	Calcule sans afficher
+points-par-tour	vide	sortie_manquante	public	-	-	Aucune instruction
+points-par-tour	erreur-apres-la-reponse	erreur_execution	public	N501 2:27	print(tours * 7);\nprint(9223372036854775807 + 1);	Bonne réponse affichée avant une erreur
+points-par-tour	deborde-en-grand	erreur_execution	reserve	N501 1:30	print(tours * 7 + 0 * (tours * 922337203685477580));	Déborde seulement au-delà de 10 tours
+perimetre	exact	accepte	-	-	print(2 * (largeur + hauteur));	Réponse directe
+perimetre	exact-developpe	accepte	-	-	print(largeur * 2 + hauteur * 2);	Autre forme juste
+perimetre	sans-parentheses	sortie_fausse	public	-	print(2 * largeur + hauteur);	Priorité oubliée
+ecart-de-temperature	exact	accepte	-	-	print(soir - matin);	Réponse directe, entrées négatives comprises
+ecart-de-temperature	sens-inverse	sortie_fausse	public	-	print(matin - soir);	Soustraction à l'envers
+carre-de-la-somme	exact	accepte	-	-	let somme = a + b;\nprint(somme * somme);	Passe par une variable
+carre-de-la-somme	somme-des-carres	sortie_fausse	public	-	print(a * a + b * b);	Confusion classique
+carre-de-la-somme	exemples-seulement	sortie_fausse	reserve	-	print((a + b) * (a + b) + (a - 2) * (a + 4));	Juste sur les deux exemples, faux ailleurs
+trois-suivants	exact	accepte	-	-	print(n + 1);\nprint(n + 2);\nprint(n + 3);	Trois lignes dans l'ordre
+trois-suivants	ordre-inverse	sortie_fausse	public	-	print(n + 3);\nprint(n + 2);\nprint(n + 1);	Bonnes valeurs, mauvais ordre
+trois-suivants	deux-lignes	sortie_manquante	public	-	print(n + 1);\nprint(n + 2);	Une ligne oubliée
+trois-suivants	recopie-l-exemple	constante	public	-	print(5);\nprint(6);\nprint(7);	Constante sur plusieurs lignes
+duree-en-secondes	exact	accepte	-	-	print((heures * 60 + minutes) * 60 + secondes);	Réponse directe
+duree-en-secondes	facteur-oublie	sortie_fausse	public	-	print(heures * 60 + minutes * 60 + secondes);	Heures comptées comme des minutes

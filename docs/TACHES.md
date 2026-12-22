@@ -10,10 +10,10 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | NOVA-03 | A_VALIDER | NOVA-02 | Démo tours, tests positifs et négatifs, guide vérifié | oui | oui | oui | non |
 | NOVA-04 | A_VALIDER | NOVA-03 | Format .nvc versionné et compilation reproductible | oui | oui | oui | partiel |
 | NOVA-05 | A_VALIDER | NOVA-04 | Machine virtuelle bornée et comparaison à la référence | oui | oui | oui | non |
-| OS-01 | PRET | ORG-01 | Image x86-64 reproductible et plan de démarrage | plan | non | non | non |
+| OS-01 | EN_COURS | ORG-01 | Image x86-64 reproductible et plan de démarrage | plan | non | non | non |
 | OS-02 | ATTENTE | OS-01 | Nouveau démarrage QEMU et trace série vérifiée | non | non | non | non |
 | INT-01 | ATTENTE | OS-02, NOVA-05 | Même calcul sur l’hôte et le noyau pour deux programmes | non | non | non | non |
-| EVE-01 | EN_COURS | NOVA-03 | Correcteur indépendant évalué sur des candidats contrôlés | non | non | non | non |
+| EVE-01 | A_VALIDER | NOVA-03 | Correcteur indépendant évalué sur des candidats contrôlés | oui | - | oui | partiel |
 | EVE-02 | ATTENTE | EVE-01, NOVA-05 | Première génération locale isolée et résultats de référence | non | non | non | non |
 | EVE-03 | ATTENTE | EVE-02 | Expérience d’adaptation avec comparaison indépendante | non | non | non | non |
 | INT-02 | ATTENTE | INT-01, EVE-02 | Candidat réellement généré puis exécuté et contrôlé dans la VM | non | non | non | non |
@@ -128,3 +128,5 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 3. Écrire le correcteur. Il injecte les entrées devant le candidat, l'exécute sans aucun accès au système et motive son verdict.
 
 **Preuve.** Chaque candidat reçoit le verdict prévu : réponse exacte acceptée, constante, source invalide, redéclaration, sortie superflue ou manquante et dépassement de budget refusés. Le message rendu au candidat ne révèle aucun cas réservé. Ce lot ne prouve rien sur une IA.
+
+**État.** A_VALIDER le 2026-12-22. Livrés : [contrat](BANC-EVE.md), 6 exercices, 35 candidats écrits à la main et 4 aux limites, correcteur `eve/banc.py`. Testé sur PC-A avec les témoins Python : tous les verdicts prévus, message identique quels que soient les cas réservés. Pas encore testé avec `nova` : V-05 de la [validation à domicile](VALIDATION_MAISON.md). Le lot repose aussi sur NOVA-03, non validé.

@@ -10,7 +10,6 @@ import argparse
 import random
 import re
 import struct
-import subprocess
 import sys
 import tempfile
 import zlib
@@ -339,13 +338,6 @@ def muter(alea, octets):
 def comparer(binaire, essais, graine):
     alea, ecarts, comptes = random.Random(graine), 0, {}
 
-    def lancer(*arguments):
-        proc = subprocess.run([binaire, *map(str, arguments)], capture_output=True, timeout=20, check=False)
-        trouve = re.match(rb".*:(\+\d+|\d+:\d+): erreur\[([NB]\d+)\]: ", proc.stderr)
-        code, position = (trouve.group(2).decode(), trouve.group(1).decode()) if trouve else (
-            ("illisible", "-") if proc.stderr else ("ok", "-"))
-        return code, position, proc.stdout.decode("utf-8", "replace"), proc.returncode
-
     def retour(code):
         return 0 if code == "ok" else 4 if code in ("N501", "B301") else 5 if code[0] == "B" else 1
 
@@ -370,7 +362,7 @@ def comparer(binaire, essais, graine):
             for action, arguments, attendu, contenu in essais_du_tour:
                 if action != "compile":
                     fichier.write_bytes(contenu)
-                obtenu = lancer(action, *arguments)
+                obtenu = nova0.lancer(binaire, action, *arguments)
                 present = fichier.read_bytes() if fichier.exists() else None
                 comptes[attendu[0]] = comptes.get(attendu[0], 0) + 1
                 if obtenu != attendu + (retour(attendu[0]),) or present != contenu:

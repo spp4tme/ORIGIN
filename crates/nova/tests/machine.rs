@@ -456,6 +456,32 @@ fn exec_reports_an_overflow_at_its_place_in_the_source() {
 }
 
 #[test]
+fn exec_respects_the_requested_budget() {
+    let file = compiled_by_command("vm-budget", EXAMPLE);
+    let exec = |budget: &str| {
+        nova(&[
+            "exec".as_ref(),
+            "--budget".as_ref(),
+            budget.as_ref(),
+            file.as_os_str(),
+        ])
+    };
+    let enough = exec("6");
+    assert_eq!(
+        (enough.stdout.as_slice(), enough.status.code()),
+        (&b"42\n"[..], Some(0))
+    );
+    let short = exec("5");
+    let expected = "vm-budget.nvc:+41: erreur[B301]: ";
+    assert!(stderr(&short).contains(expected), "{}", stderr(&short));
+    assert_eq!(
+        (short.stdout.as_slice(), short.status.code()),
+        (&b""[..], Some(4))
+    );
+    assert_eq!(exec("beaucoup").status.code(), Some(2));
+}
+
+#[test]
 fn refused_files_print_nothing() {
     let mut damaged = compile(EXAMPLE);
     damaged[17] = 9;

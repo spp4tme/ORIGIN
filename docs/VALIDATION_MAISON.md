@@ -14,7 +14,7 @@ Avec Claude Code, ouvrir le dossier et écrire `/origin-reprise` suffit : la ses
 
 ### Parcours rapide
 
-Quatre commandes couvrent tous les contrôles automatiques de V-01 à V-04 :
+Cinq commandes couvrent tous les contrôles automatiques de V-01 à V-05 :
 
 ```powershell
 cargo test
@@ -32,7 +32,11 @@ py -3 outils/temoin_nova0.py --comparer target/release/nova.exe --essais 2000
 py -3 outils/temoin_nvc.py --comparer target/release/nova.exe
 ```
 
-**Attendu.** 47 tests réussis en tout (11, 4, 10, 3, 5 et 14), aucun `FAILED`, puis deux fois `0 écart(s)`. Il reste alors les démonstrations à la main de V-02, V-03 et V-04. En cas d'échec, reprendre les fiches une par une, elles vont du plus simple au plus complexe.
+```powershell
+py -3 eve/banc.py --moteur target/release/nova.exe
+```
+
+**Attendu.** 48 tests réussis en tout (11, 4, 10, 3, 5 et 15), aucun `FAILED`, puis `0 écart(s)` à la fin de chacune des trois autres commandes. Il reste alors les démonstrations à la main de V-02, V-03 et V-04. En cas d'échec, reprendre les fiches une par une, elles vont du plus simple au plus complexe.
 
 ## Préparer la machine
 
@@ -206,7 +210,7 @@ py -3 outils/temoin_nvc.py --comparer target/release/nova.exe
 
 **Attendu.**
 
-- Tests Rust : `14 passed; 0 failed`. Ils comparent les deux moteurs sur 5 000 programmes et soumettent 20 000 fichiers abîmés à la machine.
+- Tests Rust : `15 passed; 0 failed`. Ils comparent les deux moteurs sur 5 000 programmes et soumettent 20 000 fichiers abîmés à la machine.
 - Démonstration : `42`, puis `63`.
 - Instructions : les sept lignes de l'exemple `nova dump` dans [NVC-1](NVC-1.md).
 - Témoin : `Comparaison : 300 programmes, graine 1, 0 écart(s).`
@@ -214,6 +218,39 @@ py -3 outils/temoin_nvc.py --comparer target/release/nova.exe
 **En dépendent.** L'exécution d'un programme NOVA dans le noyau (INT-01) et la première génération par EVE (EVE-02).
 
 **Si ça échoue.** L'interpréteur fait référence. Si les deux moteurs diffèrent, le test affiche le programme et les deux résultats : réduire le programme à la main, puis lire ses instructions avec `nova dump`. Un message `défaut interne` ou une panique est toujours un défaut de la machine ou du contrôle du fichier, dans `crates/nova-vm/src`. Un fichier abîmé accepté à tort se cherche dans `program.rs`, dans l'ordre des contrôles de [NVC-1](NVC-1.md).
+
+### V-05 | Correcteur d'EVE avec le vrai moteur (EVE-01)
+
+**Prérequis.** V-04 réussie, `target/release/nova.exe` à jour, Python. Le banc réussit déjà avec les témoins Python sur PC-A. Il reste à obtenir les mêmes verdicts avec la machine virtuelle.
+
+```powershell
+py -3 eve/banc.py --moteur target/release/nova.exe
+```
+
+Puis jouer soi-même le candidat. Lire un énoncé :
+
+```powershell
+py -3 eve/banc.py --enonce perimetre
+```
+
+Écrire une réponse et la faire corriger :
+
+```powershell
+'print(2 * (largeur + hauteur));' | Set-Content -Encoding ascii target/reponse.nova
+```
+
+```powershell
+py -3 eve/banc.py --moteur target/release/nova.exe --corriger perimetre target/reponse.nova
+```
+
+**Attendu.**
+
+- `Banc EVE : 6 exercices, 39 candidats, graine 1, moteur nova, 0 écart(s).` La commande lance `nova` environ 800 fois.
+- `Accepté : tous les exemples et tous les cas réservés réussissent.`
+
+**En dépendent.** Toute mesure d'une IA (EVE-02) et l'épreuve complète dans le système (INT-02).
+
+**Si ça échoue.** Lancer la même commande sans `--moteur`. Si elle réussit, les deux moteurs ne sont pas d'accord : reprendre V-04. `Panne du moteur` avec le code 3 signifie que `nova` a répondu quelque chose d'imprévu, le candidat n'y est pour rien. Les règles de verdict sont dans [BANC-EVE](BANC-EVE.md).
 
 ## Diagnostic
 
@@ -259,11 +296,14 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
 - [ ] **V-03, bytecode** (NOVA-04). Débloque V-04.
   - [ ] Compilateur : 4 tests
   - [ ] Octets de l'exemple conformes au contrat
-- [ ] **V-04, machine virtuelle** (NOVA-05). Débloque INT-01 et EVE-02.
-  - [ ] Machine : 14 tests
+- [ ] **V-04, machine virtuelle** (NOVA-05). Débloque V-05, INT-01 et EVE-02.
+  - [ ] Machine : 15 tests
   - [ ] Démonstration sans le source : 42, puis 63
   - [ ] Instructions de l'exemple conformes au contrat
   - [ ] Témoin : 300 programmes, 0 écart
+- [ ] **V-05, correcteur d'EVE** (EVE-01). Débloque EVE-02.
+  - [ ] Banc avec `nova` : 39 candidats, 0 écart
+  - [ ] Réponse écrite à la main acceptée
 
 ## Consigner un résultat
 

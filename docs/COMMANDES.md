@@ -44,6 +44,16 @@ py -3 outils/temoin_nvc.py
 
 Résultat de référence : `Format NVC-1 : 36 programmes valides, 38 fichiers invalides, 0 écart(s).`, code 0. L'outil contrôle l'exemple du contrat, les deux tables de `corpus/nvc-1`, les bornes, tous les fichiers tronqués et tous les bits inversés de l'exemple. Après un changement voulu du contrat, `--ecrire-corpus` recrée les tables : relire alors le différentiel Git avant de l'accepter.
 
+### Éprouver le correcteur d'EVE
+
+```powershell
+py -3 eve/banc.py
+```
+
+Résultat de référence : `Banc EVE : 6 exercices, 39 candidats, graine 1, moteur témoin, 0 écart(s).`, code 0. Un écart montre le candidat, le verdict fixé d'avance et le verdict obtenu.
+
+Pour jouer le candidat, `py -3 eve/banc.py --enonce perimetre` affiche un énoncé et `py -3 eve/banc.py --corriger perimetre target/reponse.nova` corrige une réponse. Code 0 : acceptée. Code 1 : refusée. Code 2 : mauvaise utilisation. Code 3 : moteur en panne, aucun verdict.
+
 ### Compiler et contrôler NOVA
 
 Prérequis : Rust 1.85 ou plus. Aucune dépendance à télécharger.

@@ -257,6 +257,18 @@ def programme_au_hasard(alea):
     return octets
 
 
+def lancer(binaire, *arguments):
+    """Lance nova. Renvoie (code d'erreur, position, sortie, code de retour)."""
+    # Windows ne trouve pas « target/release/nova.exe » sans le chemin complet.
+    proc = subprocess.run([str(Path(binaire).resolve()), *map(str, arguments)], capture_output=True,
+                          timeout=20, check=False)
+    code, position = ("illisible", "-") if proc.stderr else ("ok", "-")
+    trouve = re.match(rb".*:(\+\d+|\d+:\d+): erreur\[([NB]\d+)\]: ", proc.stderr)
+    if trouve:
+        position, code = (groupe.decode() for groupe in trouve.groups())
+    return code, position, proc.stdout.decode("utf-8", "replace"), proc.returncode
+
+
 def comparer(binaire, essais, graine):
     alea, ecarts, comptes = random.Random(graine), 0, {}
     with tempfile.TemporaryDirectory() as dossier:
@@ -265,19 +277,13 @@ def comparer(binaire, essais, graine):
             octets = programme_au_hasard(alea)
             fichier.write_bytes(octets)
             attendu = evaluer(octets)
-            proc = subprocess.run([binaire, "run", str(fichier)], timeout=20,
-                                  capture_output=True, check=False)
-            code_retour = 0 if attendu[0] == "ok" else 4 if attendu[0][1] == "5" else 1
-            trouve = re.match(rb".*:(\d+:\d+): erreur\[(N\d+)\]: ", proc.stderr)
-            obtenu = (("ok", "-") if not proc.stderr else
-                      (trouve.group(2).decode(), trouve.group(1).decode()) if trouve
-                      else ("illisible", "-")) + (proc.stdout.decode("utf-8", "replace"),)
+            attendu += (0 if attendu[0] == "ok" else 4 if attendu[0][1] == "5" else 1,)
+            obtenu = lancer(binaire, "run", fichier)
             comptes[attendu[0]] = comptes.get(attendu[0], 0) + 1
-            if obtenu != attendu or proc.returncode != code_retour:
+            if obtenu != attendu:
                 ecarts += 1
-                print("ÉCART essai %d, graine %d\n  source  %r\n  témoin  %r, code %d\n"
-                      "  moteur  %r, code %d" % (numero, graine, octets, attendu,
-                                                 code_retour, obtenu, proc.returncode))
+                print("ÉCART essai %d, graine %d\n  source  %r\n  témoin  %r\n  moteur  %r"
+                      % (numero, graine, octets, attendu, obtenu))
                 if ecarts == 5:
                     break
     print("Comparaison : %d programmes, graine %d, %d écart(s)." % (essais, graine, ecarts))

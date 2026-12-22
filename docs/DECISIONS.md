@@ -96,3 +96,11 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Écarté.** Des entiers de taille variable, plus compacts mais avec plusieurs écritures possibles du même nombre. Des positions mêlées aux instructions, qui auraient alourdi le code exécuté. Une somme cryptographique : le CRC-32 suffit contre une corruption, et le contrôle du code protège du reste.
 - **Conséquences.** Conditions, boucles et fonctions demanderont des sauts, donc une version 2 du format et un contrôle plus riche. Un fichier de version inconnue est refusé, il suffit de recompiler le source.
 - **À revoir** avec NOVA-06.
+
+## D-013 | Adopté le 2026-12-22 | Le banc d'EVE est en Python, avec un moteur interchangeable
+
+- **Problème.** L'architecture prévoyait un paquet Rust `crates/eve-bench`. Il n'aurait pas pu être testé sur PC-A, et un correcteur jamais éprouvé ne vaut rien.
+- **Choix.** `eve/banc.py`, avec la seule bibliothèque standard. Le moteur se choisit au lancement : témoins Python ou exécutable `nova`. Les cas réservés sont préparés à chaque correction à partir d'une graine. Contrat dans [BANC-EVE](BANC-EVE.md).
+- **Écarté.** Le paquet Rust. Des cas réservés écrits d'avance, plus faciles à retenir et à faire fuiter. Un verdict qui montre la sortie obtenue sur un cas réservé, car un fragment peut afficher ses entrées.
+- **Conséquences.** `nova exec` reçoit une option `--budget`. Les règles des exercices sont dans le dépôt : EVE-02 devra garder des familles à part.
+- **À revoir si** le nombre de corrections rend Python trop lent, ou si NOVA reçoit des instructions qui touchent au système.
