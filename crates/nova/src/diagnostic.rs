@@ -1,6 +1,7 @@
 //! Erreurs du langage. Codes et positions sont fixés par `docs/NOVA-0.md`,
 //! le texte des messages est libre.
 
+use nova_vm::Overflow;
 pub use nova_vm::Position;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,6 +110,13 @@ impl Diagnostic {
                 .map(|c| if is_displayable(c) { c } else { '·' })
                 .collect()
         })
+    }
+}
+
+impl From<Overflow> for Diagnostic {
+    fn from(overflow: Overflow) -> Self {
+        let help = format!("les entiers vont de {} à {}", i64::MIN, i64::MAX);
+        Diagnostic::new(Code::Overflow, overflow.position, 1, overflow.to_string()).with_help(help)
     }
 }
 

@@ -50,6 +50,42 @@ pub fn table<const N: usize>(relative: &str) -> Vec<[String; N]> {
     rows
 }
 
+/// Programme de `corpus/nova-0/` et ce qu'il doit produire.
+pub struct Case {
+    pub name: String,
+    /// `ok` ou un code d'erreur.
+    pub result: String,
+    /// `ligne:colonne`, ou `-`.
+    pub position: String,
+    pub output: String,
+}
+
+impl Case {
+    pub fn path(&self) -> PathBuf {
+        project(&format!("corpus/nova-0/{}.nova", self.name))
+    }
+}
+
+pub fn cases() -> Vec<Case> {
+    let case = |[name, result, position, output, _]: [String; 5]| {
+        let output = if output == "-" {
+            String::new()
+        } else {
+            output.replace("\\n", "\n")
+        };
+        Case {
+            name,
+            result,
+            position,
+            output,
+        }
+    };
+    table("corpus/nova-0/attendus.tsv")
+        .into_iter()
+        .map(case)
+        .collect()
+}
+
 /// Échoue en montrant tous les écarts d'un coup, pour qu'un lancement suffise.
 pub fn assert_no_gap(gaps: &[String], total: usize) {
     assert!(

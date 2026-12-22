@@ -141,9 +141,23 @@ Il s'exécute en 6 étapes et affiche `42`.
 | --- | --- |
 | `nova compile <source.nova> <sortie.nvc>` | Traduit le source. Le nom de sortie doit finir par `.nvc`, pour ne jamais écraser un source par erreur |
 | `nova exec <fichier.nvc>` | Contrôle le fichier puis l'exécute avec la machine virtuelle |
-| `nova dump <fichier.nvc>` | Affiche les instructions d'un fichier accepté, avec leurs positions |
+| `nova dump <fichier.nvc>` | Affiche les instructions d'un fichier accepté |
 
 Un source refusé ne crée ni ne modifie aucun fichier `.nvc`.
+
+`nova exec` accorde un million d'étapes. Sans boucle, aucun fichier de cette version n'en demande autant.
+
+`nova dump` écrit une ligne par instruction : l'octet du fichier où elle commence, son nom avec son opérande, puis la position de l'opérateur pour un calcul. Les colonnes sont séparées par une tabulation. Pour l'exemple précédent :
+
+```text
++16	PUSH 6
++25	STORE 0
++28	LOAD 0
++31	PUSH 7
++40	MUL	2:13
++41	PRINT
++42	HALT
+```
 
 Les codes de retour de NOVA-0 restent valables. S'y ajoute `5`, bytecode refusé (B1xx et B2xx). Un débordement ou un budget épuisé rend `4`.
 

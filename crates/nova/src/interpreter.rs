@@ -4,8 +4,10 @@
 use std::collections::HashMap;
 use std::io::{self, Write};
 
+use nova_vm::Overflow;
+
 use crate::ast::{Expression, Operation, Operator, Program, Statement};
-use crate::diagnostic::{Code, Diagnostic};
+use crate::diagnostic::Diagnostic;
 use crate::names::unknown_name;
 
 /// Valeurs des variables déjà déclarées.
@@ -62,19 +64,19 @@ fn evaluate(expression: &Expression, variables: &Variables) -> Result<i64, Diagn
     }
 }
 
-fn apply(operation: &Operation, left: i64, right: i64) -> Result<i64, Diagnostic> {
-    let result = match operation.operator {
+fn apply(operation: &Operation, left: i64, right: i64) -> Result<i64, Overflow> {
+    let &Operation {
+        operator, position, ..
+    } = operation;
+    let result = match operator {
         Operator::Add => left.checked_add(right),
         Operator::Subtract => left.checked_sub(right),
         Operator::Multiply => left.checked_mul(right),
     };
-    result.ok_or_else(|| {
-        let symbol = operation.operator.symbol();
-        let message = format!("débordement, {left} {symbol} {right} dépasse 64 bits");
-        Diagnostic::new(Code::Overflow, operation.position, 1, message).with_help(format!(
-            "les entiers vont de {} à {}",
-            i64::MIN,
-            i64::MAX
-        ))
+    result.ok_or(Overflow {
+        operator,
+        position,
+        left,
+        right,
     })
 }

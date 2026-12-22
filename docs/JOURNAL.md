@@ -83,3 +83,13 @@ Une inspection documentaire peut être décrite sans commande artificielle. Marq
 - `cargo check`, `clippy -D warnings`, `test --no-run`, `build --release`, `fmt --check` : RÉUSSI. La valeur de référence du CRC-32 est vérifiée par le compilateur à chaque construction.
 - **État.** Format testé par le témoin. Compilateur Rust : NON TESTÉ. Validation V-03 préparée.
 - **Prochain geste.** NOVA-05, chargement contrôlé puis exécution.
+
+### 2026-12-22 10:11 UTC | S01 | NOVA-05
+
+- **Changement.** `crates/nova-vm/src/program.rs` (contrôle du fichier) et `machine.rs` (exécution), commandes `nova exec` et `nova dump`, 14 tests dans `crates/nova/tests/machine.rs`. Le contrat précise la forme de `nova dump` et le budget de `nova exec`. Le témoin compare aussi `dump` et abîme les fichiers de façon ciblée.
+- `cargo check`, `clippy -D warnings`, `test --no-run`, `build --release`, `fmt --check` : RÉUSSI. 47 tests Rust construits en tout, aucun lancé.
+- `py -3 outils/temoin_nvc.py` : RÉUSSI, 0 écart, vue de l'exemple comprise.
+- Tirages des tests Rust rejoués en Python : 5 000 programmes, 0 écart entre les deux témoins. **Défaut trouvé dans le test** : 61 % des programmes débordaient, hors de la limite fixée. Générateur corrigé, 37 % maintenant.
+- Comparateur éprouvé avec de faux moteurs : le fidèle passe, cinq défauts plantés sont détectés. **Défaut trouvé dans le comparateur** : plantage sur un programme vide, corrigé. Une double écriture de variable échappait au hasard : mutations ciblées ajoutées, 2 écarts attendus en 300 essais, calculés sans moteur.
+- **État.** Machine virtuelle : NON TESTÉ. Validation V-04 préparée, checklist passée en cases à cocher, parcours rapide ajouté.
+- **Prochain geste.** EVE-01, exercices et correcteur.

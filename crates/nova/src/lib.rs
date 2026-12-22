@@ -1,7 +1,8 @@
 //! Langage NOVA-0 : analyse, interpréteur de référence et compilateur.
 //!
-//! Les contrats sont `docs/NOVA-0.md` et `docs/NVC-1.md`. Cette bibliothèque ne lit aucun fichier et
-//! n'écrit sur aucun terminal, seule la commande `nova` le fait.
+//! Les contrats sont `docs/NOVA-0.md` et `docs/NVC-1.md`. La machine virtuelle est
+//! dans le paquet `nova-vm`. Cette bibliothèque ne lit aucun fichier et n'écrit sur
+//! aucun terminal, seule la commande `nova` le fait.
 
 pub mod ast;
 mod compiler;

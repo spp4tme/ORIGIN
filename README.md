@@ -24,6 +24,16 @@ print(tours * 7);
 
 Il doit afficher `42`, et `63` si une copie du fichier contient 9 tours.
 
+Le même programme se traduit en bytecode, puis s'exécute sans son source dans la machine virtuelle qui servira au noyau :
+
+```powershell
+cargo run -q -p nova -- compile examples/tours.nova target/tours.nvc
+```
+
+```powershell
+cargo run -q -p nova -- exec target/tours.nvc
+```
+
 Une faute est montrée à l'endroit exact. Avec `print(tour * 7);`, NOVA doit répondre :
 
 ```text
@@ -48,9 +58,9 @@ NOVA-0 connaît les entiers de 64 bits, les variables qui ne changent pas, `+`, 
 | Interpréteur NOVA et commande `nova` | oui | oui | oui | non | En attente de validation à domicile |
 | Format `.nvc`, corpus et témoin Python | oui | sans objet | oui | oui | Acquis |
 | Compilateur vers `.nvc` | oui | oui | oui | non | En attente de validation à domicile |
-| Machine virtuelle | non | non | non | non | En cours |
+| Machine virtuelle | oui | oui | oui | non | En attente de validation à domicile |
 | Noyau ORIGIN OS | plan | non | non | non | À développer |
-| Correcteur EVE | non | non | non | non | À développer |
+| Correcteur EVE | non | non | non | non | En cours |
 
 Le détail par lot est dans [le registre](docs/TACHES.md). Les tests à lancer sont dans [la validation à domicile](docs/VALIDATION_MAISON.md).
 
@@ -59,7 +69,7 @@ Le détail par lot est dans [le registre](docs/TACHES.md). Les tests à lancer s
 | Chemin | Contenu |
 | --- | --- |
 | `crates/nova` | Analyse du langage, interpréteur de référence, commande `nova` |
-| `crates/nova-vm` | Format `.nvc`, sans bibliothèque standard |
+| `crates/nova-vm` | Format `.nvc` et machine virtuelle, sans bibliothèque standard |
 | `corpus` | 79 programmes NOVA et leurs résultats, 74 fichiers `.nvc` valides ou non |
 | `examples` | Programmes de démonstration |
 | `outils` | Contrôle du suivi et témoins indépendants |

@@ -9,11 +9,11 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | NOVA-02 | A_VALIDER | NOVA-01 | Premier calcul depuis un vrai fichier, erreurs comprises | oui | oui | oui | non |
 | NOVA-03 | A_VALIDER | NOVA-02 | Démo tours, tests positifs et négatifs, guide vérifié | oui | oui | oui | non |
 | NOVA-04 | A_VALIDER | NOVA-03 | Format .nvc versionné et compilation reproductible | oui | oui | oui | partiel |
-| NOVA-05 | EN_COURS | NOVA-04 | Machine virtuelle bornée et comparaison à la référence | non | non | non | non |
+| NOVA-05 | A_VALIDER | NOVA-04 | Machine virtuelle bornée et comparaison à la référence | oui | oui | oui | non |
 | OS-01 | PRET | ORG-01 | Image x86-64 reproductible et plan de démarrage | plan | non | non | non |
 | OS-02 | ATTENTE | OS-01 | Nouveau démarrage QEMU et trace série vérifiée | non | non | non | non |
 | INT-01 | ATTENTE | OS-02, NOVA-05 | Même calcul sur l’hôte et le noyau pour deux programmes | non | non | non | non |
-| EVE-01 | PRET | NOVA-03 | Correcteur indépendant évalué sur des candidats contrôlés | non | non | non | non |
+| EVE-01 | EN_COURS | NOVA-03 | Correcteur indépendant évalué sur des candidats contrôlés | non | non | non | non |
 | EVE-02 | ATTENTE | EVE-01, NOVA-05 | Première génération locale isolée et résultats de référence | non | non | non | non |
 | EVE-03 | ATTENTE | EVE-02 | Expérience d’adaptation avec comparaison indépendante | non | non | non | non |
 | INT-02 | ATTENTE | INT-01, EVE-02 | Candidat réellement généré puis exécuté et contrôlé dans la VM | non | non | non | non |
@@ -116,6 +116,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 3. Comparer la VM à l'interpréteur sur le corpus et sur des programmes au hasard, erreurs comprises. Refuser les fichiers tronqués, modifiés ou incohérents.
 
 **Preuve.** Même sortie et même erreur, position comprise, pour les deux moteurs. Aucun fichier invalide n'est exécuté ni ne provoque de panique.
+
+**État.** A_VALIDER le 2026-12-22. Contrôle du fichier, machine et commandes `nova exec` et `nova dump` dans `crates/nova-vm` et `crates/nova`. Sans `unsafe`, sans allocation, sans bibliothèque standard. 14 tests compilés, aucun exécuté. À lancer : V-04 de la [validation à domicile](VALIDATION_MAISON.md).
 
 ## EVE-01 | Correcteur et candidats contrôlés
 

@@ -12,6 +12,28 @@ Le poste de travail (PC-A) compile le projet mais n'a pas le droit de lancer un 
 
 Avec Claude Code, ouvrir le dossier et écrire `/origin-reprise` suffit : la session lira ce fichier et déroulera les commandes.
 
+### Parcours rapide
+
+Quatre commandes couvrent tous les contrôles automatiques de V-01 à V-04 :
+
+```powershell
+cargo test
+```
+
+```powershell
+cargo build --release
+```
+
+```powershell
+py -3 outils/temoin_nova0.py --comparer target/release/nova.exe --essais 2000
+```
+
+```powershell
+py -3 outils/temoin_nvc.py --comparer target/release/nova.exe
+```
+
+**Attendu.** 47 tests réussis en tout (11, 4, 10, 3, 5 et 14), aucun `FAILED`, puis deux fois `0 écart(s)`. Il reste alors les démonstrations à la main de V-02, V-03 et V-04. En cas d'échec, reprendre les fiches une par une, elles vont du plus simple au plus complexe.
+
 ## Préparer la machine
 
 | Outil | Version minimale | Vérifier | Installer sous Windows |
@@ -142,6 +164,57 @@ Format-Hex target/tours.nvc
 
 **Si ça échoue.** Le test affiche les octets attendus et obtenus pour chaque programme. Repérer le premier octet différent et chercher sa place dans le tableau « Fichier » de [NVC-1](NVC-1.md). Un écart sur les quatre derniers octets seulement désigne la somme de contrôle. Un écart dans les positions désigne l'analyseur. Ailleurs, c'est la traduction.
 
+### V-04 | Machine virtuelle (NOVA-05)
+
+**Prérequis.** V-03 réussie, avec le fichier `target/tours.nvc` qu'elle a produit. V-02 pour `target/tours-9.nova`. Python.
+
+```powershell
+cargo test -p nova --test machine
+```
+
+La démonstration, d'abord 6 tours :
+
+```powershell
+cargo run -q -p nova -- exec target/tours.nvc
+```
+
+Puis 9 tours :
+
+```powershell
+cargo run -q -p nova -- compile target/tours-9.nova target/tours-9.nvc
+```
+
+```powershell
+cargo run -q -p nova -- exec target/tours-9.nvc
+```
+
+Les instructions du premier fichier :
+
+```powershell
+cargo run -q -p nova -- dump target/tours.nvc
+```
+
+La comparaison avec le témoin, fichiers abîmés compris :
+
+```powershell
+cargo build --release
+```
+
+```powershell
+py -3 outils/temoin_nvc.py --comparer target/release/nova.exe
+```
+
+**Attendu.**
+
+- Tests Rust : `14 passed; 0 failed`. Ils comparent les deux moteurs sur 5 000 programmes et soumettent 20 000 fichiers abîmés à la machine.
+- Démonstration : `42`, puis `63`.
+- Instructions : les sept lignes de l'exemple `nova dump` dans [NVC-1](NVC-1.md).
+- Témoin : `Comparaison : 300 programmes, graine 1, 0 écart(s).`
+
+**En dépendent.** L'exécution d'un programme NOVA dans le noyau (INT-01) et la première génération par EVE (EVE-02).
+
+**Si ça échoue.** L'interpréteur fait référence. Si les deux moteurs diffèrent, le test affiche le programme et les deux résultats : réduire le programme à la main, puis lire ses instructions avec `nova dump`. Un message `défaut interne` ou une panique est toujours un défaut de la machine ou du contrôle du fichier, dans `crates/nova-vm/src`. Un fichier abîmé accepté à tort se cherche dans `program.rs`, dans l'ordre des contrôles de [NVC-1](NVC-1.md).
+
 ## Diagnostic
 
 ### Un test Rust échoue
@@ -170,12 +243,27 @@ cargo test -p nova nom_du_test -- --nocapture
 
 ## Checklist
 
-| Fait | Validation | Lot | Débloque |
-| --- | --- | --- | --- |
-| [ ] | Machine préparée, versions notées dans [COMMANDES](COMMANDES.md) | ORG-01 | Toute la suite |
-| [ ] | V-01, premier calcul | NOVA-02 | V-02 |
-| [ ] | V-02, langage NOVA-0 complet | NOVA-03 | V-03 et le correcteur EVE |
-| [ ] | V-03, bytecode | NOVA-04 | V-04 |
+Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat attendu.
+
+- [ ] **Machine prête** (ORG-01). Débloque toute la suite.
+  - [ ] Projet cloné ou à jour
+  - [ ] Versions de Rust et de Python notées dans [COMMANDES](COMMANDES.md)
+- [ ] **V-01, premier calcul** (NOVA-02). Débloque V-02.
+  - [ ] Bibliothèque : 11 tests
+  - [ ] Exécutable : 10 tests
+- [ ] **V-02, langage NOVA-0 complet** (NOVA-03). Débloque V-03.
+  - [ ] Corpus : 3 tests, bornes : 5 tests
+  - [ ] Démonstration : 42, puis 63
+  - [ ] Faute volontaire : erreur N401, code 1
+  - [ ] Témoin : 2 000 programmes, 0 écart
+- [ ] **V-03, bytecode** (NOVA-04). Débloque V-04.
+  - [ ] Compilateur : 4 tests
+  - [ ] Octets de l'exemple conformes au contrat
+- [ ] **V-04, machine virtuelle** (NOVA-05). Débloque INT-01 et EVE-02.
+  - [ ] Machine : 14 tests
+  - [ ] Démonstration sans le source : 42, puis 63
+  - [ ] Instructions de l'exemple conformes au contrat
+  - [ ] Témoin : 300 programmes, 0 écart
 
 ## Consigner un résultat
 

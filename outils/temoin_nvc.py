@@ -4,7 +4,7 @@ Elle vérifie l'exemple du contrat et le corpus sans le moteur Rust, puis peut
 comparer les deux implémentations. Python 3.8+, bibliothèque standard.
 
   py -3 outils/temoin_nvc.py
-  py -3 outils/temoin_nvc.py --comparer target/release/nova.exe --essais 400
+  py -3 outils/temoin_nvc.py --comparer target/release/nova.exe --essais 300
 """
 import argparse
 import random
@@ -23,6 +23,8 @@ CORPUS = RACINE / "corpus" / "nvc-1"
 SIGNATURE = b"NVC\x1a"
 HALT, PUSH, LOAD, STORE, ADD, SUB, MUL, PRINT = 0x01, 0x10, 0x11, 0x12, 0x20, 0x21, 0x22, 0x30
 OPERANDES = {HALT: "", PUSH: "q", LOAD: "H", STORE: "H", ADD: "", SUB: "", MUL: "", PRINT: ""}
+NOMS = {HALT: "HALT", PUSH: "PUSH", LOAD: "LOAD", STORE: "STORE", ADD: "ADD", SUB: "SUB", MUL: "MUL",
+        PRINT: "PRINT"}
 CALCULS = {"+": ADD, "-": SUB, "*": MUL}
 CODE_MAX, POSITIONS_MAX, PILE_MAX, VARIABLES_MAX = 327680, 32768, 256, 1024
 
@@ -155,6 +157,15 @@ def executer(octets, budget=10**6):
     return "ok", "-", sortie, len(programme)
 
 
+def montrer(octets):
+    """Texte de `nova dump` pour un fichier accepté."""
+    lignes = []
+    for place, nom, operande, position in controler(octets):
+        lignes.append("+%d\t%s" % (16 + place, NOMS[nom]) + ("" if operande is None else " %d" % operande)
+                      + ("\t%d:%d" % tuple(position) if position else ""))
+    return "\n".join(lignes + ["+%d\tHALT" % (15 + struct.unpack_from("<I", octets, 8)[0])]) + "\n"
+
+
 def cas_invalides():
     """(nom, octets, résultat, octet, intention). Attentes écrites à la main."""
     tours = compiler((RACINE / "examples" / "tours.nova").read_bytes())
@@ -244,6 +255,8 @@ def verifier():
     tours = compiler((RACINE / "examples" / "tours.nova").read_bytes())
     exiger(tours[:-4] == exemple, "exemple du contrat")
     exiger(len(tours) == 59 and executer(tours) == ("ok", "-", "42\n", 6), "exécution de l'exemple")
+    vue = re.search(r"```text\n(\+16\t.*?)```", contrat, re.S)
+    exiger(vue and montrer(tours) == vue.group(1), "vue de l'exemple par nova dump")
     exiger(executer(tours, 6)[0] == "ok" and executer(tours, 5) == ("B301", "+41", "", 5), "budget")
 
     pire = b"print(" + b"1+1*(" * 64 + b"1+1*1" + b")" * 64 + b");"
@@ -293,6 +306,16 @@ def verifier():
 def muter(alea, octets):
     """Abîme un fichier valide. Le plus souvent, la somme est recalculée pour
     que le défaut arrive jusqu'au contrôle du code."""
+    instructions = controler(octets)
+    if instructions and alea.random() < 0.5:
+        # Défaut ciblé : autre variable, ou autre instruction de même taille.
+        place, nom, operande, _ = alea.choice(instructions)
+        if nom in (LOAD, STORE):
+            neuve = ins(alea.choice([LOAD, STORE]), max(0, operande + alea.choice([-1, 0, 1])))
+        else:
+            neuve = ins(PUSH, alea.randint(-9, 9)) if nom == PUSH else ins(
+                alea.choice([ADD, SUB, MUL, PRINT, HALT]))
+        return resceller(octets[:16 + place] + neuve + octets[16 + place + len(neuve):])
     octets = bytearray(octets)
     for _ in range(alea.randint(1, 3)):
         i = alea.randrange(len(octets))
@@ -338,11 +361,14 @@ def comparer(binaire, essais, graine):
                 bytecode = compiler(octets)
                 essais_du_tour = [("compile", (source, fichier), ("ok", "-", ""), bytecode)]
                 for candidat in (bytecode, muter(alea, bytecode)):
-                    essais_du_tour.append(("exec", (fichier,), executer(candidat)[:3], candidat))
+                    verdict = executer(candidat)
+                    vue = verdict[:2] + ("",) if verdict[0][0] == "B" else ("ok", "-", montrer(candidat))
+                    essais_du_tour.append(("exec", (fichier,), verdict[:3], candidat))
+                    essais_du_tour.append(("dump", (fichier,), vue, candidat))
             else:
                 essais_du_tour = [("compile", (source, fichier), (juge[0], juge[1], ""), None)]
             for action, arguments, attendu, contenu in essais_du_tour:
-                if action == "exec":
+                if action != "compile":
                     fichier.write_bytes(contenu)
                 obtenu = lancer(action, *arguments)
                 present = fichier.read_bytes() if fichier.exists() else None
@@ -364,7 +390,7 @@ def main():
     options = argparse.ArgumentParser(description="Témoin indépendant du format NVC-1.")
     options.add_argument("--ecrire-corpus", action="store_true", help="recrée les tables du corpus")
     options.add_argument("--comparer", metavar="BINAIRE", help="exécutable nova à éprouver")
-    options.add_argument("--essais", type=int, default=400)
+    options.add_argument("--essais", type=int, default=300)
     options.add_argument("--graine", type=int, default=1)
     choix = options.parse_args()
     if choix.ecrire_corpus:

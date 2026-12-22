@@ -7,25 +7,33 @@ use std::io::{self, BufWriter, Read, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use nova::ast::Program;
+use nova::ast;
 use nova::diagnostic::Diagnostic;
 use nova::{MAX_SOURCE_BYTES, RunError};
+use nova_vm::format::MAX_FILE_BYTES;
+use nova_vm::{Machine, Placed, Program, Stop};
 
 const USAGE: &str = "\
 Utilisation :
   nova run <fichier.nova>                    exécute un source avec l'interpréteur de référence
   nova compile <source.nova> <sortie.nvc>    traduit un source en bytecode
+  nova exec <fichier.nvc>                    exécute un bytecode avec la machine virtuelle
+  nova dump <fichier.nvc>                    montre les instructions d'un bytecode
   nova --help                                affiche cette aide
   nova --version                             affiche la version
 ";
 
-/// Codes de retour, fixés par `docs/NOVA-0.md`.
+/// Budget de `nova exec`. Aucun fichier NVC-1 ne l'atteint, faute de boucles.
+const MAX_STEPS: u64 = 1_000_000;
+
+/// Codes de retour, fixés par `docs/NOVA-0.md` et `docs/NVC-1.md`.
 mod exit {
     pub const SUCCESS: u8 = 0;
     pub const REFUSED: u8 = 1;
     pub const USAGE: u8 = 2;
     pub const INPUT_OUTPUT: u8 = 3;
     pub const RUNTIME: u8 = 4;
+    pub const BYTECODE: u8 = 5;
 }
 
 /// Code de retour d'un échec déjà expliqué sur la sortie d'erreur.
@@ -42,6 +50,8 @@ fn main() -> ExitCode {
         [command, source, target] if command == "compile" => {
             compile(Path::new(source), Path::new(target))
         }
+        [command, file] if command == "exec" => exec(Path::new(file)),
+        [command, file] if command == "dump" => dump(Path::new(file)),
         _ => Err(fail(exit::USAGE, USAGE)),
     };
     ExitCode::from(result.err().unwrap_or(exit::SUCCESS))
@@ -83,6 +93,67 @@ fn compile(path: &Path, target: &Path) -> Result<(), Failed> {
     })
 }
 
+/// Affichages de la machine virtuelle, dans la forme de l'interpréteur.
+struct Lines<W>(W);
+
+impl<W: Write> nova_vm::Output for Lines<W> {
+    type Error = io::Error;
+
+    fn print(&mut self, value: i64) -> io::Result<()> {
+        writeln!(self.0, "{value}")
+    }
+}
+
+fn exec(path: &Path) -> Result<(), Failed> {
+    let file = read(path, MAX_FILE_BYTES)?;
+    let program = load(path, &file)?;
+    let mut output = Lines(BufWriter::new(io::stdout().lock()));
+    let result = Machine::new().run(&program, &mut output, MAX_STEPS);
+    output.0.flush().map_err(output_failed)?;
+    let path = path.display();
+    result.map_err(|stop| match stop {
+        Stop::Overflow(overflow) => {
+            let position = overflow.position;
+            fail(
+                exit::RUNTIME,
+                &format!("{path}:{position}: erreur[N501]: {overflow}\n"),
+            )
+        }
+        Stop::BudgetExhausted { offset } => {
+            let message = format!("budget de {MAX_STEPS} étapes épuisé");
+            fail(
+                exit::RUNTIME,
+                &format!("{path}:+{offset}: erreur[B301]: {message}\n"),
+            )
+        }
+        Stop::Output(error) => output_failed(error),
+        Stop::Broken => unreachable!("défaut de la machine virtuelle sur un fichier accepté"),
+    })
+}
+
+fn dump(path: &Path) -> Result<(), Failed> {
+    let file = read(path, MAX_FILE_BYTES)?;
+    let mut text = String::new();
+    for Placed {
+        offset,
+        instruction,
+        position,
+    } in load(path, &file)?.instructions()
+    {
+        text += &format!("+{offset}\t{instruction}");
+        if let Some(position) = position {
+            text += &format!("\t{position}");
+        }
+        text.push('\n');
+    }
+    print_text(&text)
+}
+
+fn load<'f>(path: &Path, file: &'f [u8]) -> Result<Program<'f>, Failed> {
+    Program::load(file)
+        .map_err(|refusal| fail(exit::BYTECODE, &format!("{}:{refusal}\n", path.display())))
+}
+
 /// Lit au plus un octet de trop, assez pour constater qu'un fichier est trop
 /// grand sans le charger en entier.
 fn read(path: &Path, max_bytes: usize) -> Result<Vec<u8>, Failed> {
@@ -99,7 +170,7 @@ fn read(path: &Path, max_bytes: usize) -> Result<Vec<u8>, Failed> {
     Ok(content)
 }
 
-fn analyze(path: &Path, source: &[u8]) -> Result<Program, Failed> {
+fn analyze(path: &Path, source: &[u8]) -> Result<ast::Program, Failed> {
     nova::analyze(source).map_err(|diagnostic| explain(exit::REFUSED, path, source, &diagnostic))
 }
 

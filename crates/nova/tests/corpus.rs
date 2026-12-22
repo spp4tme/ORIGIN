@@ -6,52 +6,17 @@ mod common;
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use common::{assert_no_gap, nova, project, table};
+use common::{Case, assert_no_gap, cases, nova, project};
 use nova::RunError;
 
-struct Case {
-    name: String,
-    /// `ok` ou un code d'erreur.
-    result: String,
-    /// `ligne:colonne`, ou `-`.
-    position: String,
-    output: String,
-}
-
-impl Case {
-    fn path(&self) -> PathBuf {
-        project(&format!("corpus/nova-0/{}.nova", self.name))
+fn exit_code(case: &Case) -> i32 {
+    match case.result.as_str() {
+        "ok" => 0,
+        code if code.starts_with("N5") => 4,
+        _ => 1,
     }
-
-    fn exit_code(&self) -> i32 {
-        match self.result.as_str() {
-            "ok" => 0,
-            code if code.starts_with("N5") => 4,
-            _ => 1,
-        }
-    }
-}
-
-fn cases() -> Vec<Case> {
-    let case = |[name, result, position, output, _]: [String; 5]| {
-        let output = if output == "-" {
-            String::new()
-        } else {
-            output.replace("\\n", "\n")
-        };
-        Case {
-            name,
-            result,
-            position,
-            output,
-        }
-    };
-    table("corpus/nova-0/attendus.tsv")
-        .into_iter()
-        .map(case)
-        .collect()
 }
 
 /// Résultat, position et sortie, dans la forme de la table.
@@ -128,7 +93,7 @@ fn executable_matches_the_reference_corpus() {
             code => format!("{}:{}: erreur[{code}]: ", path.display(), case.position),
         };
         let same = run.stdout == case.output.as_bytes()
-            && run.status.code() == Some(case.exit_code())
+            && run.status.code() == Some(exit_code(case))
             && message.starts_with(&first_line)
             && message.is_empty() == first_line.is_empty();
         if !same {

@@ -1,4 +1,8 @@
-//! Les huit instructions et leur écriture en octets.
+//! Les huit instructions, leur écriture en octets et leur lecture.
+
+use core::fmt;
+
+use crate::program::Fault;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Instruction {
@@ -70,5 +74,42 @@ impl Instruction {
             Instruction::Halt | Instruction::Calculate(_) | Instruction::Print => {}
         }
         bytes
+    }
+    /// Lit l'instruction placée au début de `code`.
+    pub(crate) fn decode(code: &[u8]) -> Result<Instruction, Fault> {
+        let (&opcode, operand) = code.split_first().ok_or(Fault::WrongEnd)?;
+        Ok(match opcode {
+            HALT => Instruction::Halt,
+            PUSH => Instruction::Push(i64::from_le_bytes(take(operand)?)),
+            LOAD => Instruction::Load(u16::from_le_bytes(take(operand)?)),
+            STORE => Instruction::Store(u16::from_le_bytes(take(operand)?)),
+            ADD => Instruction::Calculate(Operator::Add),
+            SUBTRACT => Instruction::Calculate(Operator::Subtract),
+            MULTIPLY => Instruction::Calculate(Operator::Multiply),
+            PRINT => Instruction::Print,
+            _ => return Err(Fault::UnknownInstruction),
+        })
+    }
+}
+
+fn take<const N: usize>(operand: &[u8]) -> Result<[u8; N], Fault> {
+    operand
+        .first_chunk()
+        .copied()
+        .ok_or(Fault::IncompleteOperand)
+}
+
+impl fmt::Display for Instruction {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Instruction::Halt => formatter.write_str("HALT"),
+            Instruction::Push(value) => write!(formatter, "PUSH {value}"),
+            Instruction::Load(number) => write!(formatter, "LOAD {number}"),
+            Instruction::Store(number) => write!(formatter, "STORE {number}"),
+            Instruction::Calculate(Operator::Add) => formatter.write_str("ADD"),
+            Instruction::Calculate(Operator::Subtract) => formatter.write_str("SUB"),
+            Instruction::Calculate(Operator::Multiply) => formatter.write_str("MUL"),
+            Instruction::Print => formatter.write_str("PRINT"),
+        }
     }
 }
