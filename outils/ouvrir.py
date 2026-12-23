@@ -6,8 +6,9 @@ bibliothèque standard.
 
   py -3 outils/ouvrir.py              construit l'image, puis l'ouvre dans QEMU
   py -3 outils/ouvrir.py FICHIER...   de même, avec ces programmes .nova en plus
-  py -3 outils/ouvrir.py --demo       de même, avec les programmes de la démonstration des tâches
-  py -3 outils/ouvrir.py --essai      éprouve l'outil, puis l'image dans une machine sans fenêtre
+  py -3 outils/ouvrir.py --demo       de même, avec vos copies des programmes de la démonstration
+  py -3 outils/ouvrir.py --origine    la démonstration d'origine, sans toucher à vos copies
+  py -3 outils/ouvrir.py --essai      éprouve l'outil, puis deux images dans une machine sans fenêtre
   py -3 outils/ouvrir.py --outil      éprouve l'outil seul, sans Rust ni QEMU
 """
 import argparse
@@ -26,6 +27,7 @@ from unittest import mock
 import demarrer
 import image
 import session
+import taches
 import temoin_nova2 as nova2
 import temoin_nvc3 as nvc
 
@@ -34,18 +36,23 @@ EXEMPLES = image.RACINE / "examples"
 FENETRE = ("-name", "ORIGIN OS", "-display", "gtk,show-menubar=off")
 CONTRATS = ("NOVA-2.md", "NOVA-1.md", "NOVA-0.md")  # leurs tables expliquent chaque code d'erreur
 REGLE_DES_NOMS = "Majuscules, signes spéciaux et suite du 32e signe ne comptent pas."
-GUIDE = """Démonstration des tâches. À taper dans le terminal, une ligne après l'autre :
-  start sans-fin    une boucle infinie part en arrière-plan, l'invite revient aussitôt
-  start bavard      une autre écrit pendant que vous tapez
-  jobs              leurs étapes augmentent d'une fois à l'autre
-  run patience      un long calcul au premier plan, les tâches continuent
-  start division    une erreur n'arrête que son programme
-  stop 2            le bavard se tait, la première boucle continue
-Sources de ces programmes : %s"""
+DEMONSTRATION = (  # à taper, et ce que l'on voit. docs/DEMOS.md reprend ces commandes, l'essai les joue
+    ("programs", "les programmes NOVA de cette image"),
+    ("start sans-fin", "une boucle infinie part en arrière-plan, l'invite revient aussitôt"),
+    ("start bavard", "une autre écrit pendant que vous tapez"),
+    ("jobs", "leurs étapes augmentent d'une fois à l'autre"),
+    ("run patience", "un long calcul au premier plan, les tâches continuent"),
+    ("start division", "une erreur n'arrête que son programme"),
+    ("stop 2", "le bavard se tait"),
+    ("jobs", "la première boucle a continué"),
+    ("memory", "il ne reste qu'une tâche en mémoire"),
+    ("shutdown", "la machine s'éteint et sa fenêtre se ferme"),
+)
 
 CIBLE = "Cible UEFI de Rust", "rustup target add " + image.CIBLE_UEFI
 RUST = "Rust", "winget install Rustlang.Rustup, puis dans une nouvelle fenêtre " + CIBLE[1]
 QEMU = "QEMU", "winget install SoftwareFreedomConservancy.QEMU"
+MICROLOGICIEL = "Le micrologiciel de QEMU", "réinstaller QEMU, ou ajouter le paquet ovmf sous Debian et Ubuntu"
 
 
 def manques():
@@ -60,6 +67,8 @@ def manques():
             absents.append(CIBLE)
     try:
         demarrer.trouver_qemu()
+    except demarrer.MicrologicielAbsent:
+        absents.append(MICROLOGICIEL)
     except FileNotFoundError:
         absents.append(QEMU)
     return absents
@@ -110,12 +119,39 @@ def traduire(chemins):
     return programmes, refus
 
 
-def ecrire_demonstration(dossier):
-    """Sources des programmes de la démonstration, dans un dossier où les lire et les modifier."""
+def copier_demonstration(dossier):
+    """Copies de travail de la démonstration, puis celles qui diffèrent de l'original.
+
+    Seule une copie absente est écrite : ce que l'utilisateur a modifié n'est jamais remplacé.
+    """
     dossier.mkdir(parents=True, exist_ok=True)
+    copies, differentes = [], []
     for nom, source in image.TACHES.items():
-        (dossier / (nom + ".nova")).write_bytes(source)
-    return [dossier / (nom + ".nova") for nom in image.TACHES]
+        copie = dossier / (nom + ".nova")
+        with contextlib.suppress(FileExistsError), open(str(copie), "xb") as fichier:
+            fichier.write(source)
+        copies.append(copie)
+        if copie.read_bytes() != source:
+            differentes.append(copie.name)
+    return copies, differentes
+
+
+def presenter(origine):
+    """Affiche le guide de la démonstration et rend les programmes à joindre à l'image."""
+    print("Démonstration des tâches. À taper dans le terminal, une ligne après l'autre :")
+    for commande, effet in DEMONSTRATION:
+        print("  %-16s  %s" % (commande, effet))
+    originaux, dossier = image.DEMONSTRATION.relative_to(image.RACINE), DOSSIER / "demo"
+    if origine:
+        print("Programmes d'origine, lus dans %s. Vos copies ne servent pas." % originaux)
+        return [image.DEMONSTRATION / (nom + ".nova") for nom in image.TACHES]
+    copies, differentes = copier_demonstration(dossier)
+    print("Ces programmes sont dans %s. Vous pouvez les modifier, ils ne seront jamais remplacés." % (
+        dossier.relative_to(image.RACINE)))
+    if differentes:
+        print("Différents de l'original, gardés tels quels : %s. Leur effet peut changer." % ", ".join(differentes))
+        print("La démonstration d'origine, dans %s, se rejoue avec --origine." % originaux)
+    return copies
 
 
 def preparer(programmes, micrologiciel, dossier):
@@ -128,17 +164,28 @@ def preparer(programmes, micrologiciel, dossier):
     demarrer.copier_micrologiciel(micrologiciel, dossier)
 
 
+def ranger_trace(nouvelle):
+    """Garde la trace de cette séance et celle d'avant, sans jamais faire passer l'une pour l'autre."""
+    derniere = DOSSIER / "trace.txt"
+    if derniere.is_file():
+        os.replace(str(derniere), str(DOSSIER / "trace-precedente.txt"))
+    if nouvelle.is_file():
+        shutil.copyfile(str(nouvelle), str(derniere))
+        return "Trace de cette séance : %s" % derniere
+    return "Cette séance n'a laissé aucune trace."
+
+
 def ouvrir(chemins):
     """Construit l'image et attend la fermeture de la fenêtre."""
+    programmes, refus = traduire(chemins)
+    print("Programmes : %s." % (", ".join(programmes) or "aucun"))
+    for phrase in refus:
+        print("Refusé : " + phrase)
     absents = manques()
     for outil, commande in absents:
         print("%s manque. Pour l'installer : %s" % (outil, commande))
     if absents:
         return 1
-    programmes, refus = traduire(chemins)
-    print("Programmes : %s." % (", ".join(programmes) or "aucun"))
-    for phrase in refus:
-        print("Refusé : " + phrase)
     if refus:
         with contextlib.suppress(EOFError):
             input("Entrée pour ouvrir ORIGIN OS sans cela, ou fermez cette fenêtre. ")
@@ -152,8 +199,7 @@ def ouvrir(chemins):
         print("ORIGIN OS s'ouvre dans une autre fenêtre. Pour l'éteindre, tapez shutdown dans son terminal.",
               flush=True)
         code = subprocess.run([str(qemu), *options], cwd=temporaire).returncode
-        if (dossier / "trace.txt").is_file():
-            shutil.copyfile(str(dossier / "trace.txt"), str(DOSSIER / "trace.txt"))
+        print(ranger_trace(dossier / "trace.txt"))
     if code:
         print("QEMU s'est arrêté avec le code 0x%x." % (code & 0xFFFFFFFF))
     return 1 if code else 0  # cmd prendrait certains codes de Windows pour un succès
@@ -227,8 +273,37 @@ def eprouver_noms(base, exiger):
         exiger("essai avec conflit, code", essayer(), 1)
     exiger("fenêtre, image", ecrits[0][0], ["seul"])
     exiger("fenêtre, avertissement avant l'image", "Refusé : nom « tours » " in ecrits[0][1], True)
-    exiger("essai, image", [noms for noms, _ in ecrits[1:]], [["tours"], []])
+    originaux = sorted(image.TACHES)
+    exiger("essai, images", [noms for noms, _ in ecrits[1:]], [["tours"], [*originaux, "tours"], [], originaux])
     exiger("essai, écart affiché", "ÉCART nom « tours » " in sortie.getvalue(), True)
+
+
+def eprouver_demonstration(base, exiger):
+    """Une copie modifiée survit à une seconde ouverture, une copie absente revient, l'original reste lisible."""
+    copies, differentes = copier_demonstration(base)
+    exiger("copies neuves", differentes, [])
+    exiger("démonstration", traduire([*EXEMPLES.glob("*.nova"), *copies]),
+           (dict(sorted(image.assembler(image.TACHES).items())), []))
+    modifiee, effacee = copies[1], copies[2]
+    modifiee.write_bytes(b"print(7);\n")
+    effacee.unlink()
+    exiger("seconde ouverture", copier_demonstration(base), (copies, [modifiee.name]))
+    exiger("copie modifiée", modifiee.read_bytes(), b"print(7);\n")
+    exiger("copie revenue", effacee.read_bytes(), image.TACHES[effacee.stem])
+    with contextlib.redirect_stdout(io.StringIO()):
+        exiger("originaux", [chemin.read_bytes() for chemin in presenter(origine=True)], list(image.TACHES.values()))
+    guide = (image.RACINE / "docs" / "DEMOS.md").read_text("utf-8")
+    exiger("commandes du document", re.findall(r"^\| `([^`]+)` \|", guide, re.M), [mots for mots, _ in DEMONSTRATION])
+
+    # La trace d'une séance ne passe jamais pour celle d'une autre.
+    with mock.patch.multiple(__name__, DOSSIER=base):
+        for numero, attendues in ((1, ["1", None]), (2, ["2", "1"]), (None, [None, "2"])):
+            trace = base / ("séance %s.txt" % numero)
+            if numero:
+                trace.write_text(str(numero), "utf-8")
+            ranger_trace(trace)
+            gardees = [base / nom for nom in ("trace.txt", "trace-precedente.txt")]
+            exiger("traces %s" % numero, [t.read_text("utf-8") if t.is_file() else None for t in gardees], attendues)
 
 
 def eprouver():
@@ -253,8 +328,7 @@ def eprouver():
                ["absent.nova", "faux.nova", "octets.nova"])
         exiger("explication", refus[1].endswith("faux.nova:2:7: erreur[N401]: " + expliquer("N401")), True)
         exiger("contrat", expliquer("N401") != expliquer("N999"), True)
-        demonstration = traduire([*EXEMPLES.glob("*.nova"), *ecrire_demonstration(base / "demo")])
-        exiger("démonstration", demonstration, (dict(sorted(image.assembler(image.TACHES).items())), []))
+        eprouver_demonstration(base / "demo", exiger)
         eprouver_noms(base / "noms", exiger)
     chercher, trouver, cible = shutil.which, demarrer.trouver_qemu, image.exiger_cible
 
@@ -269,6 +343,9 @@ def eprouver():
         exiger("rien ne manque", manques(), [])
         image.exiger_cible, demarrer.trouver_qemu = echouer(ValueError()), echouer(FileNotFoundError())
         exiger("cible et QEMU absents", manques(), [CIBLE, QEMU])
+        demarrer.trouver_qemu = echouer(demarrer.MicrologicielAbsent())
+        exiger("cible et micrologiciel absents", manques(), [CIBLE, MICROLOGICIEL])
+        demarrer.trouver_qemu = echouer(FileNotFoundError())
         shutil.which = lambda nom: None
         exiger("tout manque", manques(), [RUST, QEMU])
     finally:
@@ -277,33 +354,40 @@ def eprouver():
 
 
 def essayer():
-    """Éprouve l'outil, puis démarre sans fenêtre l'image qu'il ouvrirait."""
+    """Éprouve l'outil, puis démarre sans fenêtre l'image qu'il ouvrirait, et celle de la démonstration."""
     ecarts = eprouver()
     qemu, micrologiciel = demarrer.trouver_qemu()
-    programmes, refus = traduire(sorted(EXEMPLES.glob("*.nova")))
-    ecarts += refus
+    exemples = sorted(EXEMPLES.glob("*.nova"))
+    originaux = [image.DEMONSTRATION / (nom + ".nova") for nom in image.TACHES]
     DOSSIER.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=str(DOSSIER)) as temporaire:
-        preparer(programmes, micrologiciel, Path(temporaire))
-        essai = demarrer.essayer([qemu], micrologiciel, Path(temporaire) / "image.img", 40,
-                                 image.RACINE / "target" / "demarrage", None,
-                                 lambda pilote: session.verifier_ouverture(pilote, programmes))
-    if essai.verdict != demarrer.REUSSI:
-        ecarts.append("démarrage : %s, dossier %s" % (essai.verdict, essai.dossier))
-    ecarts += essai.ecarts
-    if not ecarts:
-        demarrer.alleger(essai.dossier)
+    for nom, chemins, scenario in (
+            ("Ouverture", exemples, session.verifier_ouverture),
+            ("Démonstration", exemples + originaux, lambda pilote, fichiers: taches.verifier_demonstration(
+                pilote, fichiers, [commande for commande, _ in DEMONSTRATION]))):
+        programmes, refus = traduire(chemins)
+        with tempfile.TemporaryDirectory(dir=str(DOSSIER)) as temporaire:
+            preparer(programmes, micrologiciel, Path(temporaire))
+            essai = demarrer.essayer([qemu], micrologiciel, Path(temporaire) / "image.img", 40,
+                                     image.RACINE / "target" / "demarrage", None,
+                                     lambda pilote: scenario(pilote, programmes))
+        releves = [*refus, *essai.ecarts]
+        if essai.verdict != demarrer.REUSSI:
+            releves.append("démarrage : %s, dossier %s" % (essai.verdict, essai.dossier))
+        if not releves:
+            demarrer.alleger(essai.dossier)
+        print("%s : image de %d programmes démarrée en %.1f s." % (nom, len(programmes), essai.duree))
+        ecarts += releves
     for ecart in ecarts:
         print("ÉCART", ecart)
-    print("Ouverture : image de %d programmes démarrée en %.1f s, %d écart(s)." % (
-        len(programmes), essai.duree, len(ecarts)))
+    print("Lanceur : %d écart(s)." % len(ecarts))
     return 1 if ecarts else 0
 
 
 def main():
     options = argparse.ArgumentParser(description="Ouvre ORIGIN OS dans une fenêtre.")
     options.add_argument("programmes", nargs="*", type=Path, metavar="FICHIER", help="programme .nova à ajouter")
-    options.add_argument("--demo", action="store_true", help="ajoute les programmes de la démonstration des tâches")
+    options.add_argument("--demo", action="store_true", help="ajoute vos copies des programmes de la démonstration")
+    options.add_argument("--origine", action="store_true", help="de même, avec les programmes d'origine")
     options.add_argument("--essai", action="store_true", help="éprouve l'outil, puis l'image, sans fenêtre")
     options.add_argument("--outil", action="store_true", help="éprouve l'outil seul, sans Rust ni QEMU")
     choix = options.parse_args()
@@ -317,9 +401,8 @@ def main():
         if choix.essai:
             return essayer()
         chemins = [*sorted(EXEMPLES.glob("*.nova")), *choix.programmes]
-        if choix.demo:
-            chemins += ecrire_demonstration(DOSSIER / "demo")
-            print(GUIDE % (DOSSIER / "demo").relative_to(image.RACINE))
+        if choix.demo or choix.origine:
+            chemins += presenter(choix.origine)
         return ouvrir(chemins)
     except image.ECHECS as erreur:
         print("Ouverture impossible : %s." % erreur)

@@ -1,0 +1,5 @@
+let mut n = 2;
+while true {
+    print(6 / n);
+    n = n - 1;
+}

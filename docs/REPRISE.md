@@ -1,6 +1,6 @@
 # ORIGIN | Point de reprise
 
-Cible : DEMO-01
+Cible : NOVA-12
 
 ## Session S02, PC-B, branche `main`
 
@@ -8,11 +8,11 @@ Cible : DEMO-01
 - N'ajouter à un commit que les chemins de son lot. Ne rien toucher sous `studio/`.
 - PC-B exécute les tests Rust, `nova.exe` et le noyau dans QEMU.
 
-**Fait.** EVE-04, treize exercices et 139 candidats : 0 écart avec les deux moteurs sur PC-B. GitHub, exécution n°27, à lire : `py -3 outils/validation.py --attendre --detail`. Verte : EVE-04 passe à `VALIDE`.
+**Fait.** DEMO-01, deux démonstrations rejouées par les outils : 0 écart sur PC-B. GitHub, exécution n°28, à lire : `py -3 outils/validation.py --attendre --detail`. Verte : DEMO-01 passe à `VALIDE`.
 
-**En cours.** DEMO-01 : `ecrire_demonstration` dans `outils/ouvrir.py` remet les programmes d'origine à chaque `--demo`. À reproduire dans un dossier temporaire, puis à corriger.
+**En cours.** NOVA-12, textes et tableaux. D'abord le contrat, `docs/NOVA-3.md` et `docs/NVC-4.md`, puis les témoins Python, puis Rust.
 
-**Prochain geste.** `py -3 outils/ouvrir.py --outil`, 0 écart attendu avec le nouveau contrôle.
+**Prochain geste.** Écrire `docs/NOVA-3.md` et la décision D-033, qui revoit D-019.
 
 ## Situation
 

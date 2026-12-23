@@ -30,6 +30,10 @@ import separation
 import session
 import taches
 
+class MicrologicielAbsent(FileNotFoundError):
+    """QEMU est là, sans le programme qui démarre ses machines."""
+
+
 REUSSI, PANIQUE, FAUTE, DELAI = "RÉUSSI", "PANIQUE", "FAUTE", "DÉLAI DÉPASSÉ"
 IMPOSSIBLE, INCORRECTE = "LANCEMENT IMPOSSIBLE", "TRACE INCORRECTE"
 
@@ -129,7 +133,7 @@ def trouver_qemu(choix=None):
         fichiers = [dossier / nom for nom in noms]
         if all(fichier.is_file() for fichier in fichiers):
             return binaire, fichiers
-    raise FileNotFoundError("%s est introuvable près de QEMU" % MICROLOGICIEL)
+    raise MicrologicielAbsent("%s est introuvable près de QEMU" % MICROLOGICIEL)
 
 
 def options_machine(micrologiciel):
@@ -332,11 +336,12 @@ def eprouver():
                                             ("image absente", [faux], micrologiciel, absent)):
             exiger(nom, essayer(qemu, fichiers, disque, 60, essais).verdict, IMPOSSIBLE)
         micrologiciel[0].unlink()
-        for nom, choix in (("recherche sans micrologiciel", faux), ("recherche sans QEMU", absent)):
+        for nom, choix, refus in (("recherche sans micrologiciel", faux, MicrologicielAbsent),
+                                  ("recherche sans QEMU", absent, FileNotFoundError)):
             try:
                 exiger(nom, trouver_qemu(str(choix)), "un refus")
-            except FileNotFoundError:
-                pass
+            except FileNotFoundError as erreur:
+                exiger(nom, type(erreur), refus)
     return ecarts, len(situations) + len(pannes) + 4
 
 

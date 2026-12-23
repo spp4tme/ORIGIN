@@ -467,7 +467,7 @@ Si Windows refuse de lancer `nova.exe`, `py -3 outils/integration.py --moteur te
 | `shutdown` | Les deux fenêtres se ferment |
 
 3. Faire glisser un fichier `.nova` sur `ORIGIN.cmd`, puis le lancer avec `run`.
-4. Lancer `.\ORIGIN.cmd --demo` et suivre les six lignes de la fenêtre de commandes. L'invite reste utilisable tout du long.
+4. Lancer `.\ORIGIN.cmd --demo` et suivre les dix lignes de la fenêtre de commandes, décrites dans [DEMOS](DEMOS.md). L'invite reste utilisable tout du long.
 
 **En dépendent.** Rien d'autre que l'usage quotidien d'ORIGIN OS.
 
@@ -504,7 +504,7 @@ py -3 outils/deploiement.py --moteur target/release/nova.exe
 
 - `96`, puis `72`.
 - `erreur[B301]: budget de 10 étapes épuisé`, code de retour 4, aucune valeur.
-- `Déploiement : 19 cas fixes et 600 au hasard, 2419 appels, graine 1, moteur nova, 0 écart(s).`, puis `Demandes : 31 cas lus par un lecteur JSON, 0 écart(s).`
+- `Déploiement : 19 cas fixes et 600 au hasard, 2419 appels, graine 1, moteur nova, 0 écart(s).`, puis `Demandes : 31 cas lus par un lecteur JSON, 0 écart(s).` et `Démonstration : 6 commandes du document rejouées, 0 écart(s).`
 
 **En dépendent.** L'usage de NOVA dans un script.
 

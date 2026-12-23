@@ -1,0 +1,5 @@
+let mut n = 0;
+while n < 300000 {
+    n = n + 1;
+}
+print(n);

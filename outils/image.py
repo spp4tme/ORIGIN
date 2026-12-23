@@ -34,20 +34,18 @@ ESSAIS = {**dict.fromkeys(("panique", "instruction", "division", "page", "zero",
                            "pile", "recursion", "visible", "horloge", "ecran", "accueil", "clavier", "memoire",
                            "etroit")), "temps": b"while true {}\n"}
 
+# Démonstration des tâches : deux programmes sans fin, un fautif, un long de 2,7 millions d'étapes.
+DEMONSTRATION = RACINE / "examples" / "demo"
+TACHES = {nom: (DEMONSTRATION / (nom + ".nova")).read_bytes() for nom in ("sans-fin", "bavard", "division", "patience")}
+
 # Programmes des images d'essai, en plus des exemples du dépôt. Les premiers ne finissent jamais.
-SANS_FIN = {
-    "sans-fin": b"while true {}\n",
-    "bavard": b"let mut n = 0;\nwhile true {\n    print(n);\n    n = n + 1;\n}\n",
-}
+SANS_FIN = {nom: TACHES[nom] for nom in ("sans-fin", "bavard")}
 EPREUVES = {
-    "division": b"let mut n = 2;\nwhile true {\n    print(6 / n);\n    n = n - 1;\n}\n",
+    "division": TACHES["division"],
     "été": b"print(21 > 20);\n",
     "profond": b"fn part(n: int) -> int {\n    return 100 / n;\n}\n\nfn total(a: int, b: int) -> int {\n"
                b"    return part(a) + part(b);\n}\n\nprint(total(5, 4));\nprint(total(5, 0));\n",
 }
-# Démonstration des tâches : deux programmes sans fin, un fautif, un long de 2,7 millions d'étapes.
-TACHES = {**SANS_FIN, "division": EPREUVES["division"],
-          "patience": b"let mut n = 0;\nwhile n < 300000 {\n    n = n + 1;\n}\nprint(n);\n"}
 
 # Tentatives de outils/separation.py jouées à côté de ces programmes, devant l'utilisateur.
 HOSTILES = "garde", "fouille", "boucle", "arrete-horloge", "ecrit-noyau", "lit-zero", "pile-epuisee"

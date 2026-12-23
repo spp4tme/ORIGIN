@@ -262,6 +262,35 @@ def verifier_taches(pilote, Session=Session):
     return session.ecarts
 
 
+def verifier_demonstration(pilote, fichiers, commandes):
+    """La démonstration, tapée comme elle est écrite pour l'utilisateur."""
+    session, etapes = Session(pilote, fichiers), {}
+    session.demarrer(abreger=True)
+    for commande in commandes:
+        verbe, _, reste = commande.partition(" ")
+        if verbe == "programs":
+            session.lister(fichiers)
+        elif verbe == "start":
+            numero = session.lancer(reste)
+            if reste not in image.SANS_FIN:
+                session.attendre_fin(numero)
+        elif verbe == "run":
+            session.executer(reste, fichiers[reste])
+        elif verbe == "stop":
+            session.arreter(int(reste))
+        elif verbe == "memory":
+            session.peser()
+        elif verbe == "jobs":
+            avant, etapes = etapes, session.relever()
+            session.ecarts += ["tâche %d immobile" % n for n, fait in etapes.items() if fait <= avant.get(n, 0)]
+        elif verbe == "shutdown":
+            session.eteindre()
+        else:
+            raise ValueError("commande inconnue dans la démonstration : %s" % commande)
+    session.conclure()
+    return session.ecarts
+
+
 def verifier_etroit(pilote, Session=Session):
     """De la mémoire pour deux programmes, pas pour trois. Aucune page ne se perd."""
     fichiers = image.taches()

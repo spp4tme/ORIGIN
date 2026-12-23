@@ -2,8 +2,9 @@
 
 La référence compte les vagues une par une et essaie chaque taille, de la plus petite à la plus
 grande. Le témoin NOVA-2 exécute ensuite examples/calculs/deploiement.nova. Avec --moteur, les
-mêmes appels passent par « nova call --json », et sa réponse par le lecteur JSON de Python.
-Contrat : docs/APPEL.md. Python 3.8+, bibliothèque standard.
+mêmes appels passent par « nova call --json », et sa réponse par le lecteur JSON de Python. La
+démonstration de docs/DEMOS.md est alors rejouée. Contrat : docs/APPEL.md. Python 3.8+,
+bibliothèque standard.
 
   py -3 outils/deploiement.py
   py -3 outils/deploiement.py --moteur target/release/nova.exe
@@ -11,6 +12,7 @@ Contrat : docs/APPEL.md. Python 3.8+, bibliothèque standard.
 import argparse
 import json
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -210,6 +212,23 @@ def verifier_demandes(moteur):
     return ecarts
 
 
+def verifier_demonstration(moteur):
+    """Joue les commandes du document, une par une, et compare leur réponse et leur code."""
+    texte = (RACINE / "docs" / "DEMOS.md").read_text("utf-8")
+    commandes = re.findall(r"^target\\release\\nova\.exe (.+)\n```\n\nRéponse : `([^`]+)`, code (\d)\.", texte, re.M)
+    ecarts = texte.count("target\\release\\nova.exe ") - len(commandes)  # une commande sans réponse annoncée
+    for commande, attendu, code in commandes:
+        proc = subprocess.run([moteur.binaire, *commande.split()], capture_output=True, cwd=str(RACINE), timeout=30)
+        sortie, erreur = proc.stdout.decode("utf-8").rstrip("\r\n"), proc.stderr.decode("utf-8")
+        juste = (sortie, erreur) == (attendu, "") if code == "0" else not sortie and attendu in erreur
+        if not juste or proc.returncode != int(code):
+            ecarts += 1
+            print("ÉCART %s\n  attendu %s, code %s\n  obtenu  %s%s, code %d" % (
+                commande, attendu, code, sortie, erreur, proc.returncode))
+    print("Démonstration : %d commandes du document rejouées, %d écart(s)." % (len(commandes), ecarts))
+    return ecarts
+
+
 def verifier_exemple():
     """La version à exécuter reprend les mêmes fonctions et affiche les sept résultats demandés."""
     programme = (RACINE / "examples" / "vagues.nova").read_bytes()
@@ -231,7 +250,7 @@ def main():
     moteur = Nova(choix.moteur) if choix.moteur else Temoin()
     ecarts = verifier_exemple() + verifier_calculs(moteur, choix.essais, choix.graine)
     if choix.moteur:
-        ecarts += verifier_demandes(moteur)
+        ecarts += verifier_demandes(moteur) + verifier_demonstration(moteur)
     return 1 if ecarts else 0
 
 

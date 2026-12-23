@@ -15,7 +15,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | OS-02 | VALIDE | OS-01 | Nouveau démarrage QEMU et trace série vérifiée | oui | oui | oui | oui |
 | INT-01 | VALIDE | OS-02, NOVA-05 | Même calcul sur l’hôte et le noyau pour deux programmes | oui | oui | oui | oui |
 | EVE-01 | VALIDE | NOVA-03 | Correcteur indépendant évalué sur des candidats contrôlés | oui | - | oui | oui |
-| EVE-04 | A_VALIDER | EVE-01, NOVA-09 | Exercices à conditions et à boucles, avec candidats de contrôle | oui | - | oui | oui |
+| EVE-04 | VALIDE | EVE-01, NOVA-09 | Exercices à conditions et à boucles, avec candidats de contrôle | oui | - | oui | oui |
 | EVE-02 | ATTENTE | EVE-04, NOVA-05 | Première génération locale isolée et résultats de référence | non | non | non | non |
 | EVE-03 | ATTENTE | EVE-02 | Expérience d’adaptation avec comparaison indépendante | non | non | non | non |
 | INT-02 | ATTENTE | INT-01, EVE-02 | Candidat réellement généré puis exécuté et contrôlé dans la VM | non | non | non | non |
@@ -24,7 +24,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | NOVA-10 | VALIDE | NOVA-09 | Contrat des fonctions (NOVA-2), éprouvé par un témoin | oui | - | oui | oui |
 | NOVA-11 | VALIDE | NOVA-10 | Fonctions dans les deux moteurs, le format et le noyau | oui | oui | oui | oui |
 | NOVA-14 | VALIDE | NOVA-11 | Fonction NOVA calculée depuis le terminal du PC, avec des valeurs au choix | oui | oui | oui | oui |
-| NOVA-12 | ATTENTE | NOVA-11 | Textes et tableaux, avec leur mémoire | non | non | non | non |
+| NOVA-12 | EN_COURS | NOVA-11 | Textes et tableaux, avec leur mémoire | non | non | non | non |
 | NOVA-13 | ATTENTE | NOVA-12 | Programme en plusieurs fichiers | non | non | non | non |
 | NOVA-15 | PRET | NOVA-11 | Programme vérifié sans être exécuté, `nova check` | non | non | non | non |
 | NOVA-16 | PRET | NOVA-14 | Suite de tests d'une bibliothèque NOVA, avec le cas qui échoue | non | non | non | non |
@@ -46,7 +46,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | SYS-01 | VALIDE | SYS-08 | Temps, mémoire, tâches et isolation : réunit SYS-04 à SYS-08 | oui | oui | oui | oui |
 | SYS-02 | ATTENTE | SYS-01, SYS-13 | Fichiers modifiables, shell complet et programmes utilisateurs | non | non | non | non |
 | SYS-03 | ATTENTE | SYS-02, NOVA-07 | Migration vérifiée d’un premier composant en NOVA | non | non | non | non |
-| DEMO-01 | EN_COURS | SYS-07, NOVA-14 | Deux démonstrations de cinq minutes, rejouables sans rien perdre | non | - | non | non |
+| DEMO-01 | A_VALIDER | SYS-07, NOVA-14 | Deux démonstrations de cinq minutes, rejouables sans rien perdre | oui | - | oui | oui |
 | APP-01 | PRET | NOVA-14 | Fenêtre de maintenance de sites fictifs, calculée en NOVA | non | non | non | non |
 | DEMO-02 | ATTENTE | DEMO-01, APP-01 | Dossier de démonstration Windows, sans connexion | non | non | non | non |
 | EVO-01 | ATTENTE | INT-02 | Comparaison reproductible d’une variante à la référence | non | non | non | non |
@@ -253,7 +253,7 @@ Demande d'Anthony. Dans cet ordre, chaque lot utilisable seul. Un lot qui attend
 
 **Preuve.** Verdicts prévus avec les témoins et avec `nova`. Un correcteur volontairement faussé est remarqué.
 
-**État.** Écrit et réussi sur PC-B avec les deux moteurs, en attente de la CI : 13 exercices, 139 candidats, trois graines, 0 écart. EVE-02 attend le choix d'un modèle par Anthony.
+**État.** Validé le 23 décembre 2026 sur PC-B et par l'[exécution n°27](https://github.com/spp4tme/ORIGIN/actions/runs/51203678564) : 13 exercices, 139 candidats, trois graines, 0 écart avec les deux moteurs. EVE-02 attend le choix d'un modèle par Anthony.
 
 ## NOVA-10 | Proposer les fonctions
 
@@ -307,7 +307,7 @@ Demande d'Anthony. Dans cet ordre, chaque lot utilisable seul. Un lot qui attend
 
 **Fichiers visés.** `outils/ouvrir.py`, `docs/DEMOS.md`, `docs/ORIGIN-OS.md`, `ORIGIN.cmd` si un message manque.
 
-**État.** EN_COURS depuis le 2026-12-23, session S02, sur PC-B.
+**État.** Écrit et réussi sur PC-B, en attente de la CI. [DEMOS](DEMOS.md) et [MESURES](MESURES.md). Rejoué depuis une copie propre du projet, dans un dossier dont le nom contient un espace et des accents.
 
 ## SYS-05 | Interruptions et horloge
 

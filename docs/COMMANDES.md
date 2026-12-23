@@ -123,8 +123,9 @@ Double-cliquer sur `ORIGIN.cmd`, ou depuis un terminal :
 | --- | --- |
 | `.\ORIGIN.cmd` | ORIGIN OS dans une fenêtre. Code 0 après `shutdown` |
 | `.\ORIGIN.cmd mon-programme.nova` | De même, avec ce programme en plus |
-| `.\ORIGIN.cmd --demo` | De même, avec les programmes de la démonstration des tâches. Essayé sur PC-B |
-| `py -3 outils/ouvrir.py --essai` | `Ouverture : image de 4 programmes démarrée`, 0 écart, sans fenêtre |
+| `.\ORIGIN.cmd --demo` | De même, avec vos copies des programmes de [la démonstration](DEMOS.md), jamais remplacées. Essayé sur PC-B |
+| `.\ORIGIN.cmd --origine` | La démonstration d'origine, sans toucher à vos copies |
+| `py -3 outils/ouvrir.py --essai` | `Ouverture : image de 7 programmes démarrée`, `Démonstration : image de 11 programmes démarrée`, puis `Lanceur : 0 écart(s).`, sans fenêtre |
 | `py -3 outils/ouvrir.py --outil` | `Lanceur de fenêtre : 0 écart(s).`, sans Rust ni QEMU |
 
 Le mode d'emploi est dans [ORIGIN-OS](ORIGIN-OS.md).
@@ -176,7 +177,7 @@ Sur une machine qui en a le droit, donc pas PC-A. Les commandes complètes sont 
 | `cargo run -q -p nova -- run examples/premiers.nova` | Les nombres premiers de `2` à `29`, puis `10` |
 | `cargo run -q -p nova -- run examples/fonctions.nova` | `42`, puis `true` |
 | `cargo run -q -p nova -- call examples/calculs/deploiement.nova duree 30 4 12` | `96` |
-| `py -3 outils/deploiement.py --moteur target/release/nova.exe` | Les mêmes 619 cas avec `nova call --json`, puis 31 demandes, 0 écart |
+| `py -3 outils/deploiement.py --moteur target/release/nova.exe` | Les mêmes 619 cas avec `nova call --json`, 31 demandes, puis les 6 commandes de [la démonstration](DEMOS.md), 0 écart |
 | `cargo run -q -p nova -- run --budget 38 examples/compte-a-rebours.nova` | `3`, `2`, `1`, puis `erreur[B301]` en `2:1`, code 4. Avec 39 étapes, aucune erreur |
 | `py -3 outils/image.py --construire` | `deux constructions comparées, 0 écart(s)` |
 | `python3 outils/demarrer.py --demarrer` (Linux) | `origin : RÉUSSI`, `panique : PANIQUE`, `vide : DÉLAI DÉPASSÉ`, 0 écart |

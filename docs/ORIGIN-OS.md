@@ -67,13 +67,13 @@ Chaque ligne d'une tâche commence par son numéro et son nom. Elle peut arriver
 
 Le processeur tient ces programmes à l'écart les uns des autres et du système : chacun n'a accès qu'à ses 40 Kio de mémoire. S'il en sort, il s'arrête avec un message qui commence par « faute », et le reste continue. Ce qui est protégé, et ce qui ne l'est pas, est écrit dans [SEPARATION](SEPARATION.md).
 
-Pour une démonstration, avec deux boucles sans fin, un programme bavard et un autre qui échoue :
+Pour une démonstration, avec deux boucles sans fin, un long calcul et un programme qui échoue :
 
 ```powershell
 .\ORIGIN.cmd --demo
 ```
 
-La fenêtre de commandes montre ce qu'il faut taper.
+La fenêtre de commandes montre ce qu'il faut taper. [DEMOS](DEMOS.md) décrit chaque étape, et dit où modifier ces programmes sans rien perdre.
 
 ## Exécuter son propre programme
 
@@ -110,12 +110,13 @@ Les règles du langage sont dans [le contrat NOVA-0](NOVA-0.md), complété par 
 | Constat | Que faire |
 | --- | --- |
 | « manque. Pour l'installer » | Taper la commande indiquée, puis recommencer |
+| « Le micrologiciel de QEMU manque » | QEMU est là, mais incomplet. Le réinstaller |
 | Aucune fenêtre ne s'ouvre | Lire le message de la fenêtre de commandes, qui reste ouverte |
 | Un bandeau rouge « ORIGIN OS s'est arrêté » | Le noyau a rencontré une panne. Noter la ligne qui la nomme, puis presser une touche pour redémarrer |
 | « Programme inconnu » | Taper `programs` pour voir les noms, ou rouvrir ORIGIN OS après avoir ajouté un fichier |
 | Le démarrage dure plus de vingt secondes | Machine très occupée. Fermer les autres programmes lourds |
 
-La fenêtre fermée laisse dans `target/origin/trace.txt` tout ce que le terminal a affiché. Cette trace suffit en général pour chercher une panne.
+La fenêtre fermée laisse dans `target/origin/trace.txt` tout ce que le terminal a affiché. Cette trace suffit en général pour chercher une panne. Celle de la séance d'avant devient `trace-precedente.txt`. Si une séance n'écrit rien, il n'y a pas de `trace.txt` : on ne peut donc pas lire l'ancienne à sa place.
 
 ## Pour les développeurs
 
@@ -125,4 +126,4 @@ Ce mode est distinct de la validation automatique, qui démarre, vérifie et s'�
 py -3 outils/ouvrir.py --essai
 ```
 
-Cette commande construit la même image et la démarre sans fenêtre : un programme y tape les commandes et compare l'écran point par point.
+Cette commande construit la même image et la démarre sans fenêtre : un programme y tape les commandes et compare l'écran point par point. Elle joue ensuite la démonstration, avec les commandes de son guide.

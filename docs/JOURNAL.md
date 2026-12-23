@@ -521,3 +521,15 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - Les règles répondaient par des entiers seulement. Elles acceptent maintenant `true` et `false`, comparés tels que NOVA les affiche.
 - **Demande d'Anthony, reçue pendant ce lot** : six lots de plus après NOVA-13. Ordre dans [TACHES](TACHES.md), sous « Suite retenue ».
 - **Prochain geste.** DEMO-01 : reproduire dans un dossier temporaire l'effacement des programmes modifiés par `--demo`.
+
+### 2026-12-23 00:16 UTC | S02 | EVE-04 validé, DEMO-01 écrit, NOVA-12 commencé
+
+- [Exécution n°27](https://github.com/spp4tme/ORIGIN/actions/runs/51203678564), commit `408d491` : RÉUSSIE. EVE-04 passe à `VALIDE`.
+- **Effacement reproduit.** Dans un dossier temporaire, un second appel de `ecrire_demonstration` remettait l'original à la place d'un programme modifié. Aucune vraie copie n'a été touchée.
+- **Corrigé.** Les originaux sont dans `examples/demo`. `--demo` ne crée que les copies absentes de `target/origin/demo`, nomme celles qui diffèrent et les garde. `--origine` rejoue la version d'origine sans les lire. Le contrôle est dans `py -3 outils/ouvrir.py --outil`.
+- La trace d'une séance ne remplace plus celle d'avant : elle devient `trace-precedente.txt`. Un micrologiciel absent n'est plus annoncé comme un QEMU absent. Une faute dans un programme s'affiche même s'il manque un outil.
+- **Deux démonstrations**, dans [DEMOS](DEMOS.md). `py -3 outils/ouvrir.py --essai` tape les dix commandes de la première dans QEMU, `py -3 outils/deploiement.py --moteur target/release/nova.exe` joue les six de la seconde.
+- **Preuve, PC-B.** Depuis une copie propre du projet, dans un dossier « ORIGIN démo été » hors du dépôt, `ORIGIN.cmd --essai` : 7 puis 11 programmes, 0 écart, code 0, 17 s avec la compilation à froid. Déploiement : 2 419 appels, 31 demandes, 6 commandes, 0 écart.
+- Un premier essai de cette copie avait échoué par ma faute : `tar` ne lit pas un chemin écrit à la façon de Windows.
+- Mesures dans [MESURES](MESURES.md).
+- **Prochain geste.** NOVA-12 : contrat des textes et des tableaux, `docs/NOVA-3.md`, avant tout code.
