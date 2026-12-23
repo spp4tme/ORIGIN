@@ -4,7 +4,7 @@ GitHub exécute ces fiches à chaque envoi de code (D-018), sauf le vrai clavier
 
 | Validation | GitHub, Windows | GitHub, Linux | PC-A | PC-B |
 | --- | --- | --- | --- | --- |
-| V-01 à V-04, V-10 à V-14, langage, machine virtuelle et commandes | Réussi | Réussi, tests Rust seulement | Bloqué | Réussi |
+| V-01 à V-04, V-10 à V-15, langage, machine virtuelle et commandes | Réussi | Réussi, tests Rust seulement | Bloqué | Réussi |
 | V-05, correcteur d'EVE | Réussi | - | Réussi avec les témoins | Réussi |
 | V-06, image du noyau | Réussi | Réussi | Réussi | Réussi |
 | V-07, démarrages et essais du noyau | - | Réussi, QEMU 8.2.2 | Réussi, QEMU 11.2.0 | Réussi, QEMU 11.2.0 |
@@ -51,7 +51,7 @@ py -3 outils/temoin_nvc5.py --comparer target/release/nova.exe
 py -3 eve/banc.py --moteur target/release/nova.exe
 ```
 
-**Attendu.** 160 tests réussis en tout, aucun `FAILED`, puis `0 écart(s)` à la fin de chacune des trois autres commandes. Il reste alors les démonstrations à la main de V-02, V-03 et V-04. En cas d'échec, reprendre les fiches une par une, elles vont du plus simple au plus complexe.
+**Attendu.** 165 tests réussis en tout, aucun `FAILED`, puis `0 écart(s)` à la fin de chacune des trois autres commandes. Il reste alors les démonstrations à la main de V-02, V-03 et V-04. En cas d'échec, reprendre les fiches une par une, elles vont du plus simple au plus complexe.
 
 Le noyau demande deux installations de plus, voir plus bas. Ensuite, trois commandes couvrent V-06, V-07 et V-08 :
 
@@ -615,6 +615,32 @@ py -3 outils/presentation.py --moteur target/release/nova.exe
 **En dépendent.** Rien d'autre que l'écriture de sources NOVA.
 
 **Si ça échoue.** L'écart nomme le fichier et ce qui a changé. Aucun source n'est modifié par cette fiche.
+
+### V-15 | Comparer les deux moteurs (NOVA-18)
+
+**Prérequis.** Les mêmes que V-10.
+
+```powershell
+target\release\nova.exe compare examples/tours.nova
+```
+
+```powershell
+target\release\nova.exe compare --budget 38 examples/compte-a-rebours.nova
+```
+
+```powershell
+target\release\nova.exe compile examples/tours.nova target/tours.nvc; target\release\nova.exe compare examples/premiers.nova target/tours.nvc
+```
+
+**Attendu.**
+
+- `42`, 6 étapes, aucune différence.
+- `3`, `2`, `1`, puis `erreur[B301]` après 38 étapes, aucune différence.
+- Le dernier bytecode n'est pas celui du source : l'interpréteur affiche `2`, la machine `42`, code 6.
+
+**En dépendent.** Rien.
+
+**Si ça échoue.** Une différence sur un programme sans second fichier est un défaut d'un des moteurs. Garder le source et le rapport, puis comparer avec `py -3 outils/temoin_nova4.py --executer`.
 
 ## Diagnostic
 

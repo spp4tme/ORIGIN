@@ -3,13 +3,15 @@
 //! Les contrats du langage sont `docs/NOVA-0.md` à `docs/NOVA-4.md`, ceux du bytecode
 //! `docs/NVC-2.md` à `docs/NVC-5.md`. La machine virtuelle est dans le paquet `nova-vm`.
 //! `docs/APPEL.md` décrit l'appel d'une fonction depuis le PC, `docs/TESTER.md` les suites de
-//! cas, `docs/PRESENTER.md` la présentation des sources. Cette bibliothèque ne lit aucun fichier
-//! et n'écrit sur aucun terminal, seule la commande `nova` le fait.
+//! cas, `docs/PRESENTER.md` la présentation des sources et `docs/COMPARER.md` la comparaison des
+//! moteurs. Cette bibliothèque ne lit aucun fichier et n'écrit sur aucun terminal, seule la
+//! commande `nova` le fait.
 
 mod ast;
 mod call;
 mod calls;
 mod checker;
+mod compare;
 mod compiler;
 pub mod diagnostic;
 mod interpreter;
@@ -22,6 +24,7 @@ mod suite;
 pub use ast::Program;
 pub use call::{Call, Callable, Outcome, Refusal, Value};
 pub use checker::MAX_VARIABLES;
+pub use compare::{Agreement, Comparison, Ending, Event, Stopped, compare};
 pub use compiler::compile;
 pub use interpreter::{RunError, interpret};
 pub use layout::{check_format, format};

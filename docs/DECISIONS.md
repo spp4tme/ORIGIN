@@ -386,3 +386,15 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
   5. `--check` emploie le code 6, comme un cas qui échoue dans `nova test` : le contrôle demandé a eu lieu, sa réponse est non.
 - **Écarté.** Reconstruire le source depuis l'arbre : les commentaires seraient à replacer, donc à deviner. Couper les lignes longues : il faudrait des règles bien plus nombreuses, pour des lignes que l'auteur sait couper.
 - **À revoir** si un éditeur demande d'écrire dans le fichier, ou si la grammaire gagne une construction qui tient mal sur ces règles.
+
+## D-038 | Adopté le 2026-12-23 | Comparer les moteurs depuis `nova`
+
+- **Problème.** Voir si les deux moteurs s'accordent sur un programme demandait trois commandes, un fichier intermédiaire et une relecture à l'œil. Les témoins Python comparent des programmes au hasard, pas celui que l'on vient d'écrire.
+- **Choix.** `nova compare`, contrat dans [COMPARER](COMPARER.md) :
+  1. Les deux moteurs sont déjà dans `nova.exe`. Une seule lecture du source leur donne les mêmes octets.
+  2. Ils avancent ensemble, chacun dans son fil. Un affichage est comparé dès qu'il existe, puis oublié : la mémoire ne dépend pas de la longueur de la sortie.
+  3. Le nombre d'étapes est comparé aussi. Deux moteurs qui affichent la même chose à un coût différent ne sont pas d'accord.
+  4. Un `.nvc` peut remplacer celui du source. On peut ainsi voir une vraie différence, et vérifier un bytecode ancien.
+  5. Le rapport nomme les fichiers sans leur dossier.
+- **Écarté.** Un script Python autour de `run`, `compile` et `exec` : il faudrait distinguer un moteur absent d'un écart, et relire des messages faits pour une personne. Garder les deux sorties entières avant de les comparer : dix millions d'étapes peuvent en écrire plus d'un gibioctet.
+- **À revoir** si un troisième moteur apparaît, par exemple du code machine (NOVA-07).

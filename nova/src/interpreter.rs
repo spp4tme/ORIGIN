@@ -26,10 +26,19 @@ type Run<T> = Result<T, RunError>;
 
 /// Exécute un programme en `budget` étapes au plus.
 pub fn interpret(program: &Program, output: &mut impl Write, budget: u64) -> Run<()> {
+    interpret_counting(program, output, budget).0
+}
+
+/// Même chose. Renvoie aussi les étapes faites, même en cas d'échec.
+pub(crate) fn interpret_counting(
+    program: &Program,
+    output: &mut impl Write,
+    budget: u64,
+) -> (Run<()>, u64) {
     let mut interpreter = Interpreter::new(program, output, budget);
     interpreter.variables = vec![0; program.variables];
-    interpreter.block(&program.statements)?;
-    Ok(())
+    let result = interpreter.block(&program.statements).map(drop);
+    (result, interpreter.steps)
 }
 
 /// Appelle une fonction avec des valeurs qui lui conviennent déjà. Renvoie aussi les étapes

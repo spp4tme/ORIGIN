@@ -628,3 +628,14 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - Les 17 exemples du projet sont déjà conformes, sans aucune retouche. Remis sur une seule ligne, ils retrouvent leur forme.
 - Deux écarts du premier essai venaient de l'épreuve : elle confondait une boucle placée en 1:1 avec un budget épuisé hors d'une boucle. L'épreuve est corrigée, le moteur n'a pas changé.
 - `cargo test` : 160 réussis, 0 échec. Clippy et `cargo fmt --check` : rien. QEMU n'a pas été relancé, le noyau ne change pas.
+
+### 2026-12-23 08:33 UTC | S02 | NOVA-17 validé, NOVA-18 développé et testé sur PC-B
+
+- [Exécution n°34](https://github.com/spp4tme/ORIGIN/actions/runs/51286394648) du commit `2a5a8a2` : RÉUSSIE sur Windows et Linux, V-14 comprise. NOVA-17 passe à `VALIDE`.
+- `nova compare` donne le même programme à l'interpréteur et à la machine virtuelle, puis montre leur première différence. Contrat dans [COMPARER](COMPARER.md), choix dans D-038, code dans `nova/src/compare.rs`.
+- `nova compare examples/tours.nova` : `42`, fin normale après 6 étapes, aucune différence. Avec `--budget 38`, `compte-a-rebours.nova` affiche `3`, `2`, `1`, puis s'arrête en B301 dans les deux moteurs. Code 0.
+- Avec le bytecode de `tours.nova`, `premiers.nova` montre une vraie différence : `2` d'un côté, `42` de l'autre. Code 6.
+- Tout le corpus, avec cinq budgets de 0 à 2 000 : mêmes affichages, même fin, mêmes étapes, y compris au moment d'une erreur. Six sortes de différences fabriquées sont montrées.
+- Un programme qui affiche un texte de 250 caractères sans fin, 10 000 000 d'étapes : comparé en moins d'une seconde.
+- `cargo test` : 165 réussis, 0 échec. Clippy et `cargo fmt --check` : rien. Le noyau n'est pas modifié.
+- Une ligne de commande de ma part est restée bloquée deux minutes sur une saisie. Elle a été arrêtée, aucun fichier n'en dépendait.

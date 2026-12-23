@@ -66,6 +66,12 @@ cargo run -q -p nova -- compile examples/tours.nova target/tours.nvc
 cargo run -q -p nova -- exec target/tours.nvc
 ```
 
+`nova compare` donne le même programme aux deux moteurs et montre leur première différence, s'il y en a une. Le détail est dans [COMPARER](docs/COMPARER.md).
+
+```powershell
+cargo run -q -p nova -- compare examples/tours.nova
+```
+
 Une faute est montrée à l'endroit exact. Avec `print(tour * 7);`, NOVA répond :
 
 ```text
@@ -198,6 +204,7 @@ Les règles complètes sont dans [le contrat NOVA-0](docs/NOVA-0.md), complété
 | Vérification sans exécution, `nova check` | oui | oui | oui | oui | Acquise pour NOVA-4, avec une réponse JSON |
 | Calcul d'une fonction depuis le PC, `nova call` | oui | oui | oui | oui | Acquis pour NOVA-4, tableaux et modules compris |
 | Suites de cas, `nova test` | oui | oui | oui | oui | Acquises, avec trois suites d'exemple |
+| Comparaison des deux moteurs, `nova compare` | oui | oui | oui | oui | Acquise pour NOVA-4, affichages, erreurs et étapes |
 | Présentation des sources, `nova fmt` | oui | oui | oui | oui | Acquise pour NOVA-4. Le fichier n'est jamais modifié |
 | Simulateur de fenêtre de maintenance | oui | oui | oui | oui | Acquis, trois sites fictifs, tableau CSV et export JSON |
 | Format `.nvc`, compilateur et machine virtuelle | oui | oui | oui | oui | Acquis pour NOVA-4 |

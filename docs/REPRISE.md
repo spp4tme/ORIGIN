@@ -1,6 +1,6 @@
 # ORIGIN | Point de reprise
 
-Cible : NOVA-18
+Cible : DEMO-02
 
 ## Session S02, PC-B, branche `main`
 
@@ -8,11 +8,11 @@ Cible : NOVA-18
 - N'ajouter à un commit que les chemins de son lot. Ne rien toucher sous `studio/`.
 - PC-B exécute les tests Rust, `nova.exe` et le noyau dans QEMU.
 
-**Fait.** NOVA-15, NOVA-16 et APP-01 validés. NOVA-17, `nova fmt`, envoyé : lire l'exécution avec `py -3 outils/validation.py`, puis passer la tâche à `VALIDE`.
+**Fait.** NOVA-15 à NOVA-17 et APP-01 validés. NOVA-18, `nova compare`, envoyé : lire l'exécution avec `py -3 outils/validation.py`, puis passer la tâche à `VALIDE`.
 
-**En cours.** NOVA-18, `nova compare` : contrat dans `docs/COMPARER.md`, puis `nova/src/main.rs`.
+**En cours.** DEMO-02, dernier lot de la liste : `outils/dossier.py` construit `target/demonstration`, jamais versionné.
 
-**Prochain geste.** `cargo test -p nova --test cli`. Ensuite DEMO-02, dossier de démonstration.
+**Prochain geste.** `py -3 outils/dossier.py`, puis suivre le guide du dossier construit. Ensuite, bilan de la mission.
 
 ## Situation
 

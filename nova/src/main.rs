@@ -14,7 +14,7 @@ use std::{panic, thread};
 
 use answer::{Answer, Fault};
 use nova::diagnostic::{Diagnostic, Position};
-use nova::{MAX_SOURCE_BYTES, Project, Refusal, RunError, Suite};
+use nova::{Agreement, MAX_SOURCE_BYTES, Project, Refusal, RunError, Suite};
 use nova_vm::format::MAX_FILE_BYTES;
 use nova_vm::{DEFAULT_BUDGET, Machine, Program, Stop};
 
@@ -28,21 +28,23 @@ Utilisation :
   nova dump <fichier.nvc>                        montre les instructions d'un bytecode
   nova call [options] <fichier.nova> <fonction> [valeur ...]
                                                  calcule une fonction avec ces valeurs
+  nova compare [options] <fichier.nova> [bytecode.nvc]
+                                                 compare l'interpréteur et la machine virtuelle
   nova test [options] <suite.test>               compare les réponses des fonctions à celles attendues
   nova fmt [options] <fichier.nova>              affiche un source bien présenté, sans modifier le fichier
   nova --help                                    affiche cette aide
   nova --version                                 affiche la version
 
 Options, toujours avant le fichier :
-  --budget <étapes>    run, exec, call           étapes accordées au programme
-  --root <dossier>     run, check, compile, call, test
+  --budget <étapes>    run, exec, call, compare  étapes accordées au programme
+  --root <dossier>     run, check, compile, call, test, compare
                                                  où chercher les modules, sinon le dossier du source
   --json               check, call               répond par un objet JSON
   --check              fmt                       dit seulement si le source est déjà bien présenté
 ";
 
 /// Codes de retour, fixés par `docs/NOVA-0.md`, `docs/NVC-1.md`, `docs/APPEL.md`,
-/// `docs/VERIFIER.md`, `docs/TESTER.md` et `docs/PRESENTER.md`.
+/// `docs/VERIFIER.md`, `docs/TESTER.md`, `docs/PRESENTER.md` et `docs/COMPARER.md`.
 mod exit {
     pub const SUCCESS: u8 = 0;
     pub const REFUSED: u8 = 1;
@@ -77,7 +79,7 @@ fn work() -> Result<(), Failed> {
     let (options, rest) = Options::read(
         rest,
         match command {
-            "run" => &["--budget", "--root"],
+            "run" | "compare" => &["--budget", "--root"],
             "check" => &["--root", "--json"],
             "compile" | "test" => &["--root"],
             "exec" => &["--budget"],
@@ -99,6 +101,8 @@ fn work() -> Result<(), Failed> {
         }
         ("test", [suite]) => test(Path::new(suite), &options),
         ("fmt", [source]) => present(Path::new(source), &options),
+        ("compare", [source]) => compare(Path::new(source), None, &options),
+        ("compare", [source, file]) => compare(Path::new(source), Some(Path::new(file)), &options),
         _ => Err(misuse()),
     }
 }
@@ -379,6 +383,32 @@ fn present(path: &Path, options: &Options) -> Result<(), Failed> {
     }
     nova::check_format(&source).map_err(|error| fail(exit::UNMET, &render(error)))?;
     print_text(&format!("{} est déjà bien présenté.\n", path.display()))
+}
+
+/// Le source est lu une seule fois. Sans bytecode donné, celui de ce source est comparé.
+fn compare(path: &Path, bytecode: Option<&Path>, options: &Options) -> Result<(), Failed> {
+    let (program, _) = analyze(path, options)?;
+    let file = match bytecode {
+        Some(bytecode) => read(bytecode)?,
+        None => nova::compile(&program),
+    };
+    let loaded = load(bytecode.unwrap_or(path), &file)?;
+    let comparison = nova::compare(&program, &loaded, options.budget);
+    // Le rapport peut être transmis : il nomme les fichiers, pas leurs dossiers.
+    let name = |path: &Path| {
+        let name = path.file_name().unwrap_or_default();
+        name.to_string_lossy().into_owned()
+    };
+    let with = bytecode.map_or_else(String::new, |bytecode| format!(" et {}", name(bytecode)));
+    let budget = options.budget;
+    print_text(&format!(
+        "{}{with}, {budget} étapes au plus.\n{comparison}",
+        name(path)
+    ))?;
+    match comparison.agreement {
+        Agreement::Same(_) => Ok(()),
+        Agreement::Different { .. } => Err(exit::UNMET),
+    }
 }
 
 fn unreadable(message: String) -> Box<Fault> {
