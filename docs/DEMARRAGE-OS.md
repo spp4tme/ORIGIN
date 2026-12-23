@@ -234,7 +234,7 @@ ORIGIN programme fini 6 etapes
 | `ORIGIN programme impossible <raison>` | L'exécuteur est absent ou refusé, rien n'a été lancé |
 | `ORIGIN programme illisible <code>` | Le fichier existe peut-être, mais le micrologiciel n'a pas pu le lire |
 
-`outils/integration.py` mène quinze programmes du source à la trace : 6 tours, 9 tours, les nombres premiers jusqu'à 30, des booléens, un fichier de version 1, des appels emboîtés, un débordement, deux divisions par zéro dont une au fond de deux fonctions, des textes, des durées de réponse, une case qui n'existe pas, un programme qui écrit les mêmes mots que le noyau, une boucle sans fin et un fichier abîmé.
+`outils/integration.py` mène dix-sept programmes du source à la trace : 6 tours, 9 tours, les nombres premiers jusqu'à 30, des booléens, un fichier de version 1, des appels emboîtés, un débordement, deux divisions par zéro dont une au fond de deux fonctions, des textes, des durées de réponse, une case qui n'existe pas, un programme en deux fichiers, une erreur dans un module, un programme qui écrit les mêmes mots que le noyau, une boucle sans fin et un fichier abîmé.
 
 ```powershell
 py -3 outils/integration.py --moteur target/release/nova.exe

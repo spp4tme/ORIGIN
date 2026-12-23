@@ -39,7 +39,7 @@ jobs:
 
       - name: Témoins et outils Python
         run: |
-          for outil in temoin_nova0 temoin_nova1 temoin_nova2 temoin_nova3 temoin_nova4 temoin_nvc temoin_nvc2 temoin_nvc3 temoin_nvc4 temoin_nvc5 dessin ecran separation session taches image demarrer integration deploiement diagnostics; do
+          for outil in temoin_nova0 temoin_nova1 temoin_nova2 temoin_nova3 temoin_nova4 temoin_nvc temoin_nvc2 temoin_nvc3 temoin_nvc4 temoin_nvc5 dessin ecran separation session taches image demarrer integration epreuve_eve deploiement diagnostics; do
             py -3 "outils/$outil.py" 2>&1 | tee -a target/resultats/V-00-outils.txt
           done
           py -3 outils/ouvrir.py --outil 2>&1 | tee -a target/resultats/V-00-outils.txt
@@ -196,7 +196,7 @@ jobs:
       - *results
 
   kernel:
-    name: Noyau dans QEMU, V-06 à V-09 (Linux)
+    name: Noyau dans QEMU, V-06 à V-09 et V-17 (Linux)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
@@ -228,13 +228,20 @@ jobs:
           cargo build --release
           python3 outils/integration.py --moteur target/release/nova 2>&1 | tee target/resultats/V-08-integration.txt
 
+      # Le témoin est écrit à la main : aucun modèle n'est utilisé ici.
+      - name: V-17, un fragment d'EVE dans le noyau
+        run: |
+          for essai in "" --bornes; do
+            python3 outils/epreuve_eve.py --moteur target/release/nova $essai 2>&1 | tee -a target/resultats/V-17-epreuve-eve.txt
+          done
+
       - name: Tests Rust sous Linux
         run: cargo test --no-fail-fast 2>&1 | tee target/resultats/tests-linux.txt
 
       - name: Traces des démarrages, en cas d'échec
         if: failure()
         run: |
-          for trace in target/demarrage/*/trace.txt target/integration/*/*/trace.txt; do
+          for trace in target/demarrage/*/trace.txt target/integration/*/*/trace.txt target/epreuve-eve/*/*/*/trace.txt; do
             if [ -f "$trace" ]; then
               echo "== $trace"
               tail -c 1200 "$trace"

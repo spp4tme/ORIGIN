@@ -213,6 +213,7 @@ Les règles complètes sont dans [le contrat NOVA-0](docs/NOVA-0.md), complété
 | Noyau ORIGIN OS, démarré dans QEMU | oui | oui | oui | oui | Acquis : terminal interactif, plusieurs programmes NOVA à la fois et lanceur Windows |
 | Programme NOVA dans le noyau | oui | oui | oui | oui | Acquis pour NOVA-4 |
 | Correcteur EVE, treize exercices | oui | sans objet | oui | oui | Acquis, aucune IA branchée |
+| Fragment d'EVE vérifié dans le noyau | oui | sans objet | oui | oui | Acquis avec un fragment écrit à la main, aucune IA branchée |
 
 Les tests s'exécutent sur les machines de GitHub à chaque envoi de code. Le détail par lot est dans [le registre](docs/TACHES.md). Pour les rejouer chez soi, suivre [la validation](docs/VALIDATION_MAISON.md).
 

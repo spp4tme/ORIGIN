@@ -121,6 +121,12 @@ py -3 outils/integration.py
 
 Résultat de référence : `Enchaînement INT-01 : 35 essais, 0 écart(s).`, code 0. Un noyau témoin en Python lit le programme dans l'image et l'exécute, d'abord correctement, puis avec un défaut connu. Un écart signifie qu'un défaut passerait inaperçu.
 
+```powershell
+py -3 outils/epreuve_eve.py
+```
+
+Résultat de référence : `Épreuve d'EVE, outil : 129 situations, 0 écart(s).`, code 0, en dix secondes environ. Exports mal écrits, fragments faux, moteurs et noyaux fautifs, pannes de QEMU : un écart nomme la situation que l'outil jugerait mal.
+
 ### Ouvrir ORIGIN OS
 
 Double-cliquer sur `ORIGIN.cmd`, ou depuis un terminal :
@@ -202,6 +208,7 @@ Sur une machine qui en a le droit, donc pas PC-A. Les commandes complètes sont 
 | `py -3 outils/image.py --construire` | `deux constructions comparées, 0 écart(s)` |
 | `python3 outils/demarrer.py --demarrer` (Linux) | `origin : RÉUSSI`, `panique : PANIQUE`, `vide : DÉLAI DÉPASSÉ`, 0 écart |
 | `python3 outils/integration.py --moteur target/release/nova` (Linux) | 17 programmes, 0 écart |
+| `py -3 outils/epreuve_eve.py --moteur target/release/nova.exe` | Somme de 1 à `n` : `0`, `1`, `10` et `5050` sur le PC et dans ORIGIN OS, 0 écart. Contrat : [EPREUVE-EVE](EPREUVE-EVE.md) |
 
 ### Lire la validation automatique
 

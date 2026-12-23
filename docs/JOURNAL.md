@@ -679,3 +679,20 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - Les douze résultats du travail Windows sont tous lisibles avec `--detail`, V-16 compris : 7 commandes du guide, 3 changements, 0 écart. Le titre d'une annotation partagée ne montre que son premier nom, chaque texte garde le sien.
 - `target/demonstration` est reconstruit sur PC-B depuis `59ffb94`.
 - La liste du 23 décembre est terminée, aucune tâche n'est ouverte. Prochain geste : fiche V-09 au vrai clavier, par Anthony, puis choix d'une cible dans [REPRISE](REPRISE.md).
+
+### 2026-12-23 18:20 UTC | S02 | INT-03, un fragment d'EVE jusqu'au noyau, développé et testé sur PC-B
+
+- Pour cette étape, Anthony permet deux sessions à la fois, chacune dans sa copie du projet. D-005 reste la règle à l'intérieur d'une copie. Cette session garde `main`, NOVA, le noyau et le suivi. L'autre prépare la génération, EVE-02.
+- Départ : `dd4cb06`, égal à `origin/main`, index vide. `py -3 outils/validation.py` : la dernière exécution, n°39, porte sur `59ffb94`. `dd4cb06` ne change que quatre documents et n'en a pas.
+- `outils/epreuve_eve.py` mène un fragment de son fichier d'échange au noyau. Contrat dans [EPREUVE-EVE](EPREUVE-EVE.md), choix dans D-039. Aucun changement de Rust, ni dans `eve/`. Dans `outils/integration.py`, le noyau témoin accepte maintenant un dossier.
+- `py -3 outils/epreuve_eve.py` : 129 situations, 0 écart, en 10 secondes. 55 exports et 11 fragments sont refusés sans lancer un seul processus. Les treize candidats de la somme reçoivent le verdict prévu. Moteurs fautifs, noyaux fautifs, image pleine et pannes de QEMU sont reconnus.
+- Les candidats `exact` et `exact-formule` sont justes sur les 101 entrées de 0 à 100, en 66 660 et 808 étapes sans préparation.
+- `cargo build --locked --release -p nova`, puis `py -3 outils/epreuve_eve.py --moteur target/release/nova.exe` : `0`, `1`, `10` et `5050` sur le PC et dans ORIGIN OS, 10 étapes chacun dont 2 de préparation. Quatre images neuves, QEMU 11.2.0, 0 écart, code 0.
+- Avec le vrai moteur, chaque essai qui doit échouer échoue. Attendu changé en `5051` et fragment `print(10);` : code 1, aucun démarrage. Budget `true` : code 2. `import` : code 1, `nova` n'est pas lancé. Export absent, QEMU absent, une seconde par machine : code 3.
+- La boucle et la formule, comparées dans le noyau sur les mêmes quatre entrées : 1 405 et 32 étapes, 8 démarrages, 0 écart. Pour `n` = 100 : 1 310 et 8. Les deux sont écrites à la main.
+- 307 511 fragments tirés au sort en 40 secondes, moteur de papier : chacun reçoit un verdict, l'outil ne tombe jamais.
+- Défaut trouvé en relisant l'outil : une sortie sans fin de ligne aurait été acceptée. La sortie est maintenant comparée au caractère près, un essai le garde.
+- Correction : D-034 et le bilan de NOVA-06 annonçaient 4 Kio de bytecode au plus dans ORIGIN OS. C'est faux. Dans le vrai noyau, un bytecode de 5 764 octets finit en 495 étapes, un autre de 585 233 octets en 55 002 étapes, résultats justes. Les deux textes sont corrigés.
+- `py -3 outils/integration.py` : 35 essais, 0 écart. Avec `--moteur target/release/nova.exe` : 17 programmes, 0 écart. `cargo test` n'a pas été relancé, le Rust ne change pas.
+- NON TESTÉ : un fragment réellement généré. V-09 au vrai clavier et le dossier sur un second PC le restent aussi.
+- Prochain geste : lire l'exécution de GitHub sur ce commit, V-17 comprise.

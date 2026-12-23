@@ -351,7 +351,8 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
   - Un numéro de fichier dans chaque entrée de la table des positions : plus gros, pour une information qui ne change jamais au milieu d'une fonction.
   - Garder la version 4, sans nom de fichier. La ligne 3 de quel module ?
   - Des modules compilés à part, puis assemblés. Utile pour de gros projets, sans intérêt sous 65 536 octets.
-- **Conséquences.** Toutes les fonctions d'un module sont compilées, même inutilisées. Un programme d'ORIGIN OS reste limité à 4 Kio : un module y a intérêt à rester petit.
+- **Conséquences.** Toutes les fonctions d'un module sont compilées, même inutilisées.
+- **Corrigé le 2026-12-23.** Il était écrit ici qu'un programme d'ORIGIN OS est limité à 4 Kio. C'est faux : un bytecode de 585 233 octets y donne le bon résultat. Les seules limites sont celles du format et la place dans l'image. Preuve au [journal](JOURNAL.md), entrée INT-03.
 - **Complète** D-031, dont les fonctions restent les mêmes, et D-032 : `nova call` lit aussi un fichier qui importe des modules.
 - **Mesuré à la réalisation.** L'exécuteur passe de 30 208 à 30 720 octets, le noyau ne change pas. `examples/planning.nova` et `examples/vagues.nova` font le même calcul en 275 étapes. Le bytecode du premier a 42 octets de plus, pour nommer le module.
 - **À revoir** pour des fonctions privées, un autre nom à l'import, ou des bibliothèques partagées entre projets.
@@ -403,3 +404,18 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
   5. Le rapport nomme les fichiers sans leur dossier.
 - **Écarté.** Un script Python autour de `run`, `compile` et `exec` : il faudrait distinguer un moteur absent d'un écart, et relire des messages faits pour une personne. Garder les deux sorties entières avant de les comparer : dix millions d'étapes peuvent en écrire plus d'un gibioctet.
 - **À revoir** si un troisième moteur apparaît, par exemple du code machine (NOVA-07).
+
+## D-039 | Adopté le 2026-12-23 | Mener un fragment d'EVE jusqu'au noyau
+
+- **Problème.** INT-02 demande qu'un programme écrit par une IA soit vérifié dans ORIGIN OS, pour plusieurs entrées. Le banc d'EVE s'arrête au PC, et l'épreuve d'INT-01 ne joue que nos propres programmes. Le fragment vient d'une autre copie du projet : c'est une donnée non fiable.
+- **Choix.** `outils/epreuve_eve.py`, contrat dans [EPREUVE-EVE](EPREUVE-EVE.md) :
+  1. Un fichier d'échange court et fermé. Tout ce qui sort du contrat est refusé avant de lancer un programme.
+  2. Un seul bytecode par entrée, le même sur le PC et dans le noyau, dans une image neuve. Un programme NOVA ne lit aucune entrée : la valeur de `n` fait partie du source.
+  3. Le noyau ne change pas. Il garde ses 10 000 000 d'étapes. Le budget de l'exercice est appliqué sur le PC, puis le coût annoncé par le noyau est comparé au même nombre.
+  4. Quatre codes de retour. Une panne de QEMU ou un fichier absent n'est jamais un mauvais résultat du fragment.
+  5. La provenance reste une déclaration. Aucun essai ne la transforme en preuve.
+- **Écarté.**
+  - Donner au noyau le budget de l'exercice. Il faudrait changer l'ordre de démarrage et le noyau, pour une garantie que le coût comparé apporte déjà.
+  - Ajouter ces programmes à `outils/integration.py`. Ses 17 cas sont fixes et connus, ceux-ci viennent de l'extérieur.
+  - Mettre toutes les entrées dans une seule image. Un défaut sur une entrée pourrait cacher le suivant.
+- **À revoir** si un exercice demande plusieurs entrées, des textes, ou plus de 4 000 étapes.

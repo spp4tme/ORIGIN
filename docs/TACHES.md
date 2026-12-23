@@ -18,7 +18,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | EVE-04 | VALIDE | EVE-01, NOVA-09 | Exercices à conditions et à boucles, avec candidats de contrôle | oui | - | oui | oui |
 | EVE-02 | ATTENTE | EVE-04, NOVA-05 | Première génération locale isolée et résultats de référence | non | non | non | non |
 | EVE-03 | ATTENTE | EVE-02 | Expérience d’adaptation avec comparaison indépendante | non | non | non | non |
-| INT-02 | ATTENTE | INT-01, EVE-02 | Candidat réellement généré puis exécuté et contrôlé dans la VM | non | non | non | non |
+| INT-03 | A_VALIDER | INT-01, EVE-01 | Fragment d'EVE mené du fichier d'échange au noyau, à blanc avec le témoin de la somme | oui | - | oui | oui |
+| INT-02 | ATTENTE | INT-03, EVE-02 | Candidat réellement généré puis exécuté et contrôlé dans la VM | non | non | non | non |
 | NOVA-08 | VALIDE | NOVA-01 | Proposition de contrat NOVA-1 (types, conditions, boucles) éprouvée par un témoin | oui | - | oui | oui |
 | NOVA-09 | VALIDE | NOVA-08, NOVA-05 | Interpréteur, compilateur, format et machine virtuelle pour NOVA-1 | oui | oui | oui | oui |
 | NOVA-10 | VALIDE | NOVA-09 | Contrat des fonctions (NOVA-2), éprouvé par un témoin | oui | - | oui | oui |
@@ -194,6 +195,29 @@ Demande d'Anthony. Dans cet ordre, chaque lot utilisable seul. Un lot qui attend
 **Preuve.** 42 puis 63 affichés par le noyau, sur deux images reconstruites, avec l'empreinte du `.nvc` compilé. Même erreur que sur l'hôte pour les deux autres. Le programme tourne avec les droits du noyau : ce lot ne prouve aucune isolation.
 
 **État.** VALIDE le 2026-12-22. Le noyau affiche 42 puis 63, avec l'empreinte du fichier compilé et le même nombre d'étapes que l'hôte. Même erreur que l'hôte pour le débordement et le fichier abîmé (V-08). Aucune isolation prouvée. Preuves au [journal](JOURNAL.md), entrée CI-01.
+
+## INT-03 | Préparer le passage d'un fragment d'EVE jusqu'au noyau
+
+**But.** Prouver qu'un fragment NOVA proposé par EVE donne le résultat attendu sur le PC et dans ORIGIN OS, pour plusieurs entrées. Ce lot construit le passage, à blanc, avec un fragment écrit à la main. Il ne prouve rien sur une IA : c'est INT-02, qui attend EVE-02.
+
+1. **Lecture.** Un fichier JSON d'échange, traité comme une donnée non fiable. Tout ce qui sort du contrat est refusé avant de lancer quoi que ce soit.
+2. **PC.** Pour chaque entrée, un seul source et un seul bytecode. L'oracle, les témoins Python, l'interpréteur et la machine virtuelle doivent s'accorder, coût compris.
+3. **Noyau.** Le même bytecode, une image neuve par entrée, et la trace entière comparée.
+4. **Rapport.** Un JSON local, sous `target`, avec les empreintes, les limites, le verdict de chaque couche et le premier écart. Deux fragments peuvent y être rapprochés.
+
+**Preuve.** Le témoin de la somme donne 0, 1, 10 et 5050 partout. Un attendu faux, un fragment constant, un autre programme et un coût contradictoire sont remarqués. Une panne de QEMU n'est jamais comptée contre le fragment.
+
+**Fichiers visés.** `outils/epreuve_eve.py`, `docs/EPREUVE-EVE.md`, `.github/workflows/validation.yml`. Rien dans `eve/`, `evolution/` ni `studio/`. Le noyau et le moteur ne changent pas.
+
+**État.** À valider. Développé et testé sur PC-B avec le vrai noyau, l'exécution de GitHub reste à lire. Preuves au [journal](JOURNAL.md), entrée INT-03.
+
+**Ensuite, pour INT-02.** L'autre copie dépose ses exports dans `$HOME\ORIGIN-EVE\target\eve\export` : `reference.json` et `variante.json`, ou `candidat.json`. Les rejouer :
+
+```powershell
+py -3 outils/epreuve_eve.py --moteur target/release/nova.exe --export "$HOME\ORIGIN-EVE\target\eve\export\reference.json" "$HOME\ORIGIN-EVE\target\eve\export\variante.json"
+```
+
+INT-02 demande en plus une consigne inédite, au moins trois entrées publiques, et un journal de génération avec la même empreinte de fragment.
 
 ## NOVA-08 | Proposer le contrat de NOVA-1
 
@@ -432,7 +456,7 @@ Les quatre contrats sont suivis par l'interpréteur, la machine virtuelle du PC 
 - Assembler ou découper un texte, en lire un caractère, convertir un nombre en texte.
 - Rendre un tableau, en changer la longueur, regrouper des valeurs de types différents (`struct`), répéter avec `for`, appeler une fonction depuis elle-même.
 - Lire une entrée ou un fichier. Un programme ne connaît que ses propres valeurs, ou celles données à `nova call`.
-- Dépasser 65 536 octets de source, 1 024 places, et 4 Kio de bytecode dans ORIGIN OS.
+- Dépasser 65 536 octets de source et 1 024 places.
 
 **Prochain jalon.** NOVA-07 demande du code machine, puis un compilateur écrit en NOVA. La seconde moitié n'est pas à portée : un compilateur lit des caractères et produit des octets, ce que NOVA ne sait pas faire. Le contrat à écrire avant est donc celui des textes que l'on parcourt et que l'on construit. NOVA-07 reste en `ATTENTE`, ces choix demandent l'avis d'Anthony.
 

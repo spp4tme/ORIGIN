@@ -62,8 +62,9 @@ Trois façons d'exécuter, à ne pas confondre :
 | Ouverture dans une fenêtre | Programmes `.nova`, Rust, QEMU | ORIGIN OS dans une fenêtre, ou le nom des outils absents | `ORIGIN.cmd`, `outils/ouvrir.py` | Testée (SYS-14) |
 | Lanceur du noyau | Images, QEMU et son micrologiciel | Verdict et trace série | `outils/demarrer.py` | Testé avec QEMU sous Linux et sous Windows (OS-02) |
 | Épreuve d'intégration | Programmes, `nova`, noyau et QEMU | Écarts entre hôte et noyau | `outils/integration.py` | Testée avec le vrai noyau (INT-01) |
+| Épreuve d'un fragment d'EVE | Export JSON non fiable, `nova`, noyau et QEMU | Verdict de chaque couche et rapport JSON, pour plusieurs entrées | `outils/epreuve_eve.py`, [contrat](EPREUVE-EVE.md) | Testée avec le vrai noyau et un fragment écrit à la main (INT-03) |
 | Dossier de démonstration | Sources, exemples nommés, guide | `target/demonstration`, utilisable sans installation | `outils/dossier.py`, `examples/demonstration/GUIDE.txt`, [guide](DEMOS.md) | Testé sous Windows (DEMO-02) |
-| Validation automatique | Chaque envoi de code | Résultat des validations V-01 à V-16 | `.github/workflows/validation.yml`, lue par `outils/validation.py` | En service (CI-01) |
+| Validation automatique | Chaque envoi de code | Résultat des validations V-01 à V-17 | `.github/workflows/validation.yml`, lue par `outils/validation.py` | En service (CI-01) |
 | Laboratoire EVOLUTION | Référence et variante | Rapport comparatif | À définir | Prévu, EVO-01 |
 
 ## Dépendances interdites

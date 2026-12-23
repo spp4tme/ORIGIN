@@ -163,12 +163,12 @@ def suivre(cas, moteur, systeme, machine, dossier, delai):
     return ecarts, essai.dossier, essai.duree
 
 
-def noyau_temoin(defaut):
+def noyau_temoin(defaut, dossier=Path()):
     """Joue la machine et le noyau : lit le programme dans l'image, l'exécute, écrit la trace.
 
     `defaut` plante une erreur connue, pour vérifier que l'épreuve la verrait.
     """
-    fichier = image.lire_volume(Path("image.img").read_bytes())[image.PROGRAMME]
+    fichier = image.lire_volume((dossier / "image.img").read_bytes())[image.PROGRAMME]
     if defaut == "autre programme":
         fichier = nvc.compiler(SOSIE)
     if defaut == "somme non vérifiée":
@@ -197,7 +197,7 @@ def noyau_temoin(defaut):
                  "ORIGIN programme " + ("fini %d etapes" % etapes if fini
                                         else ("refuse " if refus else "arrete ") + erreur)]
     lignes = ["", "ORIGIN noyau 0.1.0", "ORIGIN memoire 245000 Kio", *programme, "ORIGIN fin", ""]
-    Path("trace.txt").write_bytes("\r\n".join(lignes).encode("utf-8"))
+    (dossier / "trace.txt").write_bytes("\r\n".join(lignes).encode("utf-8"))
 
 
 def eprouver():

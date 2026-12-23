@@ -9,6 +9,7 @@ GitHub exécute ces fiches à chaque envoi de code (D-018), sauf le vrai clavier
 | V-06, image du noyau | Réussi | Réussi | Réussi | Réussi |
 | V-07, démarrages et essais du noyau | - | Réussi, QEMU 8.2.2 | Réussi, QEMU 11.2.0 | Réussi, QEMU 11.2.0 |
 | V-08, NOVA dans le noyau | - | Réussi | Réussi avec le témoin | Réussi |
+| V-17, un fragment d'EVE dans le noyau | Outil seul | NON TESTÉ | NON TESTÉ | Réussi |
 | V-09, ORIGIN OS dans une fenêtre | Outils absents nommés | Réussi, sans fenêtre | Réussi, sauf un vrai clavier | Réussi, sauf un vrai clavier |
 
 Dernier résultat lu : [exécution n°39](https://github.com/spp4tme/ORIGIN/actions/runs/51290478197), 2026-12-23. Pour connaître le plus récent :
@@ -659,6 +660,34 @@ py -3 outils/dossier.py --essai
 
 **Si ça échoue.** L'outil dit pourquoi il refuse le dossier : modifié depuis sa construction, bibliothèque absente d'un Windows neuf, ou chemin de ce PC dans un fichier.
 
+### V-17 | Un fragment d'EVE, du fichier d'échange au noyau (INT-03)
+
+**Prérequis.** Les mêmes que V-08.
+
+```powershell
+py -3 outils/epreuve_eve.py
+```
+
+```powershell
+py -3 outils/epreuve_eve.py --moteur target/release/nova.exe
+```
+
+```powershell
+py -3 outils/epreuve_eve.py --moteur target/release/nova.exe --bornes
+```
+
+**Attendu.**
+
+- `Épreuve d'EVE, outil : 129 situations, 0 écart(s).`, sans Rust ni QEMU.
+- Pour `n` égal à 0, 1, 4 et 100 : `0`, `1`, `10` et `5050` sous `PC` comme sous `ORIGIN OS`, 8 étapes sans préparation, puis `CONFORME, 1 fragment(s), 4 démarrage(s), 0 écart(s)`.
+- Le plus long fragment admis : 493 étapes sans préparation, puis `CONFORME, 1 fragment(s), 3 démarrage(s), 0 écart(s)`.
+
+Le témoin est écrit à la main. Cette fiche ne prouve rien sur une IA.
+
+**En dépendent.** INT-02.
+
+**Si ça échoue.** Avec le code 1, la ligne `ÉCART` nomme la couche et l'entrée en cause. Avec le code 3, l'essai n'a pas eu lieu : la ligne `PANNE` dit ce qui manque. Le rapport et les traces restent dans `target/epreuve-eve`. Contrat : [EPREUVE-EVE](EPREUVE-EVE.md).
+
 ## Diagnostic
 
 ### Un test Rust échoue
@@ -752,7 +781,7 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
 - [x] **V-08.** Dix-sept programmes identiques sur le PC et dans le noyau
 - [ ] **V-09.** ORIGIN OS ouvert d'un double-clic, session tapée au clavier
 - [x] **V-10.** 619 cas et 31 demandes, 0 écart
-- [x] **V-11 à V-16.** Chaque commande des fiches donne la réponse attendue
+- [x] **V-11 à V-17.** Chaque commande des fiches donne la réponse attendue
 
 ## Consigner un résultat
 
