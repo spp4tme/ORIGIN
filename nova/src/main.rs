@@ -29,6 +29,7 @@ Utilisation :
   nova call [options] <fichier.nova> <fonction> [valeur ...]
                                                  calcule une fonction avec ces valeurs
   nova test [options] <suite.test>               compare les réponses des fonctions à celles attendues
+  nova fmt [options] <fichier.nova>              affiche un source bien présenté, sans modifier le fichier
   nova --help                                    affiche cette aide
   nova --version                                 affiche la version
 
@@ -37,10 +38,11 @@ Options, toujours avant le fichier :
   --root <dossier>     run, check, compile, call, test
                                                  où chercher les modules, sinon le dossier du source
   --json               check, call               répond par un objet JSON
+  --check              fmt                       dit seulement si le source est déjà bien présenté
 ";
 
 /// Codes de retour, fixés par `docs/NOVA-0.md`, `docs/NVC-1.md`, `docs/APPEL.md`,
-/// `docs/VERIFIER.md` et `docs/TESTER.md`.
+/// `docs/VERIFIER.md`, `docs/TESTER.md` et `docs/PRESENTER.md`.
 mod exit {
     pub const SUCCESS: u8 = 0;
     pub const REFUSED: u8 = 1;
@@ -48,7 +50,8 @@ mod exit {
     pub const INPUT_OUTPUT: u8 = 3;
     pub const RUNTIME: u8 = 4;
     pub const BYTECODE: u8 = 5;
-    pub const TEST: u8 = 6;
+    /// Le contrôle demandé a eu lieu, sa réponse est non.
+    pub const UNMET: u8 = 6;
 }
 
 /// Code de retour d'un échec déjà expliqué sur la sortie d'erreur.
@@ -79,6 +82,7 @@ fn work() -> Result<(), Failed> {
             "compile" | "test" => &["--root"],
             "exec" => &["--budget"],
             "call" => &["--budget", "--root", "--json"],
+            "fmt" => &["--check"],
             _ => &[],
         },
     )?;
@@ -94,6 +98,7 @@ fn work() -> Result<(), Failed> {
             call(Path::new(file), function, values, &options)
         }
         ("test", [suite]) => test(Path::new(suite), &options),
+        ("fmt", [source]) => present(Path::new(source), &options),
         _ => Err(misuse()),
     }
 }
@@ -102,6 +107,7 @@ struct Options {
     budget: u64,
     root: Option<PathBuf>,
     json: bool,
+    check: bool,
 }
 
 impl Options {
@@ -115,6 +121,7 @@ impl Options {
             budget: DEFAULT_BUDGET,
             root: None,
             json: false,
+            check: false,
         };
         while let [option, after @ ..] = rest {
             if !option.as_encoded_bytes().starts_with(b"--") {
@@ -124,6 +131,10 @@ impl Options {
             rest = match (option, after) {
                 (Some("--json"), _) => {
                     options.json = true;
+                    after
+                }
+                (Some("--check"), _) => {
+                    options.check = true;
                     after
                 }
                 (Some("--budget"), [budget, after @ ..]) => {
@@ -355,7 +366,19 @@ fn test(path: &Path, options: &Options) -> Result<(), Failed> {
     };
     let count = checks.len();
     print_text(&format!("{passed} cas réussi{plural} sur {count}.\n"))?;
-    Err(fail(exit::TEST, &failure))
+    Err(fail(exit::UNMET, &failure))
+}
+
+fn present(path: &Path, options: &Options) -> Result<(), Failed> {
+    let source = disk::read(path, MAX_SOURCE_BYTES)
+        .map_err(|message| fail(exit::INPUT_OUTPUT, &format!("nova: {message}\n")))?;
+    let render = |error: Diagnostic| error.render(&path.display().to_string(), &source);
+    let formatted = nova::format(&source).map_err(|error| fail(exit::REFUSED, &render(error)))?;
+    if !options.check {
+        return print_text(&formatted);
+    }
+    nova::check_format(&source).map_err(|error| fail(exit::UNMET, &render(error)))?;
+    print_text(&format!("{} est déjà bien présenté.\n", path.display()))
 }
 
 fn unreadable(message: String) -> Box<Fault> {

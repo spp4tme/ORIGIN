@@ -374,3 +374,15 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
   5. Tous les cas sont joués, un par un, chacun avec son budget. Seul le premier échec est détaillé.
 - **Écarté.** Des blocs `test` dans le langage : ils changeraient NOVA et le bytecode pour un besoin de l'hôte. Un fichier JSON : pénible à écrire à la main, et sa lecture demanderait un analyseur de plus. Un outil Python au-dessus de `nova call` : un lancement par cas, et Python à installer.
 - **À revoir** si un éditeur a besoin du rapport en JSON, ou si une bibliothèque demande plus de 1 000 cas.
+
+## D-037 | Adopté le 2026-12-23 | Présenter un source sans rien perdre
+
+- **Problème.** Deux personnes n'écrivent pas les mêmes espaces. Les différences de présentation cachent alors les vraies, et un éditeur ne peut pas remettre un source en ordre.
+- **Choix.** `nova fmt`, contrat dans [PRESENTER](PRESENTER.md) :
+  1. Le travail part des jetons. L'arbre ne garde pas les commentaires, le lecteur de jetons les donne maintenant à part, sans changer l'analyse.
+  2. Le résultat va sur la sortie standard, jamais dans le fichier. Remplacer un source reste le geste de la personne.
+  3. Le résultat est relu avant d'être affiché. Un élément ou un commentaire différent arrête `nova` sans rien écrire.
+  4. Les coupures de ligne à l'intérieur d'une instruction et les lignes vides restent le choix de l'auteur. Tout le reste est fixé, sans réglage.
+  5. `--check` emploie le code 6, comme un cas qui échoue dans `nova test` : le contrôle demandé a eu lieu, sa réponse est non.
+- **Écarté.** Reconstruire le source depuis l'arbre : les commentaires seraient à replacer, donc à deviner. Couper les lignes longues : il faudrait des règles bien plus nombreuses, pour des lignes que l'auteur sait couper.
+- **À revoir** si un éditeur demande d'écrire dans le fichier, ou si la grammaire gagne une construction qui tient mal sur ces règles.

@@ -178,7 +178,7 @@ Sur une machine qui en a le droit, donc pas PC-A. Les commandes complètes sont 
 
 | Commande | Résultat de référence sur GitHub |
 | --- | --- |
-| `cargo test` | 154 tests réussis, sous Windows et sous Linux |
+| `cargo test` | 160 tests réussis, sous Windows et sous Linux |
 | `cargo run -q -p nova -- run examples/tours.nova` | `42` |
 | `cargo run -q -p nova -- check examples/planning.nova` | `Aucune erreur dans examples/planning.nova et son module.` Rien n'est exécuté |
 | `py -3 outils/diagnostics.py --moteur target/release/nova.exe` | 622 programmes vérifiés avec `nova check --json`, 8 situations d'éditeur, 0 écart |
@@ -190,6 +190,8 @@ Sur une machine qui en a le droit, donc pas PC-A. Les commandes complètes sont 
 | `cargo run -q -p nova -- test examples/calculs/deploiement.test` | Une ligne par cas, puis `23 cas réussis en 643 étapes.` |
 | `cargo run -q -p nova -- test examples/calculs/durees.test` | Une ligne par cas, puis `11 cas réussis en 587 étapes.` |
 | `cargo run -q -p nova -- test examples/calculs/maintenance.test` | Une ligne par cas, puis `15 cas réussis en 1070 étapes.` |
+| `cargo run -q -p nova -- fmt --check examples/planning.nova` | `examples/planning.nova est déjà bien présenté.` |
+| `py -3 outils/presentation.py --moteur target/release/nova.exe` | 696 fichiers du corpus, 17 exemples et 300 programmes bousculés, 0 écart |
 | `py -3 examples/maintenance/simuler.py` | Trois sites, dont un dépassement de 6 min avec 5 postes à la fois conseillés. Code 1, car deux sites ne tiennent pas |
 | `py -3 outils/maintenance.py --moteur target/release/nova.exe` | Tableau du contrat, 15 tableaux refusés, 60 sites au hasard, 0 écart |
 | `py -3 outils/deploiement.py --moteur target/release/nova.exe` | Les mêmes 619 cas avec `nova call --json`, 31 demandes, puis les 6 commandes de [la démonstration](DEMOS.md), 0 écart |

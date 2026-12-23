@@ -618,3 +618,13 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - `py -3 outils/maintenance.py --moteur target/release/nova.exe`, depuis un dossier avec espaces et accents : tableau du contrat au caractère près, export relu, export existant et tableau lu jamais effacés, 15 tableaux mal écrits refusés avec leur ligne, 60 sites au hasard égaux à un calcul qui compte les vagues une par une. 0 écart.
 - `nova test examples/calculs/maintenance.test` : 15 cas réussis en 1070 étapes.
 - Un tableau vide annonçait « 0 sites ». Il annonce maintenant l'en-tête attendu.
+
+### 2026-12-23 08:26 UTC | S02 | NOVA-16 et APP-01 validés, NOVA-17 développé et testé sur PC-B
+
+- [Exécution n°32](https://github.com/spp4tme/ORIGIN/actions/runs/51284518391) du commit `d18757e` : RÉUSSIE. NOVA-16 passe à `VALIDE`. L'exécution n°33 du commit `3dd2f6b` est RÉUSSIE aussi, V-13 comprise. APP-01 passe à `VALIDE`.
+- `nova fmt` présente un source sur la sortie standard, sans modifier le fichier. `--check` dit s'il est déjà bien présenté. Contrat dans [PRESENTER](PRESENTER.md), choix dans D-037, code dans `nova/src/layout.rs`.
+- L'analyse ne gardait pas les commentaires. Le lecteur de jetons les donne maintenant à part. Le résultat est relu avant d'être affiché.
+- `py -3 outils/presentation.py --moteur target/release/nova.exe` : 696 fichiers du corpus, dont 203 refusés au même endroit que le témoin, et 300 programmes bousculés. Mêmes éléments, mêmes commentaires, mêmes affichages, mêmes étapes, second passage sans effet. 0 écart.
+- Les 17 exemples du projet sont déjà conformes, sans aucune retouche. Remis sur une seule ligne, ils retrouvent leur forme.
+- Deux écarts du premier essai venaient de l'épreuve : elle confondait une boucle placée en 1:1 avec un budget épuisé hors d'une boucle. L'épreuve est corrigée, le moteur n'a pas changé.
+- `cargo test` : 160 réussis, 0 échec. Clippy et `cargo fmt --check` : rien. QEMU n'a pas été relancé, le noyau ne change pas.

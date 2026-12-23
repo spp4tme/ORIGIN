@@ -568,6 +568,8 @@ fn wrong_usage_is_explained_on_stderr() {
         &["check", "a.nova", "--json"],
         &["test"],
         &["test", "--budget", "5", "a.test"],
+        &["fmt"],
+        &["fmt", "--root", ".", "a.nova"],
         &["compile", "--budget", "5", "a.nova", "a.nvc"],
         &["exec", "--root", ".", "a.nvc"],
         &["run", "a.nova", "--root", "."],

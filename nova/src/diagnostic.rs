@@ -80,6 +80,7 @@ pub enum Code {
     WrongCaseCount,
     WrongSetting,
     UnexpectedReply,
+    WrongLayout,
     /// Erreur survenue pendant l'exécution.
     Execution(Failure),
 }
@@ -130,6 +131,7 @@ impl Code {
             Code::WrongCaseCount => "N802",
             Code::WrongSetting => "N803",
             Code::UnexpectedReply => "N804",
+            Code::WrongLayout => "N901",
             Code::Execution(failure) => failure.code(),
         }
     }

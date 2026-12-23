@@ -36,12 +36,16 @@ pub(crate) enum TokenKind<'s> {
     EndOfFile,
 }
 
+/// Commentaire, barres comprises et fin de ligne exclue.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Comment<'s> {
+    pub text: &'s str,
+    pub position: Position,
+}
+
 /// Lit un texte et ses guillemets au début de `source`. Renvoie sa valeur et ce qui le suit.
 pub(crate) fn read_text(source: &str) -> Result<(String, &str), Diagnostic> {
-    let mut lexer = Lexer {
-        rest: source,
-        position: Position::START,
-    };
+    let mut lexer = Lexer::new(source, Position::START);
     let written = lexer.text()?;
     Ok((unescape(written), lexer.rest))
 }
@@ -136,21 +140,26 @@ fn without_bom(text: &str) -> &str {
 /// Étape 2. La liste se termine toujours par [`TokenKind::EndOfFile`], placé
 /// juste après le dernier jeton.
 pub(crate) fn tokenize(text: &str, file: u16) -> Result<Vec<Token<'_>>, Diagnostic> {
-    read_tokens(text, file, false)
+    read_tokens(text, file, false).map(|(tokens, _)| tokens)
+}
+
+/// Les mêmes jetons, avec les commentaires que l'analyse ignore.
+pub(crate) fn tokenize_with_comments(text: &str) -> Result<Elements<'_>, Diagnostic> {
+    read_tokens(text, 0, false)
 }
 
 /// Jetons d'une suite de cas. Elle ne calcule rien : `-5` y est un seul entier, ce qui permet
 /// d'écrire le plus petit.
 pub(crate) fn tokenize_suite(text: &str) -> Result<Vec<Token<'_>>, Diagnostic> {
-    read_tokens(text, 0, true)
+    read_tokens(text, 0, true).map(|(tokens, _)| tokens)
 }
 
-fn read_tokens(text: &str, file: u16, signed: bool) -> Result<Vec<Token<'_>>, Diagnostic> {
+/// Jetons, puis commentaires, chacun dans l'ordre du source.
+type Elements<'s> = (Vec<Token<'s>>, Vec<Comment<'s>>);
+
+fn read_tokens(text: &str, file: u16, signed: bool) -> Result<Elements<'_>, Diagnostic> {
     let start = Position::start_of(file);
-    let mut lexer = Lexer {
-        rest: text,
-        position: start,
-    };
+    let mut lexer = Lexer::new(text, start);
     let mut tokens: Vec<Token> = Vec::new();
     loop {
         lexer.skip_blanks()?;
@@ -179,15 +188,24 @@ fn read_tokens(text: &str, file: u16, signed: bool) -> Result<Vec<Token<'_>>, Di
         position: end,
         width: 0,
     });
-    Ok(tokens)
+    Ok((tokens, lexer.comments))
 }
 
 struct Lexer<'s> {
     rest: &'s str,
     position: Position,
+    comments: Vec<Comment<'s>>,
 }
 
 impl<'s> Lexer<'s> {
+    fn new(rest: &'s str, position: Position) -> Self {
+        Lexer {
+            rest,
+            position,
+            comments: Vec::new(),
+        }
+    }
+
     /// Espaces, fins de ligne et commentaires.
     fn skip_blanks(&mut self) -> Result<(), Diagnostic> {
         loop {
@@ -217,6 +235,8 @@ impl<'s> Lexer<'s> {
             Some((line, _)) => line.strip_suffix('\r').unwrap_or(line),
             None => self.rest,
         };
+        let position = self.position;
+        self.comments.push(Comment { text, position });
         for c in text.chars() {
             if is_misleading(c) {
                 return Err(unexpected_character(c, self.position));

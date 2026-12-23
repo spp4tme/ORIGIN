@@ -107,6 +107,12 @@ ORIGIN programme fini 6 etapes
 ORIGIN fin
 ```
 
+`nova fmt` affiche un source avec un retrait et des espaces réguliers, commentaires compris, sans modifier le fichier. Avec `--check`, il dit seulement si le source est déjà bien présenté. Le détail est dans [PRESENTER](docs/PRESENTER.md).
+
+```powershell
+cargo run -q -p nova -- fmt --check examples/tours.nova
+```
+
 ## Une application écrite avec NOVA
 
 Le simulateur de fenêtre de maintenance lit un tableau de sites fictifs. Il dit si la mise à jour de leurs postes tient dans le créneau prévu, et combien de postes traiter à la fois. Les règles sont en NOVA, un petit script Python lit le tableau et présente les réponses.
@@ -192,6 +198,7 @@ Les règles complètes sont dans [le contrat NOVA-0](docs/NOVA-0.md), complété
 | Vérification sans exécution, `nova check` | oui | oui | oui | oui | Acquise pour NOVA-4, avec une réponse JSON |
 | Calcul d'une fonction depuis le PC, `nova call` | oui | oui | oui | oui | Acquis pour NOVA-4, tableaux et modules compris |
 | Suites de cas, `nova test` | oui | oui | oui | oui | Acquises, avec trois suites d'exemple |
+| Présentation des sources, `nova fmt` | oui | oui | oui | oui | Acquise pour NOVA-4. Le fichier n'est jamais modifié |
 | Simulateur de fenêtre de maintenance | oui | oui | oui | oui | Acquis, trois sites fictifs, tableau CSV et export JSON |
 | Format `.nvc`, compilateur et machine virtuelle | oui | oui | oui | oui | Acquis pour NOVA-4 |
 | Noyau ORIGIN OS, démarré dans QEMU | oui | oui | oui | oui | Acquis : terminal interactif, plusieurs programmes NOVA à la fois et lanceur Windows |
