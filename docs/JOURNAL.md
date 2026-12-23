@@ -666,3 +666,9 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - `outils/validation.py` interroge maintenant GitHub une fois par minute au lieu de deux, et donne l'heure à laquelle la lecture redevient possible. Essayé sur le refus réel : `limite de lecture atteinte jusqu'à 10:01`, code 2. Quatre refus simulés, avec et sans limite : messages justes.
 - L'exécution du commit `81a0e55` n'a pas été lue. Celle de ce commit la remplace, elle rejoue les mêmes étapes.
 - Prochain geste : `py -3 outils/validation.py --detail` après 10:02, heure de Paris.
+
+### 2026-12-23 08:48 UTC | S02 | Guide du dossier de démonstration complété
+
+- `examples/demonstration/GUIDE.txt` dit quoi faire quand Python est installé sans la commande `py` : `python examples/maintenance/simuler.py` donne la même réponse, essayé sur PC-B.
+- `py -3 outils/dossier.py --essai` : 14 fichiers, 7 commandes du guide, 3 changements, 0 écart.
+- Prochain geste : lire l'exécution de ce commit, elle remplace celles de `81a0e55` et `dc689b2`.

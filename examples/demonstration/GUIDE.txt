@@ -93,7 +93,8 @@ SI UNE COMMANDE NE MARCHE PAS
 -----------------------------
 
 - « n'est pas reconnu » pour nova : le terminal n'est pas ouvert dans ce dossier.
-- « n'est pas reconnu » pour py : Python est absent. Les parties 1 à 4 s'en passent.
+- « n'est pas reconnu » pour py : essayer python à la place de py -3. Si Windows ouvre alors son
+  magasin d'applications, Python est absent. Les parties 1 à 4 s'en passent.
 - Windows refuse nova.exe : ce programme n'est pas signé. Sur un poste géré par une entreprise ou
   une école, ne pas chercher à passer outre. Utiliser un autre PC.
 
