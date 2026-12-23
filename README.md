@@ -136,7 +136,7 @@ Elle ne voit que ses paramètres, rend toujours une valeur et ne peut pas s'appe
 | Format `.nvc`, compilateur et machine virtuelle | oui | oui | oui | oui | Acquis pour NOVA-2 |
 | Noyau ORIGIN OS, démarré dans QEMU | oui | oui | oui | oui | Acquis : terminal interactif, plusieurs programmes NOVA à la fois et lanceur Windows |
 | Programme NOVA dans le noyau | oui | oui | oui | oui | Acquis pour NOVA-2 |
-| Correcteur EVE | oui | sans objet | oui | oui | Acquis, aucune IA branchée |
+| Correcteur EVE, treize exercices | oui | sans objet | oui | oui | Acquis, aucune IA branchée |
 
 Les tests s'exécutent sur les machines de GitHub à chaque envoi de code. Le détail par lot est dans [le registre](docs/TACHES.md). Pour les rejouer chez soi, suivre [la validation](docs/VALIDATION_MAISON.md).
 

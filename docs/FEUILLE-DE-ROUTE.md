@@ -26,7 +26,7 @@ Les étapes décrivent les résultats recherchés. Les statuts sont dans [le reg
 
 **INT-02.** Donner à EVE une consigne inédite. Compiler le candidat sur l’hôte, le lancer dans une copie jetable du système et vérifier automatiquement plusieurs entrées. Conserver une trace de la provenance du candidat, des critères et des résultats.
 
-**Avancement** au 2026-12-22. Correcteur testé avec le vrai moteur (EVE-01). Ses exercices n'utilisent pas encore les boucles (EVE-04). Aucun modèle utilisé : EVE-02 attend le choix d'un modèle local.
+**Avancement** au 2026-12-22. Correcteur testé avec le vrai moteur (EVE-01). Treize exercices, dont sept à conditions et à boucles (EVE-04). Aucun modèle utilisé : EVE-02 attend le choix d'un modèle local.
 
 ## 4. Du prototype au système utilisable
 

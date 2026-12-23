@@ -1,16 +1,18 @@
 # ORIGIN | Point de reprise
 
-Cible : NOVA-14
+Cible : DEMO-01
 
 ## Session S02, PC-B, branche `main`
 
-- Demande d'Anthony : enchaîner seul les lots suivants. Garder les vérifications essentielles, sans campagnes supplémentaires.
-- Ordre retenu : EVE-04, consolidation, NOVA-12 et NOVA-13. SYS-07, SYS-08, SYS-01, NOVA-10, NOVA-11 et NOVA-14 sont écrits.
+- Demande d'Anthony : enchaîner seul les lots de « Suite retenue le 2026-12-23 », dans [TACHES](TACHES.md). Garder les vérifications essentielles, sans campagnes supplémentaires.
+- N'ajouter à un commit que les chemins de son lot. Ne rien toucher sous `studio/`.
 - PC-B exécute les tests Rust, `nova.exe` et le noyau dans QEMU.
 
-**Fait.** `nova call` et le calcul de déploiement ([APPEL](APPEL.md)) : 127 tests Rust, 2 419 appels comparés à une énumération, 0 écart sur PC-B.
+**Fait.** EVE-04, treize exercices et 139 candidats : 0 écart avec les deux moteurs sur PC-B. GitHub, exécution n°27, à lire : `py -3 outils/validation.py --attendre --detail`. Verte : EVE-04 passe à `VALIDE`.
 
-**Prochain geste.** Lire GitHub, exécution n°26 : `py -3 outils/validation.py --attendre --detail`. Verte : NOVA-14 passe à `VALIDE`. Ensuite EVE-04 : nouveaux exercices dans `eve/exercices.json`, règles dans `eve/corriges.py`, candidats dans `eve/candidats.tsv`, puis `py -3 eve/banc.py`.
+**En cours.** DEMO-01 : `ecrire_demonstration` dans `outils/ouvrir.py` remet les programmes d'origine à chaque `--demo`. À reproduire dans un dossier temporaire, puis à corriger.
+
+**Prochain geste.** `py -3 outils/ouvrir.py --outil`, 0 écart attendu avec le nouveau contrôle.
 
 ## Situation
 

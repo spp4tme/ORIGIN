@@ -285,7 +285,7 @@ py -3 outils/temoin_nvc3.py --comparer target/release/nova.exe
 
 **Si ça échoue.** L'interpréteur fait référence. Si les deux moteurs diffèrent, le test affiche le programme et les deux résultats : réduire le programme à la main, puis lire ses instructions avec `nova dump`. Si seul le nombre d'étapes diffère, comparer avec la liste « Étapes » de [NOVA-1](NOVA-1.md), complétée par [NOVA-2](NOVA-2.md). Un message `défaut interne` ou une panique est toujours un défaut de la machine ou du contrôle du fichier, dans `nova-vm/src`. Un fichier abîmé accepté à tort se cherche dans `verifier.rs`, dans l'ordre des contrôles de [NVC-2](NVC-2.md) et de [NVC-3](NVC-3.md).
 
-### V-05 | Correcteur d'EVE avec le vrai moteur (EVE-01)
+### V-05 | Correcteur d'EVE avec le vrai moteur (EVE-01, EVE-04)
 
 **Prérequis.** V-04 réussie, `target/release/nova.exe` à jour, Python. Sans `--moteur`, le banc utilise les témoins Python. Les verdicts doivent être les mêmes.
 
@@ -311,7 +311,7 @@ py -3 eve/banc.py --moteur target/release/nova.exe --corriger perimetre target/r
 
 **Attendu.**
 
-- `Banc EVE : 6 exercices, 48 candidats, graine 1, moteur nova, 0 écart(s).` La commande lance `nova` environ 900 fois.
+- `Banc EVE : 13 exercices, 139 candidats, graines 1 2 3, moteur nova, 0 écart(s).` La commande prend une demi-minute : elle lance `nova` plusieurs milliers de fois.
 - `Accepté : tous les exemples et tous les cas réservés réussissent.`
 
 **En dépendent.** Toute mesure d'une IA (EVE-02) et l'épreuve complète dans le système (INT-02).
@@ -540,7 +540,7 @@ cargo test -p nova nom_du_test -- --nocapture
 
 Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat attendu.
 
-### Sur GitHub, cochée d'après l'exécution n°25
+### Sur GitHub, cochée d'après l'exécution n°26
 
 - [x] **V-01, premier calcul** (NOVA-02). Débloque V-02.
   - [x] Bibliothèque : 13 tests
@@ -559,8 +559,8 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
   - [x] Démonstration sans le source : 42, puis 63, puis les nombres premiers
   - [x] Instructions de l'exemple conformes au contrat
   - [x] Témoin : 500 programmes, 0 écart
-- [x] **V-05, correcteur d'EVE** (EVE-01). Débloque EVE-02.
-  - [x] Banc avec `nova` : 48 candidats, 0 écart
+- [x] **V-05, correcteur d'EVE** (EVE-01, EVE-04). Débloque EVE-02.
+  - [x] Banc avec `nova` : 139 candidats, trois graines, 0 écart
   - [x] Réponse écrite à la main acceptée
 - [x] **V-06, image du noyau** (OS-01). Débloque V-07.
   - [x] Constructeur : 8 volumes, 0 écart
@@ -579,8 +579,8 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
   - [x] Image du lanceur, sans fenêtre : 0 écart
   - [x] `ORIGIN.cmd` nomme les outils absents, code 1
 
-- [ ] **V-10, calcul d'une fonction depuis le terminal** (NOVA-14)
-  - [ ] Résultats demandés, réponse JSON relue, 0 écart
+- [x] **V-10, calcul d'une fonction depuis le terminal** (NOVA-14)
+  - [x] Résultats demandés, réponse JSON relue, 0 écart
 
 ### Sur PC-B, à domicile
 

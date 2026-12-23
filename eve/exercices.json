@@ -85,6 +85,99 @@
         {"entrees": {"heures": 1, "minutes": 2, "secondes": 3}, "sortie": [3723]},
         {"entrees": {"heures": 0, "minutes": 10, "secondes": 0}, "sortie": [600]}
       ]
+    },
+    {
+      "id": "plus-grand-de-deux",
+      "famille": "choix",
+      "consigne": "Affiche le plus grand des deux nombres. S'ils sont égaux, affiche leur valeur.",
+      "entrees": [
+        {"nom": "a", "sens": "premier nombre", "min": -1000, "max": 1000},
+        {"nom": "b", "sens": "second nombre", "min": -1000, "max": 1000}
+      ],
+      "octets": 500,
+      "etapes": 200,
+      "exemples": [
+        {"entrees": {"a": 3, "b": 8}, "sortie": [8]},
+        {"entrees": {"a": 5, "b": -2}, "sortie": [5]}
+      ]
+    },
+    {
+      "id": "valeur-absolue",
+      "famille": "choix",
+      "consigne": "Affiche la valeur absolue de n : n sans son signe.",
+      "entrees": [{"nom": "n", "sens": "un nombre", "min": -1000, "max": 1000}],
+      "octets": 500,
+      "etapes": 200,
+      "exemples": [
+        {"entrees": {"n": -7}, "sortie": [7]},
+        {"entrees": {"n": 4}, "sortie": [4]}
+      ]
+    },
+    {
+      "id": "somme-de-1-a-n",
+      "famille": "répétition",
+      "consigne": "Additionne tous les entiers de 1 à n, n compris, et affiche le total. Pour n = 0, le total est 0.",
+      "entrees": [{"nom": "n", "sens": "dernier entier additionné", "min": 0, "max": 100}],
+      "octets": 500,
+      "etapes": 4000,
+      "exemples": [
+        {"entrees": {"n": 4}, "sortie": [10]},
+        {"entrees": {"n": 1}, "sortie": [1]}
+      ]
+    },
+    {
+      "id": "factorielle",
+      "famille": "répétition",
+      "consigne": "Multiplie tous les entiers de 1 à n, n compris, et affiche le produit. Pour n = 0, le produit est 1.",
+      "entrees": [{"nom": "n", "sens": "dernier entier multiplié", "min": 0, "max": 20}],
+      "octets": 500,
+      "etapes": 1000,
+      "exemples": [
+        {"entrees": {"n": 3}, "sortie": [6]},
+        {"entrees": {"n": 5}, "sortie": [120]}
+      ]
+    },
+    {
+      "id": "nombre-de-multiples",
+      "famille": "choix dans une boucle",
+      "consigne": "Compte les multiples de d entre 1 et n, n compris, et affiche leur nombre.",
+      "entrees": [
+        {"nom": "n", "sens": "dernier entier examiné", "min": 0, "max": 200},
+        {"nom": "d", "sens": "diviseur, jamais nul", "min": 1, "max": 20}
+      ],
+      "octets": 500,
+      "etapes": 12000,
+      "exemples": [
+        {"entrees": {"n": 10, "d": 3}, "sortie": [3]},
+        {"entrees": {"n": 12, "d": 2}, "sortie": [6]}
+      ]
+    },
+    {
+      "id": "plus-grand-diviseur-commun",
+      "famille": "choix dans une boucle",
+      "consigne": "Affiche le plus grand entier qui divise à la fois a et b. Si l'un des deux vaut 0, la réponse est l'autre. Si les deux valent 0, la réponse est 0.",
+      "entrees": [
+        {"nom": "a", "sens": "premier nombre", "min": 0, "max": 200},
+        {"nom": "b", "sens": "second nombre", "min": 0, "max": 200}
+      ],
+      "octets": 500,
+      "etapes": 10000,
+      "exemples": [
+        {"entrees": {"a": 12, "b": 18}, "sortie": [6]},
+        {"entrees": {"a": 7, "b": 5}, "sortie": [1]}
+      ]
+    },
+    {
+      "id": "nombre-premier",
+      "famille": "réponse booléenne",
+      "consigne": "Affiche true si n est un nombre premier, false sinon. Un nombre premier a exactement deux diviseurs, 1 et lui-même : ni 0 ni 1 ne le sont.",
+      "entrees": [{"nom": "n", "sens": "nombre à examiner", "min": 0, "max": 200}],
+      "octets": 500,
+      "etapes": 10000,
+      "exemples": [
+        {"entrees": {"n": 7}, "sortie": [true]},
+        {"entrees": {"n": 15}, "sortie": [false]}
+      ]
     }
   ]
 }

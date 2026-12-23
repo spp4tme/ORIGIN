@@ -511,3 +511,13 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - **Coût mesuré, PC-B** : 25,0 ms par lancement, dont 23,1 pour démarrer un programme. Lecture 48 µs, analyse 20 µs, calcul 0,3 µs (médianes).
 - `cargo test --no-fail-fast` : 127 réussis, 0 échec. Images `programmes`, `catalogue`, `interactif` et image du lanceur dans QEMU avec le nouvel exemple : 0 écart.
 - Reste : envoi et lecture de GitHub.
+
+### 2026-12-23 00:01 UTC | S02 | NOVA-14 validé, EVE-04 écrit, DEMO-01 commencé
+
+- [Exécution n°26](https://github.com/spp4tme/ORIGIN/actions/runs/51202249133), commit `06db924` : RÉUSSIE. Windows et Linux : 127 tests Rust, `nova call` comparé à l'énumération, 0 écart. NOVA-14 passe à `VALIDE`.
+- **EVE-04.** Sept exercices de plus : plus grand de deux nombres, valeur absolue, somme de 1 à n, factorielle, nombre de multiples, plus grand diviseur commun, nombre premier. 91 candidats de plus, dont les verdicts ont été écrits avant tout lancement. Au premier passage, les 91 verdicts étaient ceux prévus.
+- `py -3 eve/banc.py` : 13 exercices, 139 candidats, graines 1, 2 et 3, 0 écart en 3 s. Avec `--moteur target/release/nova.exe` : 0 écart en 32 s.
+- **Correcteur éprouvé.** Le banc fausse chaque règle sans toucher aux exemples et vérifie qu'un verdict change. Un faux moteur donne « Panne du moteur, aucun verdict », code 3. Une réponse apprise par cœur, une borne fausse d'un cran et une boucle sans fin sont refusées.
+- Les règles répondaient par des entiers seulement. Elles acceptent maintenant `true` et `false`, comparés tels que NOVA les affiche.
+- **Demande d'Anthony, reçue pendant ce lot** : six lots de plus après NOVA-13. Ordre dans [TACHES](TACHES.md), sous « Suite retenue ».
+- **Prochain geste.** DEMO-01 : reproduire dans un dossier temporaire l'effacement des programmes modifiés par `--demo`.

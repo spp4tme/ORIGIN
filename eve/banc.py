@@ -8,6 +8,7 @@ Le contrat est docs/BANC-EVE.md. Python 3.8+, bibliothèque standard.
   py -3 eve/banc.py --corriger points-par-tour reponse.nova
 """
 import argparse
+import functools
 import itertools
 import json
 import random
@@ -15,6 +16,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import NamedTuple
 
@@ -24,9 +26,11 @@ sys.path.insert(0, str(RACINE / "outils"))
 import temoin_nova0 as nova0  # noqa: E402
 import temoin_nova2 as nova2  # noqa: E402
 import temoin_nvc3 as nvc  # noqa: E402
-from corriges import REGLES  # noqa: E402
+from corriges import PIEGES, REGLES  # noqa: E402
 
 TIRAGES = 8
+GRAINES = (1, 2, 3)  # rejouées quand le banc s'éprouve lui-même
+MARGE = 3  # le budget d'un exercice vaut au moins trois fois le coût de sa réponse de référence
 LIBELLES = {
     "accepte": "tous les exemples et tous les cas réservés réussissent",
     "trop_long": "le fragment est trop long",
@@ -56,6 +60,7 @@ class Bilan(NamedTuple):
     cas: str  # « public », « reserve », ou « - » si aucun cas n'est en cause
     erreur: str  # code et position dans le fragment, ou « - »
     message: str  # seule partie montrée au candidat
+    interne: str = ""  # cas en cause en toutes lettres, pour qui entretient le banc
 
 
 def moteur_temoin(source, budget):
@@ -79,9 +84,9 @@ def moteur_nova(binaire):
     return lancer
 
 
-def preparer(exercice, graine):
+def preparer(exercice, graine, regle):
     """Exemples publics, puis cas réservés, sans doublon."""
-    entrees, regle = exercice["entrees"], REGLES[exercice["id"]]
+    entrees = exercice["entrees"]
     noms = [entree["nom"] for entree in entrees]
     cas = [Cas(True, exemple["entrees"], exemple["sortie"]) for exemple in exercice["exemples"]]
     alea = random.Random("%s %s" % (graine, exercice["id"]))
@@ -89,7 +94,7 @@ def preparer(exercice, graine):
     bornes = itertools.product(*((e["min"], e["max"]) for e in entrees))
     tirages = [tuple(alea.randint(e["min"], e["max"]) for e in entrees) for _ in range(TIRAGES)]
     vus = [tuple(c.entrees[nom] for nom in noms) for c in cas]
-    for valeurs in itertools.chain(zero, bornes, tirages):
+    for valeurs in itertools.chain(zero, bornes, PIEGES.get(exercice["id"], ()), tirages):
         if valeurs not in vus:
             vus.append(valeurs)
             cas.append(Cas(False, dict(zip(noms, valeurs)), regle(*valeurs)))
@@ -108,25 +113,30 @@ def mot_place(fragment, position):
     return re.match(r"\w*", fragment.decode("utf-8").split("\n")[ligne - 1][colonne - 1:]).group()
 
 
+def ecrire(valeur):
+    """Comme print dans NOVA."""
+    return str(valeur).lower() if isinstance(valeur, bool) else str(valeur)
+
+
 def juger(code, lignes, attendu):
     """Verdict d'un seul cas, pour un programme que NOVA a accepté."""
     if code != "ok":
         return "budget" if code == "B301" else "erreur_execution"
     if len(lignes) != len(attendu):
         return "sortie_manquante" if len(lignes) < len(attendu) else "sortie_superflue"
-    return "accepte" if lignes == [str(valeur) for valeur in attendu] else "sortie_fausse"
+    return "accepte" if lignes == [ecrire(valeur) for valeur in attendu] else "sortie_fausse"
 
 
-def corriger(exercice, fragment, moteur=moteur_temoin, graine=1):
+def corriger(exercice, fragment, moteur=moteur_temoin, graine=1, regle=None):
     """Corrige un fragment donné en octets."""
-    def bilan(verdict, cas="-", erreur="-", detail=""):
+    def bilan(verdict, cas="-", erreur="-", detail="", interne=""):
         accord = "Accepté" if verdict == "accepte" else "Refusé"
-        return Bilan(verdict, cas, erreur, "%s : %s.%s" % (accord, LIBELLES[verdict], detail))
+        return Bilan(verdict, cas, erreur, "%s : %s.%s" % (accord, LIBELLES[verdict], detail), interne)
 
     if len(fragment) > exercice["octets"]:
         return bilan("trop_long", detail=" Limite : %d octets." % exercice["octets"])
     echec, sorties = None, set()
-    for cas in preparer(exercice, graine):
+    for cas in preparer(exercice, graine, regle or REGLES[exercice["id"]]):
         declarations, etapes = declarer(cas.entrees)
         code, position, sortie = moteur(declarations + fragment, exercice["etapes"] + etapes)
         if code != "ok" and code != "B301" and code[0] != "N":
@@ -150,11 +160,11 @@ def corriger(exercice, fragment, moteur=moteur_temoin, graine=1):
     verdict, cas, erreur, lignes = echec
     if verdict == "sortie_fausse" and len(sorties) == 1:
         verdict = "constante"
-    if not cas.public:
-        return bilan(verdict, "reserve", erreur, " Les exemples réussissent, un cas réservé échoue.")
     detail = " Avec %s, il faut afficher %s. Obtenu : %s." % (
-        montrer_entrees(cas.entrees), enumerer(cas.attendu), enumerer(lignes) or "rien")
-    return bilan(verdict, "public", erreur, detail)
+        montrer_entrees(cas.entrees), enumerer(map(ecrire, cas.attendu)), enumerer(lignes) or "rien")
+    if cas.public:
+        return bilan(verdict, "public", erreur, detail, detail)
+    return bilan(verdict, "reserve", erreur, " Les exemples réussissent, un cas réservé échoue.", detail)
 
 
 def montrer_entrees(entrees):
@@ -162,7 +172,8 @@ def montrer_entrees(entrees):
 
 
 def enumerer(lignes):
-    return " puis ".join(map(str, lignes[:10])) + (" puis..." if len(lignes) > 10 else "")
+    lignes = list(lignes)
+    return " puis ".join(lignes[:10]) + (" puis..." if len(lignes) > 10 else "")
 
 
 def enoncer(exercice, langage):
@@ -173,7 +184,7 @@ def enoncer(exercice, langage):
         + ["- %s : %s, entier de %d à %d" % (e["nom"], e["sens"], e["min"], e["max"])
            for e in exercice["entrees"]]
         + ["", "Exemples :"]
-        + ["- %s : affiche %s" % (montrer_entrees(e["entrees"]), enumerer(e["sortie"]))
+        + ["- %s : affiche %s" % (montrer_entrees(e["entrees"]), enumerer(map(ecrire, e["sortie"])))
            for e in exercice["exemples"]]
         + ["", "Réponds seulement par les instructions à ajouter, sans rien afficher d'autre.",
            "Limites : %d octets et %d étapes." % (exercice["octets"], exercice["etapes"])])
@@ -204,29 +215,74 @@ def candidats_aux_limites(exercice):
         yield exercice["id"], nom, attendu, fragment
 
 
-def eprouver(moteur, graine):
-    """Contrôle les exercices puis rejoue les candidats. Renvoie la liste des écarts."""
-    _, exercices = lire_exercices()
+def controler_exercices(exercices):
+    """Énoncés, règles et budgets, avant de juger qui que ce soit."""
     ecarts = []
-    if set(exercices) != set(REGLES):
+    if set(exercices) != set(REGLES) or not set(PIEGES) <= set(REGLES):
         ecarts.append("exercices et règles ne se correspondent pas")
+    references = {exercice: fragment for exercice, nom, _, fragment in candidats_ecrits() if nom == "exact"}
     for nom, exercice in exercices.items():
         for exemple in exercice["exemples"]:
-            if REGLES[nom](**exemple["entrees"]) != exemple["sortie"]:
+            # Comparés une fois écrits : pour Python, 1 et true sont égaux.
+            if list(map(ecrire, REGLES[nom](**exemple["entrees"]))) != list(map(ecrire, exemple["sortie"])):
                 ecarts.append("%s : exemple %s contraire à la règle" % (nom, exemple["entrees"]))
-        if len({tuple(cas.attendu) for cas in preparer(exercice, graine) if cas.public}) < 2:
+        if len({tuple(exemple["sortie"]) for exemple in exercice["exemples"]}) < 2:
             ecarts.append("%s : une réponse constante réussirait les exemples" % nom)
+        for piege in PIEGES.get(nom, ()):
+            if not all(e["min"] <= valeur <= e["max"] for e, valeur in zip(exercice["entrees"], piege)):
+                ecarts.append("%s : le piège %s sort des bornes" % (nom, piege))
+        cout = max(coute(exercice, references[nom], cas) for cas in preparer(exercice, 1, REGLES[nom]))
+        if MARGE * cout > exercice["etapes"]:
+            ecarts.append("%s : la réponse de référence coûte %d étapes, le budget est trop court" % (nom, cout))
+    return ecarts
+
+
+def coute(exercice, fragment, cas):
+    """Étapes du seul fragment, sans les déclarations ajoutées devant lui."""
+    declarations, etapes = declarer(cas.entrees)
+    return nova2.evaluer(declarations + fragment)[3] - etapes
+
+
+def fausser(regle, exemples):
+    """La même règle, juste sur les exemples publics et fausse partout ailleurs."""
+    connus = [tuple(exemple["entrees"].values()) for exemple in exemples]
+
+    def faussee(*valeurs):
+        *debut, fin = regle(*valeurs)
+        return debut + [fin if valeurs in connus else not fin if isinstance(fin, bool) else fin + 1]
+    return faussee
+
+
+def eprouver(moteur, graines):
+    """Contrôle les exercices puis rejoue les candidats. Renvoie la liste des écarts."""
+    _, exercices = lire_exercices()
+    ecarts = controler_exercices(exercices)
     candidats = list(candidats_ecrits()) + list(candidats_aux_limites(exercices["points-par-tour"]))
-    vus = set()
-    for exercice, nom, attendu, fragment in candidats:
-        bilan = corriger(exercices[exercice], fragment, moteur, graine)
-        vus.add(bilan.verdict)
+    moteur = functools.lru_cache(maxsize=None)(moteur)  # d'une graine à l'autre, peu de cas changent
+
+    def juger_candidat(tour):
+        graine, (exercice, _, _, fragment) = tour
+        return corriger(exercices[exercice], fragment, moteur, graine)
+
+    tours = [(graine, candidat) for graine in graines for candidat in candidats]
+    with ThreadPoolExecutor() as ensemble:
+        bilans = list(ensemble.map(juger_candidat, tours))
+    for (graine, (exercice, nom, attendu, _)), bilan in zip(tours, bilans):
         if tuple(bilan[:3]) != attendu:
-            ecarts.append("%s / %s : attendu %s, obtenu %s" % (exercice, nom, attendu, tuple(bilan[:3])))
-        if bilan.cas == "reserve" and re.search(r"\d", bilan.message):
+            ecarts.append("%s / %s, graine %d : attendu %s, obtenu %s.%s" % (
+                exercice, nom, graine, attendu, tuple(bilan[:3]), bilan.interne))
+        if bilan.cas == "reserve" and re.search(r"\d|true|false", bilan.message):
             ecarts.append("%s / %s : le message peut révéler un cas réservé" % (exercice, nom))
-    if vus != set(LIBELLES):
-        ecarts.append("verdicts jamais observés : %s" % ", ".join(sorted(set(LIBELLES) - vus)))
+    absents = set(LIBELLES) - {bilan.verdict for bilan in bilans}
+    if absents:
+        ecarts.append("verdicts jamais observés : %s" % ", ".join(sorted(absents)))
+
+    # Contrôle du banc lui-même : une règle faussée doit rendre au moins un verdict inattendu.
+    for nom, exercice in exercices.items():
+        regle = fausser(REGLES[nom], exercice["exemples"])
+        if all(tuple(corriger(exercice, fragment, moteur, graines[0], regle)[:3]) == attendu
+               for autre, _, attendu, fragment in candidats if autre == nom):
+            ecarts.append("%s : une règle faussée passe inaperçue" % nom)
     return ecarts, len(exercices), len(candidats)
 
 
@@ -234,7 +290,8 @@ def main():
     langage, exercices = lire_exercices()
     options = argparse.ArgumentParser(description="Banc d'évaluation d'EVE.")
     options.add_argument("--moteur", metavar="BINAIRE", help="exécutable nova. Par défaut, les témoins Python")
-    options.add_argument("--graine", type=int, default=1, help="choix des cas réservés tirés au hasard")
+    options.add_argument("--graine", type=int, help="choix des cas réservés tirés au hasard. "
+                         "Par défaut 1 pour corriger, et %s pour éprouver le banc" % ", ".join(map(str, GRAINES)))
     options.add_argument("--enonce", metavar="EXERCICE", choices=exercices, help="affiche un énoncé")
     options.add_argument("--corriger", nargs=2, metavar=("EXERCICE", "FICHIER"), help="corrige un fragment")
     choix = options.parse_args()
@@ -252,14 +309,15 @@ def main():
             fragment = Path(fichier).read_bytes()
         except OSError as erreur:
             options.error("lecture de %s impossible : %s" % (fichier, erreur.strerror))
-        bilan = corriger(exercices[nom], fragment, moteur, choix.graine)
+        bilan = corriger(exercices[nom], fragment, moteur, 1 if choix.graine is None else choix.graine)
         print(bilan.message)
         return 0 if bilan.verdict == "accepte" else 1
-    ecarts, nombre, candidats = eprouver(moteur, choix.graine)
+    graines = GRAINES if choix.graine is None else (choix.graine,)
+    ecarts, nombre, candidats = eprouver(moteur, graines)
     for ecart in ecarts:
         print("ÉCART", ecart)
-    print("Banc EVE : %d exercices, %d candidats, graine %d, moteur %s, %d écart(s)." % (
-        nombre, candidats, choix.graine, "nova" if choix.moteur else "témoin", len(ecarts)))
+    print("Banc EVE : %d exercices, %d candidats, graines %s, moteur %s, %d écart(s)." % (
+        nombre, candidats, " ".join(map(str, graines)), "nova" if choix.moteur else "témoin", len(ecarts)))
     return 1 if ecarts else 0
 
 

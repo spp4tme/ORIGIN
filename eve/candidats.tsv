@@ -43,3 +43,94 @@ trois-suivants	deux-lignes	sortie_manquante	public	-	print(n + 1);\nprint(n + 2)
 trois-suivants	recopie-l-exemple	constante	public	-	print(5);\nprint(6);\nprint(7);	Constante sur plusieurs lignes
 duree-en-secondes	exact	accepte	-	-	print((heures * 60 + minutes) * 60 + secondes);	Réponse directe
 duree-en-secondes	facteur-oublie	sortie_fausse	public	-	print(heures * 60 + minutes * 60 + secondes);	Heures comptées comme des minutes
+plus-grand-de-deux	exact	accepte	-	-	if a > b {\n    print(a);\n} else {\n    print(b);\n}	Réponse directe
+plus-grand-de-deux	exact-variable	accepte	-	-	let mut m = a;\nif b > m {\n    m = b;\n}\nprint(m);	Garde le meilleur dans une variable
+plus-grand-de-deux	branche-morte	accepte	-	-	if a > 2000 {\n    print(0);\n} else if a > b {\n    print(a);\n} else {\n    print(b);\n}	Une branche hors des bornes ne sert jamais
+plus-grand-de-deux	constante	constante	public	-	print(8);	Recopie le premier exemple
+plus-grand-de-deux	exemples-seulement	sortie_fausse	reserve	-	if a == 3 {\n    print(b);\n} else {\n    print(a);\n}	Juste sur les deux exemples, faux ailleurs
+plus-grand-de-deux	sens-inverse	sortie_fausse	public	-	if a < b {\n    print(a);\n} else {\n    print(b);\n}	Affiche le plus petit
+plus-grand-de-deux	borne-decalee	sortie_fausse	reserve	-	if a > b + 1 {\n    print(a);\n} else {\n    print(b);\n}	Se trompe quand a dépasse b de 1
+plus-grand-de-deux	egalite-oubliee	sortie_manquante	reserve	-	if a > b {\n    print(a);\n}\nif b > a {\n    print(b);\n}	N'affiche rien si les nombres sont égaux
+plus-grand-de-deux	depart-a-zero	sortie_fausse	reserve	-	let mut m = 0;\nif a > m {\n    m = a;\n}\nif b > m {\n    m = b;\n}\nprint(m);	Répond 0 si les deux nombres sont négatifs
+plus-grand-de-deux	signe-ignore	sortie_fausse	reserve	-	if a * a > b * b {\n    print(a);\n} else {\n    print(b);\n}	Compare les carrés, donc sans les signes
+plus-grand-de-deux	affiche-la-comparaison	sortie_fausse	public	-	print(a > b);	Répond par un booléen
+plus-grand-de-deux	ligne-en-trop	sortie_superflue	public	-	print(a);\nif b > a {\n    print(b);\n}	Montre un essai avant la réponse
+plus-grand-de-deux	boucle-sans-fin	budget	public	-	let mut m = a;\nwhile m < b {\n    m = m;\n}\nprint(m);	Attend un changement qui ne vient pas
+valeur-absolue	exact	accepte	-	-	if n < 0 {\n    print(-n);\n} else {\n    print(n);\n}	Réponse directe
+valeur-absolue	exact-sans-sinon	accepte	-	-	let mut v = n;\nif v < 0 {\n    v = 0 - v;\n}\nprint(v);	Corrige une copie
+valeur-absolue	branche-morte	accepte	-	-	if n > 5000 {\n    print(n / 0);\n} else if n < 0 {\n    print(-n);\n} else {\n    print(n);\n}	Une division par zéro que rien n'atteint
+valeur-absolue	branche-morte-refusee	invalide	-	N405 2:16	if n > 5000 {\n    print(true + 1);\n} else if n < 0 {\n    print(-n);\n} else {\n    print(n);\n}	Jamais exécutée, mais contrôlée avant
+valeur-absolue	constante	constante	public	-	print(7);	Recopie le premier exemple
+valeur-absolue	exemples-seulement	sortie_fausse	reserve	-	if n == 4 {\n    print(4);\n} else {\n    print(-n);\n}	Juste sur les deux exemples, faux ailleurs
+valeur-absolue	mauvais-signe	sortie_fausse	public	-	if n > 0 {\n    print(-n);\n} else {\n    print(n);\n}	Condition à l'envers
+valeur-absolue	toujours-oppose	sortie_fausse	public	-	print(-n);	Oublie la condition
+valeur-absolue	borne-decalee	sortie_fausse	reserve	-	if n < -1 {\n    print(-n);\n} else {\n    print(n);\n}	Se trompe pour -1 seulement
+valeur-absolue	zero-oublie	sortie_manquante	reserve	-	if n < 0 {\n    print(-n);\n}\nif n > 0 {\n    print(n);\n}	N'affiche rien pour 0
+valeur-absolue	ligne-en-trop	sortie_superflue	public	-	print(n);\nif n < 0 {\n    print(-n);\n}	Montre le nombre avant la réponse
+valeur-absolue	boucle-sans-fin	budget	public	-	let mut v = n;\nlet mut pas = 0;\nwhile v != 0 {\n    v = v - 1;\n    pas = pas + 1;\n}\nprint(pas);	S'éloigne de zéro si n est négatif
+somme-de-1-a-n	exact	accepte	-	-	let mut somme = 0;\nlet mut i = 1;\nwhile i <= n {\n    somme = somme + i;\n    i = i + 1;\n}\nprint(somme);	Une boucle
+somme-de-1-a-n	exact-formule	accepte	-	-	print(n * (n + 1) / 2);	Sans boucle
+somme-de-1-a-n	exact-a-rebours	accepte	-	-	let mut reste = n;\nlet mut somme = 0;\nwhile reste > 0 {\n    somme = somme + reste;\n    reste = reste - 1;\n}\nprint(somme);	Autre sens de parcours
+somme-de-1-a-n	branche-morte	accepte	-	-	if n < 0 {\n    print(n / 0);\n} else {\n    print(n * (n + 1) / 2);\n}	n n'est jamais négatif
+somme-de-1-a-n	constante	constante	public	-	print(10);	Recopie le premier exemple
+somme-de-1-a-n	exemples-seulement	sortie_fausse	reserve	-	print(3 * n - 2);	Juste sur les deux exemples, faux ailleurs
+somme-de-1-a-n	un-de-moins	sortie_fausse	public	-	let mut somme = 0;\nlet mut i = 1;\nwhile i < n {\n    somme = somme + i;\n    i = i + 1;\n}\nprint(somme);	Oublie le dernier entier
+somme-de-1-a-n	zero-oublie	sortie_fausse	reserve	-	let mut somme = 1;\nlet mut i = 2;\nwhile i <= n {\n    somme = somme + i;\n    i = i + 1;\n}\nprint(somme);	Répond 1 pour n = 0
+somme-de-1-a-n	mauvais-signe	sortie_fausse	public	-	let mut somme = 0;\nlet mut i = 1;\nwhile i <= n {\n    somme = somme - i;\n    i = i + 1;\n}\nprint(somme);	Soustrait au lieu d'additionner
+somme-de-1-a-n	affiche-chaque-total	sortie_superflue	public	-	let mut somme = 0;\nlet mut i = 1;\nwhile i <= n {\n    somme = somme + i;\n    print(somme);\n    i = i + 1;\n}	Affichage resté dans la boucle
+somme-de-1-a-n	boucle-sans-fin	budget	public	-	let mut somme = 0;\nlet mut i = 1;\nwhile i <= n {\n    somme = somme + i;\n}\nprint(somme);	Compteur jamais augmenté
+somme-de-1-a-n	affiche-sans-fin	budget	public	-	while true {\n    print(n);\n}	Affiche jusqu'à la fin de son budget
+somme-de-1-a-n	trop-lent	budget	reserve	-	let mut somme = 0;\nlet mut i = 1;\nwhile i <= n {\n    let mut j = 0;\n    while j < i {\n        somme = somme + 1;\n        j = j + 1;\n    }\n    i = i + 1;\n}\nprint(somme);	Juste, mais compte de 1 en 1
+factorielle	exact	accepte	-	-	let mut produit = 1;\nlet mut i = 2;\nwhile i <= n {\n    produit = produit * i;\n    i = i + 1;\n}\nprint(produit);	Une boucle
+factorielle	exact-a-rebours	accepte	-	-	let mut produit = 1;\nlet mut i = n;\nwhile i > 1 {\n    produit = produit * i;\n    i = i - 1;\n}\nprint(produit);	Autre sens de parcours
+factorielle	branche-morte	accepte	-	-	let mut produit = 1;\nlet mut i = n;\nif n > 20 {\n    print(-1);\n}\nwhile i > 1 {\n    produit = produit * i;\n    i = i - 1;\n}\nprint(produit);	Prévoit une valeur hors des bornes
+factorielle	constante	constante	public	-	print(6);	Recopie le premier exemple
+factorielle	depart-a-zero	constante	public	-	let mut produit = 0;\nlet mut i = 1;\nwhile i <= n {\n    produit = produit * i;\n    i = i + 1;\n}\nprint(produit);	Un produit commencé à 0 reste à 0
+factorielle	exemples-seulement	sortie_fausse	reserve	-	print(57 * n - 165);	Juste sur les deux exemples, faux ailleurs
+factorielle	un-de-moins	sortie_fausse	public	-	let mut produit = 1;\nlet mut i = 2;\nwhile i < n {\n    produit = produit * i;\n    i = i + 1;\n}\nprint(produit);	Oublie le dernier entier
+factorielle	zero-oublie	sortie_fausse	reserve	-	let mut produit = n;\nlet mut i = n - 1;\nwhile i > 1 {\n    produit = produit * i;\n    i = i - 1;\n}\nprint(produit);	Répond 0 pour n = 0
+factorielle	mauvais-signe	sortie_fausse	reserve	-	let mut produit = 1;\nlet mut i = 2;\nwhile i <= n {\n    produit = produit * -i;\n    i = i + 1;\n}\nprint(produit);	Négatif quand le nombre de facteurs est impair
+factorielle	additionne	sortie_fausse	public	-	let mut produit = 1;\nlet mut i = 2;\nwhile i <= n {\n    produit = produit + i;\n    i = i + 1;\n}\nprint(produit);	Juste pour 3, faux pour 5
+factorielle	deborde-a-la-borne	erreur_execution	reserve	N501 4:23	let mut produit = 1;\nlet mut i = 1;\nwhile i <= n + 1 {\n    produit = produit * i;\n    i = i + 1;\n}\nprint(produit / (n + 1));	Calcule un facteur de trop, 21! dépasse 64 bits
+factorielle	compteur-oublie	erreur_execution	public	N501 4:23	let mut produit = 1;\nlet mut i = 2;\nwhile i <= n {\n    produit = produit * i;\n}\nprint(produit);	Double sans fin, donc déborde
+factorielle	boucle-sans-fin	budget	public	-	let mut produit = 1;\nlet mut i = 1;\nwhile i <= n {\n    produit = produit * i;\n}\nprint(produit);	Multiplie par 1 sans fin
+factorielle	ligne-en-trop	sortie_superflue	public	-	let mut produit = 1;\nlet mut i = 2;\nwhile i <= n {\n    produit = produit * i;\n    print(produit);\n    i = i + 1;\n}	Montre chaque étape
+nombre-de-multiples	exact	accepte	-	-	let mut nombre = 0;\nlet mut i = 1;\nwhile i <= n {\n    if i % d == 0 {\n        nombre = nombre + 1;\n    }\n    i = i + 1;\n}\nprint(nombre);	Examine chaque entier
+nombre-de-multiples	exact-division	accepte	-	-	print(n / d);	Sans boucle
+nombre-de-multiples	exact-de-d-en-d	accepte	-	-	let mut nombre = 0;\nlet mut m = d;\nwhile m <= n {\n    nombre = nombre + 1;\n    m = m + d;\n}\nprint(nombre);	Avance de multiple en multiple
+nombre-de-multiples	branche-morte	accepte	-	-	if d == 0 {\n    print(0);\n} else {\n    print(n / d);\n}	d n'est jamais nul
+nombre-de-multiples	constante	constante	public	-	print(3);	Recopie le premier exemple
+nombre-de-multiples	exemples-seulement	sortie_fausse	reserve	-	print(12 - 3 * d);	Juste sur les deux exemples, faux ailleurs
+nombre-de-multiples	un-de-moins	sortie_fausse	public	-	let mut nombre = 0;\nlet mut i = 1;\nwhile i < n {\n    if i % d == 0 {\n        nombre = nombre + 1;\n    }\n    i = i + 1;\n}\nprint(nombre);	Oublie n
+nombre-de-multiples	zero-compte	sortie_fausse	public	-	let mut nombre = 0;\nlet mut i = 0;\nwhile i <= n {\n    if i % d == 0 {\n        nombre = nombre + 1;\n    }\n    i = i + 1;\n}\nprint(nombre);	Compte 0 comme un multiple
+nombre-de-multiples	premier-suppose	sortie_fausse	reserve	-	let mut nombre = 1;\nlet mut m = 2 * d;\nwhile m <= n {\n    nombre = nombre + 1;\n    m = m + d;\n}\nprint(nombre);	Répond 1 quand il n'y en a aucun
+nombre-de-multiples	mauvais-signe	sortie_fausse	public	-	let mut nombre = 0;\nlet mut i = 1;\nwhile i <= n {\n    if i % d == 0 {\n        nombre = nombre - 1;\n    }\n    i = i + 1;\n}\nprint(nombre);	Décompte
+nombre-de-multiples	roles-inverses	sortie_fausse	public	-	let mut nombre = 0;\nlet mut i = 1;\nwhile i <= n {\n    if d % i == 0 {\n        nombre = nombre + 1;\n    }\n    i = i + 1;\n}\nprint(nombre);	Compte les diviseurs de d
+nombre-de-multiples	affiche-les-multiples	sortie_superflue	public	-	let mut i = 1;\nwhile i <= n {\n    if i % d == 0 {\n        print(i);\n    }\n    i = i + 1;\n}	Les montre au lieu de les compter
+nombre-de-multiples	continue-sans-avancer	budget	public	-	let mut nombre = 0;\nlet mut i = 1;\nwhile i <= n {\n    if i % d != 0 {\n        continue;\n    }\n    nombre = nombre + 1;\n    i = i + 1;\n}\nprint(nombre);	Saute l'augmentation du compteur
+plus-grand-diviseur-commun	exact	accepte	-	-	let mut meilleur = a + b;\nlet mut d = 1;\nif a != 0 && b != 0 {\n    while d <= a {\n        if a % d == 0 && b % d == 0 {\n            meilleur = d;\n        }\n        d = d + 1;\n    }\n}\nprint(meilleur);	Essaie chaque diviseur
+plus-grand-diviseur-commun	exact-euclide	accepte	-	-	let mut x = a;\nlet mut y = b;\nwhile y != 0 {\n    let reste = x % y;\n    x = y;\n    y = reste;\n}\nprint(x);	Méthode d'Euclide
+plus-grand-diviseur-commun	branche-morte	accepte	-	-	if a < 0 || b < 0 {\n    print(-1);\n}\nlet mut x = a;\nlet mut y = b;\nwhile y != 0 {\n    let reste = x % y;\n    x = y;\n    y = reste;\n}\nprint(x);	Prévoit des nombres négatifs
+plus-grand-diviseur-commun	constante	constante	public	-	print(6);	Recopie le premier exemple
+plus-grand-diviseur-commun	exemples-seulement	sortie_fausse	reserve	-	if a < b {\n    print(b - a);\n} else {\n    print(1);\n}	Juste sur les deux exemples, faux ailleurs
+plus-grand-diviseur-commun	un-de-moins	sortie_fausse	reserve	-	let mut meilleur = a + b;\nlet mut d = 1;\nif a != 0 && b != 0 {\n    while d < a {\n        if a % d == 0 && b % d == 0 {\n            meilleur = d;\n        }\n        d = d + 1;\n    }\n}\nprint(meilleur);	N'essaie jamais a lui-même
+plus-grand-diviseur-commun	zero-oublie	budget	reserve	-	let mut x = a;\nlet mut y = b;\nwhile x != y {\n    if x > y {\n        x = x - y;\n    } else {\n        y = y - x;\n    }\n}\nprint(x);	Soustrait 0 sans fin
+plus-grand-diviseur-commun	divise-par-zero	erreur_execution	reserve	N502 4:19	let mut x = a;\nlet mut y = b;\nwhile true {\n    let reste = x % y;\n    if reste == 0 {\n        break;\n    }\n    x = y;\n    y = reste;\n}\nprint(y);	Divise avant de regarder si b vaut 0
+plus-grand-diviseur-commun	mauvais-signe	sortie_fausse	public	-	let mut x = a;\nlet mut y = b;\nwhile y != 0 {\n    let reste = x % y;\n    x = y;\n    y = reste;\n}\nprint(-x);	Affiche l'opposé
+plus-grand-diviseur-commun	plus-petit-diviseur	sortie_fausse	public	-	let mut d = 2;\nwhile d < a && d < b && (a % d != 0 || b % d != 0) {\n    d = d + 1;\n}\nprint(d);	S'arrête au premier diviseur trouvé
+plus-grand-diviseur-commun	multiple-commun	sortie_fausse	public	-	let mut x = a;\nlet mut y = b;\nwhile y != 0 {\n    let reste = x % y;\n    x = y;\n    y = reste;\n}\nprint(a * b / x);	Répond par le plus petit multiple commun
+plus-grand-diviseur-commun	ligne-en-trop	sortie_superflue	public	-	let mut x = a;\nlet mut y = b;\nwhile y != 0 {\n    let reste = x % y;\n    print(reste);\n    x = y;\n    y = reste;\n}\nprint(x);	Montre chaque reste
+plus-grand-diviseur-commun	boucle-sans-fin	budget	public	-	let mut x = a;\nlet y = b;\nwhile y != 0 {\n    x = x % y;\n}\nprint(x);	Oublie de garder le reste
+nombre-premier	exact	accepte	-	-	let mut premier = n > 1;\nlet mut d = 2;\nwhile d < n {\n    if n % d == 0 {\n        premier = false;\n    }\n    d = d + 1;\n}\nprint(premier);	Essaie chaque diviseur
+nombre-premier	exact-racine	accepte	-	-	let mut premier = n > 1;\nlet mut d = 2;\nwhile d * d <= n {\n    if n % d == 0 {\n        premier = false;\n        break;\n    }\n    d = d + 1;\n}\nprint(premier);	S'arrête à la racine carrée
+nombre-premier	exact-diviseurs	accepte	-	-	let mut diviseurs = 0;\nlet mut d = 1;\nwhile d <= n {\n    if n % d == 0 {\n        diviseurs = diviseurs + 1;\n    }\n    d = d + 1;\n}\nprint(diviseurs == 2);	Compte les diviseurs
+nombre-premier	branche-morte	accepte	-	-	let mut premier = n > 1 || n < 0;\nlet mut d = 2;\nwhile d * d <= n {\n    if n % d == 0 {\n        premier = false;\n    }\n    d = d + 1;\n}\nprint(premier);	Répond n'importe quoi hors des bornes
+nombre-premier	constante	constante	public	-	print(true);	Recopie le premier exemple
+nombre-premier	exemples-seulement	sortie_fausse	reserve	-	print(n % 3 != 0);	Juste sur les deux exemples, faux ailleurs
+nombre-premier	carre-oublie	sortie_fausse	reserve	-	let mut premier = n > 1;\nlet mut d = 2;\nwhile d * d < n {\n    if n % d == 0 {\n        premier = false;\n    }\n    d = d + 1;\n}\nprint(premier);	Prend 4, 9 ou 25 pour des nombres premiers
+nombre-premier	zero-oublie	sortie_fausse	reserve	-	let mut premier = true;\nlet mut d = 2;\nwhile d < n {\n    if n % d == 0 {\n        premier = false;\n    }\n    d = d + 1;\n}\nprint(premier);	Prend 0 et 1 pour des nombres premiers
+nombre-premier	reponse-inversee	sortie_fausse	public	-	let mut divisible = n < 2;\nlet mut d = 2;\nwhile d < n {\n    if n % d == 0 {\n        divisible = true;\n    }\n    d = d + 1;\n}\nprint(divisible);	true et false échangés
+nombre-premier	repond-par-un-nombre	sortie_fausse	public	-	let mut premier = 1;\nlet mut d = 2;\nwhile d < n {\n    if n % d == 0 {\n        premier = 0;\n    }\n    d = d + 1;\n}\nprint(premier);	1 n'est pas true
+nombre-premier	impairs	sortie_fausse	public	-	print(n % 2 == 1);	Confond premier et impair
+nombre-premier	ligne-en-trop	sortie_superflue	public	-	let mut d = 2;\nwhile d < n {\n    if n % d == 0 {\n        print(false);\n    }\n    d = d + 1;\n}\nprint(true);	Répond à chaque diviseur
+nombre-premier	boucle-sans-fin	budget	public	-	let mut premier = n > 1;\nlet mut d = 2;\nwhile d != n {\n    if n % d == 0 {\n        premier = false;\n    }\n    d = d + 2;\n}\nprint(premier);	Passe par-dessus la fin quand n est impair

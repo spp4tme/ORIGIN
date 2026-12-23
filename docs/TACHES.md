@@ -15,7 +15,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | OS-02 | VALIDE | OS-01 | Nouveau démarrage QEMU et trace série vérifiée | oui | oui | oui | oui |
 | INT-01 | VALIDE | OS-02, NOVA-05 | Même calcul sur l’hôte et le noyau pour deux programmes | oui | oui | oui | oui |
 | EVE-01 | VALIDE | NOVA-03 | Correcteur indépendant évalué sur des candidats contrôlés | oui | - | oui | oui |
-| EVE-04 | PRET | EVE-01, NOVA-09 | Exercices à conditions et à boucles, avec candidats de contrôle | non | - | non | non |
+| EVE-04 | A_VALIDER | EVE-01, NOVA-09 | Exercices à conditions et à boucles, avec candidats de contrôle | oui | - | oui | oui |
 | EVE-02 | ATTENTE | EVE-04, NOVA-05 | Première génération locale isolée et résultats de référence | non | non | non | non |
 | EVE-03 | ATTENTE | EVE-02 | Expérience d’adaptation avec comparaison indépendante | non | non | non | non |
 | INT-02 | ATTENTE | INT-01, EVE-02 | Candidat réellement généré puis exécuté et contrôlé dans la VM | non | non | non | non |
@@ -23,9 +23,13 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | NOVA-09 | VALIDE | NOVA-08, NOVA-05 | Interpréteur, compilateur, format et machine virtuelle pour NOVA-1 | oui | oui | oui | oui |
 | NOVA-10 | VALIDE | NOVA-09 | Contrat des fonctions (NOVA-2), éprouvé par un témoin | oui | - | oui | oui |
 | NOVA-11 | VALIDE | NOVA-10 | Fonctions dans les deux moteurs, le format et le noyau | oui | oui | oui | oui |
-| NOVA-14 | A_VALIDER | NOVA-11 | Fonction NOVA calculée depuis le terminal du PC, avec des valeurs au choix | oui | oui | oui | oui |
+| NOVA-14 | VALIDE | NOVA-11 | Fonction NOVA calculée depuis le terminal du PC, avec des valeurs au choix | oui | oui | oui | oui |
 | NOVA-12 | ATTENTE | NOVA-11 | Textes et tableaux, avec leur mémoire | non | non | non | non |
 | NOVA-13 | ATTENTE | NOVA-12 | Programme en plusieurs fichiers | non | non | non | non |
+| NOVA-15 | PRET | NOVA-11 | Programme vérifié sans être exécuté, `nova check` | non | non | non | non |
+| NOVA-16 | PRET | NOVA-14 | Suite de tests d'une bibliothèque NOVA, avec le cas qui échoue | non | non | non | non |
+| NOVA-17 | ATTENTE | NOVA-13 | Source NOVA mis en forme sans rien perdre, `nova fmt` | non | non | non | non |
+| NOVA-18 | PRET | NOVA-11 | Interpréteur et machine virtuelle comparés sur un fichier au choix | non | non | non | non |
 | NOVA-06 | ATTENTE | NOVA-13 | Fonctions, types composés, modules et mémoire : réunit NOVA-10 à NOVA-13 | non | non | non | non |
 | NOVA-07 | ATTENTE | NOVA-06 | Compilation native et reconstruction du compilateur en NOVA | non | non | non | non |
 | SYS-04 | VALIDE | INT-01 | Fautes du processeur nommées dans la trace, puis arrêt propre | oui | oui | oui | oui |
@@ -42,6 +46,9 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | SYS-01 | VALIDE | SYS-08 | Temps, mémoire, tâches et isolation : réunit SYS-04 à SYS-08 | oui | oui | oui | oui |
 | SYS-02 | ATTENTE | SYS-01, SYS-13 | Fichiers modifiables, shell complet et programmes utilisateurs | non | non | non | non |
 | SYS-03 | ATTENTE | SYS-02, NOVA-07 | Migration vérifiée d’un premier composant en NOVA | non | non | non | non |
+| DEMO-01 | EN_COURS | SYS-07, NOVA-14 | Deux démonstrations de cinq minutes, rejouables sans rien perdre | non | - | non | non |
+| APP-01 | PRET | NOVA-14 | Fenêtre de maintenance de sites fictifs, calculée en NOVA | non | non | non | non |
+| DEMO-02 | ATTENTE | DEMO-01, APP-01 | Dossier de démonstration Windows, sans connexion | non | non | non | non |
 | EVO-01 | ATTENTE | INT-02 | Comparaison reproductible d’une variante à la référence | non | non | non | non |
 
 ## Comment tenir ce registre
@@ -53,6 +60,19 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 - Pour passer à `VALIDE`, relier la fiche à une entrée datée du journal et montrer que tous ses critères sont satisfaits. Si le comportement régresse, rouvrir le lot concerné et signaler les preuves en aval à recontrôler.
 - En fin de lot, préparer la prochaine fiche, sélectionner la prochaine tâche prête et actualiser la cible. Si une tâche est trop grosse, créer des sous-tâches avec de nouveaux ID et ajuster les dépendances.
 - Conserver une fiche courte par lot proche. Pour les lots éloignés, détailler le contrat et la preuve avant de les activer.
+
+## Suite retenue le 2026-12-23
+
+Demande d'Anthony. Dans cet ordre, chaque lot utilisable seul. Un lot qui attend une réponse n'arrête pas les autres.
+
+1. DEMO-01, consolider les deux démonstrations. Relancer `--demo` ne doit jamais effacer un programme modifié.
+2. NOVA-12, textes puis tableaux, et NOVA-13, modules locaux. Ensuite seulement, le bilan NOVA-06.
+3. NOVA-15, `nova check`, avec une réponse JSON.
+4. NOVA-16, `nova test`, avec la suite du déploiement.
+5. APP-01, simulateur de fenêtre de maintenance : un CSV local, les règles en NOVA.
+6. NOVA-17, `nova fmt`, si les commentaires sont conservés.
+7. NOVA-18, une commande qui compare les moteurs.
+8. DEMO-02, dossier de démonstration construit sous `target`, jamais versionné.
 
 ## ORG-01 | Connaître le point de départ
 
@@ -233,7 +253,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Verdicts prévus avec les témoins et avec `nova`. Un correcteur volontairement faussé est remarqué.
 
-**État.** PRET. Utile avant EVE-02, pour que la première mesure d'un modèle ait un sens. Peut s'éprouver sur PC-A.
+**État.** Écrit et réussi sur PC-B avec les deux moteurs, en attente de la CI : 13 exercices, 139 candidats, trois graines, 0 écart. EVE-02 attend le choix d'un modèle par Anthony.
 
 ## NOVA-10 | Proposer les fonctions
 
@@ -271,7 +291,23 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 
 **Preuve.** Les sept résultats demandés par Anthony, 0 écart avec l'énumération, erreurs distinguées de `false`, coût d'un appel mesuré.
 
-**État.** Écrit et réussi sur PC-B, en attente de la CI. 619 cas et 2 419 appels comparés, 31 demandes lues en JSON, 0 écart.
+**État.** Validé le 23 décembre 2026 sur PC-B et par l'[exécution n°26](https://github.com/spp4tme/ORIGIN/actions/runs/51202249133) : 619 cas et 2 419 appels comparés, 31 demandes lues en JSON, 0 écart.
+
+## DEMO-01 | Deux démonstrations de cinq minutes
+
+**But.** Montrer ORIGIN à quelqu'un, sans préparation et sans rien perdre d'une fois à l'autre.
+
+1. **Ne rien effacer.** `ORIGIN.cmd --demo` écrit ses programmes dans `target/origin/demo`, où l'on est invité à les modifier. Une relance remettait les originaux. Garder toute copie modifiée et laisser la version d'origine accessible.
+2. **Système.** Ouvrir, lancer deux tâches, lire leurs compteurs, provoquer une erreur, arrêter une tâche, vérifier que l'autre continue, éteindre.
+3. **Langage.** Déploiement à 4 postes, puis à 5, puis un budget insuffisant et son diagnostic.
+4. **Erreurs du lanceur.** Python, Rust, cible UEFI, QEMU et micrologiciel absents : un message distinct pour chacun. Chemins avec espaces et accents.
+5. **Mesures.** Valeurs relevées avec leur médiane et leur étendue, ou « non mesuré ».
+
+**Preuve.** Les deux parcours sont rejoués par un outil, tels qu'ils sont écrits dans le document. Une copie modifiée survit à une seconde ouverture, dans un dossier temporaire. L'essai au vrai clavier reste V-09.
+
+**Fichiers visés.** `outils/ouvrir.py`, `docs/DEMOS.md`, `docs/ORIGIN-OS.md`, `ORIGIN.cmd` si un message manque.
+
+**État.** EN_COURS depuis le 2026-12-23, session S02, sur PC-B.
 
 ## SYS-05 | Interruptions et horloge
 

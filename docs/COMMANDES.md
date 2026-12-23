@@ -59,7 +59,7 @@ Avec `--comparer target/release/nova.exe`, `temoin_nova2.py` et `temoin_nvc3.py`
 py -3 eve/banc.py
 ```
 
-Résultat de référence : `Banc EVE : 6 exercices, 48 candidats, graine 1, moteur témoin, 0 écart(s).`, code 0. Un écart montre le candidat, le verdict fixé d'avance et le verdict obtenu.
+Résultat de référence : `Banc EVE : 13 exercices, 139 candidats, graines 1 2 3, moteur témoin, 0 écart(s).`, code 0. Un écart montre le candidat, le verdict fixé d'avance et le verdict obtenu.
 
 Pour jouer le candidat, `py -3 eve/banc.py --enonce perimetre` affiche un énoncé et `py -3 eve/banc.py --corriger perimetre target/reponse.nova` corrige une réponse. Code 0 : acceptée. Code 1 : refusée. Code 2 : mauvaise utilisation. Code 3 : moteur en panne, aucun verdict.
 
