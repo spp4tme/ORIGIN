@@ -1,0 +1,107 @@
+NOVA EN CINQ MINUTES
+====================
+
+NOVA est un petit langage de programmation. Ce dossier suffit pour l'essayer : rien à installer,
+aucune connexion. Pour tout retirer, supprimer le dossier.
+
+  Parties 1 à 4   Windows 10 ou 11, 64 bits. Rien d'autre.
+  Partie 5        Python 3.8 ou plus, en supplément.
+
+Les postes et les sites cités sont fictifs. Aucune machine n'est contactée.
+
+
+OUVRIR UN TERMINAL
+------------------
+
+Dans l'Explorateur, ouvrir ce dossier. Cliquer dans la barre d'adresse, écrire powershell, puis
+appuyer sur Entrée. Recopier ensuite les commandes une par une.
+
+
+1. UN PREMIER CALCUL
+--------------------
+
+  .\nova run examples/tours.nova
+
+  Réponse : 42
+
+Six tours à 7 points. Ouvrir examples\tours.nova avec le Bloc-notes, remplacer 6 par 9, enregistrer
+et relancer : la réponse devient 63.
+
+
+2. UNE BIBLIOTHÈQUE DE CALCULS
+------------------------------
+
+30 postes à mettre à jour, 4 à la fois, 12 minutes par vague. Combien de minutes ?
+
+  .\nova call examples/calculs/deploiement.nova duree 30 4 12
+
+  Réponse : 96
+
+Combien de postes à la fois pour finir en 90 minutes ?
+
+  .\nova call examples/calculs/deploiement.nova minimum 30 12 90
+
+  Réponse : 5
+
+Une valeur mal écrite est refusée, avec une explication et sans aucun calcul :
+
+  .\nova call examples/calculs/deploiement.nova duree 30 cinq 12
+
+  Réponse : erreur[N604]
+
+
+3. SAVOIR SI ELLE EST JUSTE
+---------------------------
+
+  .\nova test examples/calculs/deploiement.test
+
+  Dernière ligne : 23 cas réussis en 643 étapes.
+
+Pour voir un échec, ouvrir examples\calculs\deploiement.nova avec le Bloc-notes et remplacer
+« / simultanes + 1; » par « / simultanes + 2; ». Relancer : les cas faux sont marqués ÉCHEC, et le
+premier est expliqué. Remettre ensuite le 1.
+
+
+4. DEUX MOTEURS, UN SEUL RÉSULTAT
+---------------------------------
+
+NOVA exécute un programme de deux façons. Cette commande les compare, avec 38 étapes seulement :
+
+  .\nova compare --budget 38 examples/compte-a-rebours.nova
+
+  Dernière ligne : Aucune différence entre l'interpréteur et la machine virtuelle.
+
+Les deux affichent 3, 2, 1, puis s'arrêtent faute d'étapes. Une boucle sans fin s'arrête toujours
+de cette façon.
+
+
+5. UNE APPLICATION
+------------------
+
+Trois sites fictifs, un créneau de maintenance chacun. Qui dépasse, et que changer ?
+
+  py -3 examples/maintenance/simuler.py
+
+  Dernière ligne : 1 site sur 3 tient dans son créneau.
+
+Les règles sont en NOVA. Le script Python lit examples\maintenance\sites-fictifs.csv et présente
+les réponses. Dans ce tableau, remplacer 4 par 5 pour Agence Nord, enregistrer et relancer : ce
+site tient, avec 18 minutes de marge.
+
+
+SI UNE COMMANDE NE MARCHE PAS
+-----------------------------
+
+- « n'est pas reconnu » pour nova : le terminal n'est pas ouvert dans ce dossier.
+- « n'est pas reconnu » pour py : Python est absent. Les parties 1 à 4 s'en passent.
+- Windows refuse nova.exe : ce programme n'est pas signé. Sur un poste géré par une entreprise ou
+  une école, ne pas chercher à passer outre. Utiliser un autre PC.
+
+
+CE QUE CONTIENT CE DOSSIER
+--------------------------
+
+nova.exe, des programmes et ce guide. CONTENU.txt donne la taille et l'empreinte de chaque fichier.
+ORIGIN OS, le système qui exécute aussi ces programmes, n'est pas ici : il demande QEMU.
+
+Projet : https://github.com/spp4tme/ORIGIN

@@ -133,6 +133,8 @@ py -3 examples/maintenance/simuler.py
 
 Le premier site dépasse son créneau de 6 minutes. Avec 5 postes à la fois au lieu de 4, il lui reste 18 minutes. Le détail est dans [MAINTENANCE](docs/MAINTENANCE.md).
 
+Pour montrer NOVA sur un autre PC, `py -3 outils/dossier.py` prépare [un dossier à emporter](docs/DEMOS.md), sans installation ni connexion.
+
 ## Ce que NOVA sait faire
 
 Calculer, comparer, décider et répéter :

@@ -4,7 +4,7 @@ GitHub exécute ces fiches à chaque envoi de code (D-018), sauf le vrai clavier
 
 | Validation | GitHub, Windows | GitHub, Linux | PC-A | PC-B |
 | --- | --- | --- | --- | --- |
-| V-01 à V-04, V-10 à V-15, langage, machine virtuelle et commandes | Réussi | Réussi, tests Rust seulement | Bloqué | Réussi |
+| V-01 à V-04, V-10 à V-16, langage, machine virtuelle et commandes | Réussi | Réussi, tests Rust seulement | Bloqué | Réussi |
 | V-05, correcteur d'EVE | Réussi | - | Réussi avec les témoins | Réussi |
 | V-06, image du noyau | Réussi | Réussi | Réussi | Réussi |
 | V-07, démarrages et essais du noyau | - | Réussi, QEMU 8.2.2 | Réussi, QEMU 11.2.0 | Réussi, QEMU 11.2.0 |
@@ -641,6 +641,23 @@ target\release\nova.exe compile examples/tours.nova target/tours.nvc; target\rel
 **En dépendent.** Rien.
 
 **Si ça échoue.** Une différence sur un programme sans second fichier est un défaut d'un des moteurs. Garder le source et le rapport, puis comparer avec `py -3 outils/temoin_nova4.py --executer`.
+
+### V-16 | Construire le dossier de démonstration (DEMO-02)
+
+**Prérequis.** Windows, Rust et Python. Sans connexion.
+
+```powershell
+py -3 outils/dossier.py --essai
+```
+
+**Attendu.**
+
+- `Dossier prêt : target\demonstration, 14 fichiers`, puis sa taille.
+- `Essai du dossier : 7 commandes du guide, 3 changements, 0 écart(s).`
+
+**En dépendent.** Rien.
+
+**Si ça échoue.** L'outil dit pourquoi il refuse le dossier : modifié depuis sa construction, bibliothèque absente d'un Windows neuf, ou chemin de ce PC dans un fichier.
 
 ## Diagnostic
 

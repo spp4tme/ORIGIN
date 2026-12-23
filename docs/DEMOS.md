@@ -1,11 +1,12 @@
-# ORIGIN | Deux démonstrations de cinq minutes
+# ORIGIN | Démonstrations de cinq minutes
 
-La première montre ORIGIN OS, la seconde le langage NOVA. Elles sont indépendantes. Toutes les commandes de cette page sont disponibles, et un outil les rejoue telles qu'elles sont écrites ici.
+La première montre ORIGIN OS, la deuxième le langage NOVA, la troisième tient dans un dossier à emporter. Elles sont indépendantes. Toutes les commandes de cette page sont disponibles, et un outil les rejoue telles qu'elles sont écrites ici.
 
 | Démonstration | Il faut | Vérifiée par |
 | --- | --- | --- |
 | Système | Python, Rust avec sa cible UEFI, QEMU | `py -3 outils/ouvrir.py --essai` |
 | Langage | Rust | `py -3 outils/deploiement.py --moteur target/release/nova.exe` |
+| Dossier à emporter | Rust et Python pour le construire, rien pour s'en servir | `py -3 outils/dossier.py --essai` |
 
 Les outils et leur installation sont dans [le mode d'emploi](ORIGIN-OS.md). L'essai du système tape sur un clavier simulé. Un essai par une personne, à son vrai clavier, reste à faire (V-09).
 
@@ -99,3 +100,25 @@ target\release\nova.exe call examples/calculs/deploiement.nova duree 30 cinq 12
 Réponse : `erreur[N604]`, code 2.
 
 Dans PowerShell, `$LASTEXITCODE` donne le code de la dernière commande. Le détail est dans [APPEL](APPEL.md).
+
+## Un dossier à emporter
+
+Montrer NOVA sur un autre PC Windows, sans connexion, sans Rust et sans le projet.
+
+```powershell
+py -3 outils/dossier.py
+```
+
+`target\demonstration` contient alors `nova.exe`, onze fichiers d'exemple, `GUIDE.txt` et `CONTENU.txt`, 856 Kio en tout. Copier ce dossier où l'on veut, puis suivre son guide.
+
+| Partie du guide | Il faut |
+| --- | --- |
+| Premier calcul, bibliothèque, suite de cas, comparaison des moteurs | Windows 10 ou 11, 64 bits |
+| Simulateur de maintenance | Python 3.8 ou plus en supplément |
+
+- Le premier calcul ne demande que `nova.exe` et `tours.nova`. Le `nova.exe` habituel de `target\release` attend une bibliothèque de Microsoft, absente d'un Windows neuf. Celui du dossier l'a déjà en lui, l'outil le vérifie.
+- Aucun programme d'un autre projet n'est ajouté : ni QEMU, ni Python, ni modèle. ORIGIN OS n'est donc pas dans le dossier.
+- L'outil refuse un fichier qui contiendrait un chemin de ce PC. Il ne prend que les exemples nommés dans sa liste.
+- Relancer l'outil remplace le dossier seulement s'il est resté tel quel. Sinon, le renommer pour garder ses changements.
+- `nova.exe` n'est pas signé. Un poste géré par une entreprise ou une école peut le refuser : ne pas passer outre.
+- Rien n'est publié ni versionné. `CONTENU.txt` donne le commit d'origine et l'empreinte de chaque fichier.

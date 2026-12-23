@@ -72,6 +72,9 @@ jobs:
       - name: V-14, présentation des sources
         run: py -3 outils/presentation.py --moteur target/release/nova.exe 2>&1 | tee target/resultats/V-14-presentation.txt
 
+      - name: V-16, dossier de démonstration
+        run: py -3 outils/dossier.py --essai 2>&1 | tee target/resultats/V-16-dossier.txt
+
       - name: V-11, vérification sans exécution
         run: py -3 outils/diagnostics.py --moteur target/release/nova.exe 2>&1 | tee target/resultats/V-11-diagnostics.txt
 

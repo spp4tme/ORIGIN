@@ -8,11 +8,9 @@ Cible : DEMO-02
 - N'ajouter à un commit que les chemins de son lot. Ne rien toucher sous `studio/`.
 - PC-B exécute les tests Rust, `nova.exe` et le noyau dans QEMU.
 
-**Fait.** NOVA-15 à NOVA-17 et APP-01 validés. NOVA-18, `nova compare`, envoyé : lire l'exécution avec `py -3 outils/validation.py`, puis passer la tâche à `VALIDE`.
+**Fait.** Tous les lots de la liste sont développés et testés sur PC-B. NOVA-18, `nova compare`, et DEMO-02, dossier de démonstration, attendent la lecture de GitHub.
 
-**En cours.** DEMO-02, dernier lot de la liste : `outils/dossier.py` construit `target/demonstration`, jamais versionné.
-
-**Prochain geste.** `py -3 outils/dossier.py`, puis suivre le guide du dossier construit. Ensuite, bilan de la mission.
+**Prochain geste.** `py -3 outils/validation.py`. Si l'exécution est réussie, passer NOVA-18 et DEMO-02 à `VALIDE`, cocher la liste de [VALIDATION_MAISON](VALIDATION_MAISON.md), puis écrire `Cible : AUCUNE`.
 
 ## Situation
 

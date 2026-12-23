@@ -639,3 +639,12 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - Un programme qui affiche un texte de 250 caractères sans fin, 10 000 000 d'étapes : comparé en moins d'une seconde.
 - `cargo test` : 165 réussis, 0 échec. Clippy et `cargo fmt --check` : rien. Le noyau n'est pas modifié.
 - Une ligne de commande de ma part est restée bloquée deux minutes sur une saisie. Elle a été arrêtée, aucun fichier n'en dépendait.
+
+### 2026-12-23 08:37 UTC | S02 | DEMO-02 développé et testé sur PC-B
+
+- `py -3 outils/dossier.py` construit `target/demonstration` : `nova.exe`, onze fichiers d'exemple, un guide de cinq minutes et la liste des empreintes. 14 fichiers, 856 Kio. Rien n'est publié ni versionné. Guide dans `examples/demonstration/GUIDE.txt`, explications dans [DEMOS](DEMOS.md).
+- Constat : `target/release/nova.exe` demande `VCRUNTIME140.dll`, qui n'est pas dans un Windows neuf. Le dossier contient une construction qui porte cette bibliothèque en elle. L'outil relit les noms de `.dll` du binaire et refuse ce qui ne vient pas de Windows.
+- Deux constructions dans deux dossiers différents donnent le même `nova.exe`, empreinte `164ea80f`. Aucun chemin de ce PC n'y figure, l'outil le vérifie dans chaque fichier.
+- `py -3 outils/dossier.py --essai` copie le dossier ailleurs, avec espaces et accents, sans Rust ni projet dans le chemin des commandes. Les 7 commandes du guide donnent la réponse annoncée. Les 3 changements proposés aussi : `63`, un cas en échec avec le code 6, puis 18 minutes de marge. Deux commandes lancées depuis un autre dossier réussissent. Un dossier modifié n'est pas remplacé. 0 écart.
+- Le tableau `sites-fictifs.csv` commence maintenant par une marque d'ordre, pour qu'Excel montre bien ses accents. `outils/maintenance.py` : 0 écart.
+- NON TESTÉ : le dossier sur un second PC Windows, sans Visual C++.

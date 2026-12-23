@@ -194,6 +194,7 @@ Sur une machine qui en a le droit, donc pas PC-A. Les commandes complètes sont 
 | `cargo run -q -p nova -- compare --budget 38 examples/compte-a-rebours.nova` | `3`, `2`, `1`, `erreur[B301]` après 38 étapes, aucune différence |
 | `cargo run -q -p nova -- fmt --check examples/planning.nova` | `examples/planning.nova est déjà bien présenté.` |
 | `py -3 outils/presentation.py --moteur target/release/nova.exe` | 696 fichiers du corpus, 17 exemples et 300 programmes bousculés, 0 écart |
+| `py -3 outils/dossier.py --essai` (Windows) | `Dossier prêt : target\demonstration, 14 fichiers`, puis `Essai du dossier : 7 commandes du guide, 3 changements, 0 écart(s).` |
 | `py -3 examples/maintenance/simuler.py` | Trois sites, dont un dépassement de 6 min avec 5 postes à la fois conseillés. Code 1, car deux sites ne tiennent pas |
 | `py -3 outils/maintenance.py --moteur target/release/nova.exe` | Tableau du contrat, 15 tableaux refusés, 60 sites au hasard, 0 écart |
 | `py -3 outils/deploiement.py --moteur target/release/nova.exe` | Les mêmes 619 cas avec `nova call --json`, 31 demandes, puis les 6 commandes de [la démonstration](DEMOS.md), 0 écart |

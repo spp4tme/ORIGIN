@@ -48,7 +48,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | SYS-03 | ATTENTE | SYS-02, NOVA-07 | Migration vérifiée d’un premier composant en NOVA | non | non | non | non |
 | DEMO-01 | VALIDE | SYS-07, NOVA-14 | Deux démonstrations de cinq minutes, rejouables sans rien perdre | oui | - | oui | oui |
 | APP-01 | VALIDE | NOVA-14 | Fenêtre de maintenance de sites fictifs, calculée en NOVA | oui | oui | oui | oui |
-| DEMO-02 | EN_COURS | DEMO-01, APP-01 | Dossier de démonstration Windows, sans connexion | non | non | non | non |
+| DEMO-02 | A_VALIDER | DEMO-01, APP-01 | Dossier de démonstration Windows, sans connexion | oui | oui | oui | oui |
 | EVO-01 | ATTENTE | INT-02 | Comparaison reproductible d’une variante à la référence | non | non | non | non |
 
 ## Comment tenir ce registre
@@ -414,7 +414,7 @@ Demande d'Anthony. Dans cet ordre, chaque lot utilisable seul. Un lot qui attend
 
 **Preuve.** Le dossier, copié dans un autre emplacement avec espaces et accents, rejoue chaque commande de son guide avec la réponse annoncée.
 
-**État.** En cours.
+**État.** Développé et testé le 23 décembre 2026 sur PC-B : 14 fichiers, 856 Kio, 7 commandes du guide et 3 changements joués dans une copie, 0 écart. `nova.exe` n'y demande que Windows. Reste l'exécution de GitHub pour passer à `VALIDE`.
 
 ## NOVA-06 | Bilan du langage
 
