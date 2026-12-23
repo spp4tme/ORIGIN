@@ -27,7 +27,7 @@ RACINE = Path(__file__).resolve().parents[1]
 SOURCE = RACINE / "examples" / "calculs" / "deploiement.nova"
 ECART = RACINE / "target" / "deploiement" / "premier-ecart.txt"
 MAX, MIN = 2 ** 63 - 1, -2 ** 63
-ERREUR = ["code", "file", "line", "column", "message", "help"]  # clés d'une erreur en JSON
+ERREUR = ["code", "file", "line", "column", "end_line", "end_column", "message", "help"]  # clés d'une erreur en JSON
 
 # Calculés à la main. Les sept premiers viennent de la demande d'Anthony.
 FIXES = [

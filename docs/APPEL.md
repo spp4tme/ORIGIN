@@ -96,9 +96,7 @@ Avec `--json`, la sortie standard reçoit toujours un objet JSON sur une seule l
 | `type` | `"int"`, `"bool"` ou `"text"`, `null` sans valeur |
 | `value` | Un nombre, un booléen ou une chaîne JSON, `null` sans valeur |
 | `steps` | Étapes faites, 0 si le calcul n'a pas commencé |
-| `error` | `null`, ou un objet avec `code`, `file`, `line`, `column`, `message` et `help`. Tout sauf `message` peut valoir `null` |
-
-`file` nomme le module où se trouve l'erreur, par son chemin dans la racine, comme `calculs/vagues.nova`. Il vaut `null` si c'est le fichier donné.
+| `error` | `null`, ou un diagnostic, avec les clés et les positions de [VERIFIER](VERIFIER.md). Tout sauf `message` peut y valoir `null` |
 
 
 - Seul le sens de `code` est fixe. Les textes peuvent changer.

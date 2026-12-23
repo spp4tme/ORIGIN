@@ -584,3 +584,19 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - Les comparaisons au moteur quittent `temoin_nova3.py` et `temoin_nvc4.py` pour les deux nouveaux témoins.
 - Avec le binaire final : `temoin_nova4.py --comparer` 2 000 programmes, `temoin_nvc5.py --comparer` 500, `eve/banc.py --moteur`, 0 écart. `deploiement.py --moteur` a d'abord signalé deux écarts, dus à son attente : avec 274 étapes, la dernière valeur ne s'affiche pas encore. Attente corrigée, moteur inchangé.
 - **Reste** : lire l'exécution GitHub, puis `VALIDE`, puis le bilan NOVA-06.
+
+### 2026-12-23 08:00 UTC | S02 | NOVA-13 et NOVA-06 validés, NOVA-15 commencé
+
+- [Exécution n°30](https://github.com/spp4tme/ORIGIN/actions/runs/51222550021) du commit `8cb464b` : RÉUSSIE. Windows et Linux, 144 tests Rust, 28 images, 17 programmes INT-01, 0 écart. NOVA-13 passe à `VALIDE`.
+- Bilan NOVA-06 dans [TACHES](TACHES.md) : fonctions, textes, tableaux, modules et mémoire, chacun avec son contrat et sa preuve. Ce que NOVA ne sait pas faire et le prochain jalon y sont écrits.
+- `outils/validation.py` s'arrêtait sur une erreur quand le réseau coupait une réponse de GitHub. Il relit la page, trois fois au plus, puis annonce un résultat inconnu. Vérifié avec une réponse coupée, simulée.
+- NOVA-15 : contrat d'abord, dans `docs/VERIFIER.md`.
+
+### 2026-12-23 08:06 UTC | S02 | NOVA-15 développé et testé sur PC-B
+
+- `nova check` vérifie un programme et ses modules sans rien exécuter ni écrire. `--json` donne la réponse à un éditeur, avec le début et la fin du texte en faute. Contrat dans [VERIFIER](VERIFIER.md), choix dans D-035.
+- `py -3 outils/diagnostics.py --moteur target/release/nova.exe` : 622 programmes du corpus, dont 387 refusés, mêmes codes et mêmes positions que les tables. 8 situations d'éditeur depuis un dossier avec espace et accent : boucle sans fin acceptée sans tourner, variable inconnue, erreur de type, fichier absent, module en faute, copie temporaire avec `--root`. 0 écart.
+- La fonction JavaScript du contrat, lancée par Node, retrouve le texte des 393 erreurs, accents et émojis compris.
+- Écart corrigé en route : l'exemple du contrat citait un conseil abrégé. L'outil compare maintenant cet exemple à la vraie réponse.
+- `nova call --json` gagne `end_line` et `end_column` dans son erreur. Sa version reste `1`, une clé s'ajoute.
+- `cargo test` : 146 réussis, 0 échec. Clippy et `cargo fmt --check` : rien. Les autres outils Python et `outils/deploiement.py --moteur` : 0 écart. Le noyau n'est pas modifié, QEMU n'a pas été relancé.

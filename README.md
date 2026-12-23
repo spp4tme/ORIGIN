@@ -76,6 +76,12 @@ examples/tours.nova:2:7: erreur[N401]: variable « tour » inconnue ici
   = conseil : déclarez-la plus haut avec let, dans ce bloc ou autour de lui
 ```
 
+`nova check` cherche les fautes sans rien exécuter, et `--json` donne la réponse à un éditeur de code. Le détail est dans [VERIFIER](docs/VERIFIER.md).
+
+```powershell
+cargo run -q -p nova -- check examples/tours.nova
+```
+
 Une fonction se calcule aussi directement depuis le terminal, avec ses propres valeurs et sans modifier le fichier. Ici, la durée d'une mise à jour de 30 postes, 4 à la fois, à 12 minutes par vague :
 
 ```powershell
@@ -163,6 +169,7 @@ Les règles complètes sont dans [le contrat NOVA-0](docs/NOVA-0.md), complété
 | --- | --- | --- | --- | --- | --- |
 | Contrats NOVA-0 à NOVA-4, corpus et témoins Python | oui | sans objet | oui | oui | Acquis |
 | Interpréteur NOVA et commande `nova` | oui | oui | oui | oui | Acquis pour NOVA-4 |
+| Vérification sans exécution, `nova check` | oui | oui | oui | oui | Acquise pour NOVA-4, avec une réponse JSON |
 | Calcul d'une fonction depuis le PC, `nova call` | oui | oui | oui | oui | Acquis pour NOVA-4, tableaux et modules compris |
 | Format `.nvc`, compilateur et machine virtuelle | oui | oui | oui | oui | Acquis pour NOVA-4 |
 | Noyau ORIGIN OS, démarré dans QEMU | oui | oui | oui | oui | Acquis : terminal interactif, plusieurs programmes NOVA à la fois et lanceur Windows |

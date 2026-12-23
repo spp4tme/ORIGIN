@@ -419,8 +419,72 @@ fn a_call_reaches_the_modules_of_its_file() {
     let mut arguments = vec!["call".as_ref(), "--json".as_ref(), library.as_os_str()];
     arguments.extend(["duree", "30", "0", "12"].map(AsRef::<OsStr>::as_ref));
     let answer = String::from_utf8(nova(&arguments).stdout).expect("JSON en UTF-8");
-    let expected = "\"code\":\"N502\",\"file\":\"calculs/vagues.nova\",\"line\":2,\"column\":25,";
+    let expected = "\"code\":\"N502\",\"file\":\"calculs/vagues.nova\",\"line\":2,\"column\":25,\
+                    \"end_line\":2,\"end_column\":26,";
     assert!(answer.contains(expected), "{answer}");
+}
+
+/// `nova check` suivi de ces options, puis du fichier.
+fn check(options: &[&str], path: &Path) -> Output {
+    let mut arguments = vec!["check".as_ref()];
+    arguments.extend(options.iter().map(AsRef::<OsStr>::as_ref));
+    arguments.push(path.as_os_str());
+    nova(&arguments)
+}
+
+/// Le programme afficherait `1`, puis ne finirait jamais.
+#[test]
+fn a_check_never_runs_the_program() {
+    let folder = folder(
+        "verification",
+        &[("a.nova", "print(1);\nwhile true { print(2); }\n")],
+    );
+    let path = folder.join("a.nova");
+    let output = check(&[], &path);
+    assert_eq!(stderr(&output), "");
+    let expected = format!("Aucune erreur dans {}.\n", path.display());
+    assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
+    assert_eq!(output.status.code(), Some(0));
+    let output = check(&["--json"], &path);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "{\"version\":1,\"verdict\":\"ok\",\"modules\":[],\"diagnostics\":[]}\n"
+    );
+    let files = fs::read_dir(&folder).expect("dossier de test").count();
+    assert_eq!(files, 1, "la vérification n'écrit rien");
+}
+
+/// Dans le fichier donné ou dans un module, l'erreur est écrite comme par `nova run`.
+#[test]
+fn a_check_finds_the_fault_a_run_would_find() {
+    let planning = PLANNING.replace("30", "true");
+    let waves = WAVES.replace("postes - 1", "poste - 1");
+    for (name, planning, waves, place) in [
+        (
+            "verification-faute",
+            &*planning,
+            WAVES,
+            "null,\"line\":3,\"column\":21,\"end_line\":3,\"end_column\":25,",
+        ),
+        (
+            "verification-module",
+            PLANNING,
+            &*waves,
+            "\"calculs/vagues.nova\",\"line\":2,\"column\":13,\"end_line\":2,\"end_column\":18,",
+        ),
+    ] {
+        let files = [("planning.nova", planning), ("calculs/vagues.nova", waves)];
+        let path = folder(name, &files).join("planning.nova");
+        let (run, output) = (nova(&["run".as_ref(), path.as_os_str()]), check(&[], &path));
+        assert_eq!(stderr(&output), stderr(&run), "{name}");
+        assert_eq!(output.stdout, b"", "{name}");
+        assert_eq!(output.status.code(), Some(1), "{name}");
+        let output = check(&["--json"], &path);
+        let answer = String::from_utf8_lossy(&output.stdout);
+        assert!(answer.contains(&format!("\"file\":{place}")), "{answer}");
+        assert_eq!(stderr(&output), "", "{name}");
+        assert_eq!(output.status.code(), Some(1), "{name}");
+    }
 }
 
 #[test]
@@ -510,6 +574,9 @@ fn wrong_usage_is_explained_on_stderr() {
         &["call", "a.nova"],
         &["call", "--budget", "5", "a.nova"],
         &["call", "--rapide", "a.nova", "f"],
+        &["check"],
+        &["check", "--budget", "5", "a.nova"],
+        &["check", "a.nova", "--json"],
         &["compile", "--budget", "5", "a.nova", "a.nvc"],
         &["exec", "--root", ".", "a.nvc"],
         &["run", "a.nova", "--root", "."],

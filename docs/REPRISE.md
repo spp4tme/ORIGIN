@@ -1,6 +1,6 @@
 # ORIGIN | Point de reprise
 
-Cible : NOVA-13
+Cible : NOVA-16
 
 ## Session S02, PC-B, branche `main`
 
@@ -8,15 +8,15 @@ Cible : NOVA-13
 - N'ajouter à un commit que les chemins de son lot. Ne rien toucher sous `studio/`.
 - PC-B exécute les tests Rust, `nova.exe` et le noyau dans QEMU.
 
-**Fait.** NOVA-13, modules, développé et testé sur PC-B : témoins, moteurs, outils et noyau, 0 écart.
+**Fait.** NOVA-13 et NOVA-06 validés. NOVA-15, `nova check`, envoyé : lire l'exécution avec `py -3 outils/validation.py`, puis passer la tâche à `VALIDE`.
 
-**En cours.** Envoi du lot, puis lecture de l'exécution GitHub. Si `git status` montre encore ces fichiers, le commit reste à faire.
+**En cours.** NOVA-16, `nova test`. Contrat à écrire dans `docs/TESTER.md`, puis le lecteur de suite dans `nova/src/`, la commande dans `nova/src/main.rs` et la suite `examples/calculs/deploiement.test`.
 
-**Prochain geste.** `py -3 outils/validation.py --attendre --detail`. Si elle réussit : NOVA-13 à `VALIDE`, checklist GitHub de [VALIDATION_MAISON](VALIDATION_MAISON.md), bilan NOVA-06. Ensuite NOVA-15, `nova check`, à partir de `nova/src/main.rs` et `nova/src/answer.rs`.
+**Prochain geste.** Écrire le contrat, puis `cargo test -p nova --test cli`.
 
 ## Situation
 
-- Validés et exécutés : NOVA-01 à NOVA-05, NOVA-08 à NOVA-12, NOVA-14, OS-01, OS-02, SYS-01, SYS-04 à SYS-14, INT-01, EVE-01, CI-01.
+- Validés et exécutés : NOVA-01 à NOVA-06, NOVA-08 à NOVA-14, OS-01, OS-02, SYS-01, SYS-04 à SYS-14, INT-01, EVE-01, CI-01.
 - Contrôles du noyau : `py -3 outils/demarrer.py --demarrer`, `py -3 outils/integration.py --moteur target/release/nova.exe`, `py -3 outils/ouvrir.py --essai`.
 - PC-A ne lance ni `nova.exe` ni les tests Rust, GitHub les exécute : `py -3 outils/validation.py --attendre --detail`, après chaque envoi de code.
 - `origin_uefi.py`, à la racine de PC-A, appartient à Anthony et n'est pas dans le dépôt.

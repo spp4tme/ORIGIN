@@ -39,7 +39,7 @@ jobs:
 
       - name: Témoins et outils Python
         run: |
-          for outil in temoin_nova0 temoin_nova1 temoin_nova2 temoin_nova3 temoin_nova4 temoin_nvc temoin_nvc2 temoin_nvc3 temoin_nvc4 temoin_nvc5 dessin ecran separation session taches image demarrer integration deploiement; do
+          for outil in temoin_nova0 temoin_nova1 temoin_nova2 temoin_nova3 temoin_nova4 temoin_nvc temoin_nvc2 temoin_nvc3 temoin_nvc4 temoin_nvc5 dessin ecran separation session taches image demarrer integration deploiement diagnostics; do
             py -3 "outils/$outil.py" 2>&1 | tee -a target/resultats/V-00-outils.txt
           done
           py -3 outils/ouvrir.py --outil 2>&1 | tee -a target/resultats/V-00-outils.txt
@@ -65,6 +65,9 @@ jobs:
 
       - name: V-10, calcul d'une fonction depuis le terminal
         run: py -3 outils/deploiement.py --moteur target/release/nova.exe 2>&1 | tee target/resultats/V-10-appel.txt
+
+      - name: V-11, vérification sans exécution
+        run: py -3 outils/diagnostics.py --moteur target/release/nova.exe 2>&1 | tee target/resultats/V-11-diagnostics.txt
 
       # Les commandes à taper du guide. Script sans accent, PowerShell 5.1 les lirait mal.
       - name: V-02 à V-05, démonstrations

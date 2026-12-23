@@ -1,4 +1,5 @@
-//! Réponse de `nova call` et son écriture en JSON, fixée par `docs/APPEL.md`.
+//! Réponses de `nova call` et de `nova check`, et leur écriture en JSON, fixée par
+//! `docs/APPEL.md` et `docs/VERIFIER.md`.
 
 use std::fmt::{Display, Write};
 
@@ -18,15 +19,27 @@ pub struct Fault {
     pub code: Option<&'static str>,
     /// Module en faute, si ce n'est pas le fichier donné.
     pub module: Option<String>,
-    pub position: Option<Position>,
+    /// Premier caractère en faute, puis celui qui suit le dernier.
+    pub place: Option<(Position, Position)>,
     pub message: String,
     pub help: Option<String>,
     /// Tout ce qui précède, tel qu'on l'écrit pour un humain.
     pub text: String,
 }
 
-/// Un objet sur une seule ligne, toujours avec les mêmes clés.
-pub fn to_json(answer: &Answer) -> String {
+/// Réponse de `nova check` : les modules lus, puis l'erreur s'il y en a une.
+pub fn check_to_json(modules: &[String], fault: Option<&Fault>) -> String {
+    let modules: Vec<String> = modules.iter().map(|path| quoted(path)).collect();
+    format!(
+        "{{\"version\":1,\"verdict\":\"{}\",\"modules\":[{}],\"diagnostics\":[{}]}}\n",
+        fault.map_or("ok", verdict),
+        modules.join(","),
+        fault.map_or_else(String::new, error),
+    )
+}
+
+/// Réponse de `nova call` : un objet sur une seule ligne, toujours avec les mêmes clés.
+pub fn call_to_json(answer: &Answer) -> String {
     let (verdict, kind, value, steps, error) = match answer {
         Ok((value, steps)) => {
             let written = match value {
@@ -35,15 +48,7 @@ pub fn to_json(answer: &Answer) -> String {
             };
             ("ok", quoted(value.type_name()), written, steps, null())
         }
-        Err(fault) => {
-            let verdict = match fault.exit {
-                exit::REFUSED => "refused",
-                exit::INPUT_OUTPUT => "unreadable",
-                exit::RUNTIME => "failed",
-                _ => "misused",
-            };
-            (verdict, null(), null(), &fault.steps, error(fault))
-        }
+        Err(fault) => (verdict(fault), null(), null(), &fault.steps, error(fault)),
     };
     format!(
         "{{\"version\":1,\"verdict\":\"{verdict}\",\"type\":{kind},\"value\":{value},\
@@ -51,13 +56,26 @@ pub fn to_json(answer: &Answer) -> String {
     )
 }
 
+fn verdict(fault: &Fault) -> &'static str {
+    match fault.exit {
+        exit::REFUSED => "refused",
+        exit::INPUT_OUTPUT => "unreadable",
+        exit::RUNTIME => "failed",
+        _ => "misused",
+    }
+}
+
 fn error(fault: &Fault) -> String {
+    let (start, end) = fault.place.unzip();
     format!(
-        "{{\"code\":{},\"file\":{},\"line\":{},\"column\":{},\"message\":{},\"help\":{}}}",
+        "{{\"code\":{},\"file\":{},\"line\":{},\"column\":{},\"end_line\":{},\
+         \"end_column\":{},\"message\":{},\"help\":{}}}",
         fault.code.map_or_else(null, quoted),
         fault.module.as_deref().map_or_else(null, quoted),
-        or_null(fault.position.map(|position| position.line)),
-        or_null(fault.position.map(|position| position.column)),
+        or_null(start.map(|place| place.line)),
+        or_null(start.map(|place| place.column)),
+        or_null(end.map(|place| place.line)),
+        or_null(end.map(|place| place.column)),
         quoted(&fault.message),
         fault.help.as_deref().map_or_else(null, quoted),
     )

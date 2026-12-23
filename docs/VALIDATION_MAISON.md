@@ -1,17 +1,17 @@
 # ORIGIN | Validation à domicile
 
-GitHub exécute V-01 à V-09 à chaque envoi de code (D-018). Cette page sert de guide pour les rejouer sur sa propre machine. PC-A démarre le noyau dans QEMU, mais n'a pas le droit de lancer `nova.exe` ni les tests Rust.
+GitHub exécute ces fiches à chaque envoi de code (D-018), sauf le vrai clavier de V-09. Cette page sert de guide pour les rejouer sur sa propre machine. PC-A démarre le noyau dans QEMU, mais n'a pas le droit de lancer `nova.exe` ni les tests Rust.
 
 | Validation | GitHub, Windows | GitHub, Linux | PC-A | PC-B |
 | --- | --- | --- | --- | --- |
-| V-01 à V-04, langage et machine virtuelle | Réussi | Réussi, tests Rust seulement | Bloqué | Réussi |
+| V-01 à V-04, V-10 et V-11, langage, machine virtuelle et commandes | Réussi | Réussi, tests Rust seulement | Bloqué | Réussi |
 | V-05, correcteur d'EVE | Réussi | - | Réussi avec les témoins | Réussi |
 | V-06, image du noyau | Réussi | Réussi | Réussi | Réussi |
 | V-07, démarrages et essais du noyau | - | Réussi, QEMU 8.2.2 | Réussi, QEMU 11.2.0 | Réussi, QEMU 11.2.0 |
 | V-08, NOVA dans le noyau | - | Réussi | Réussi avec le témoin | Réussi |
 | V-09, ORIGIN OS dans une fenêtre | Outils absents nommés | Réussi, sans fenêtre | Réussi, sauf un vrai clavier | Réussi, sauf un vrai clavier |
 
-Dernier résultat lu : [exécution n°19](https://github.com/spp4tme/ORIGIN/actions/runs/51091815505), 2026-12-22. Pour connaître le plus récent :
+Dernier résultat lu : [exécution n°30](https://github.com/spp4tme/ORIGIN/actions/runs/51222550021), 2026-12-23. Pour connaître le plus récent :
 
 ```powershell
 py -3 outils/validation.py
@@ -51,7 +51,7 @@ py -3 outils/temoin_nvc5.py --comparer target/release/nova.exe
 py -3 eve/banc.py --moteur target/release/nova.exe
 ```
 
-**Attendu.** 144 tests réussis en tout, aucun `FAILED`, puis `0 écart(s)` à la fin de chacune des trois autres commandes. Il reste alors les démonstrations à la main de V-02, V-03 et V-04. En cas d'échec, reprendre les fiches une par une, elles vont du plus simple au plus complexe.
+**Attendu.** 146 tests réussis en tout, aucun `FAILED`, puis `0 écart(s)` à la fin de chacune des trois autres commandes. Il reste alors les démonstrations à la main de V-02, V-03 et V-04. En cas d'échec, reprendre les fiches une par une, elles vont du plus simple au plus complexe.
 
 Le noyau demande deux installations de plus, voir plus bas. Ensuite, trois commandes couvrent V-06, V-07 et V-08 :
 
@@ -530,6 +530,28 @@ py -3 outils/deploiement.py --moteur target/release/nova.exe
 
 **Si ça échoue.** Le premier écart est conservé dans `target/deploiement/premier-ecart.txt`. Relancer sans `--moteur` : si l'écart reste, il vient de la fonction NOVA ou de la référence, sinon de `nova call`. Le contrat est [APPEL](APPEL.md).
 
+### V-11 | Vérifier un programme sans l'exécuter (NOVA-15)
+
+**Prérequis.** Les mêmes que V-10. Node est facultatif.
+
+```powershell
+target\release\nova.exe check examples/planning.nova
+```
+
+```powershell
+py -3 outils/diagnostics.py --moteur target/release/nova.exe
+```
+
+**Attendu.**
+
+- `Aucune erreur dans examples/planning.nova et son module.`, et aucun des sept affichages du programme.
+- `Corpus : 622 programmes, dont 387 refusés, 0 écart(s).`, puis `Situations : 8 vérifications, 5 demandes mal écrites, aucun fichier ajouté, 0 écart(s).`
+- `Conversion pour un éditeur, essayée sur 393 erreur(s) : 0 écart(s).` Sans Node, `NON TESTÉE`.
+
+**En dépendent.** Un éditeur de code NOVA.
+
+**Si ça échoue.** L'écart nomme le programme. Le relancer avec `nova check --json` et comparer à la table de son corpus. Le contrat est [VERIFIER](VERIFIER.md).
+
 ## Diagnostic
 
 ### Un test Rust échoue
@@ -560,22 +582,22 @@ cargo test -p nova nom_du_test -- --nocapture
 
 Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat attendu.
 
-### Sur GitHub, cochée d'après l'exécution n°29
+### Sur GitHub, cochée d'après l'exécution n°30
 
 - [x] **V-01, premier calcul** (NOVA-02). Débloque V-02.
   - [x] Bibliothèque : 14 tests
-  - [x] Exécutable : 17 tests
-- [x] **V-02, langage NOVA-3 complet** (NOVA-03, NOVA-09, NOVA-11, NOVA-12). Débloque V-03.
-  - [x] Corpus : 3 tests, bornes : 15 tests
-  - [x] Démonstration : 42, puis 63, puis les nombres premiers, les fonctions et les durées
+  - [x] Exécutable : 21 tests
+- [x] **V-02, langage NOVA-4 complet** (NOVA-03, NOVA-09, NOVA-11 à NOVA-13). Débloque V-03.
+  - [x] Corpus : 3 tests, bornes : 18 tests
+  - [x] Démonstration : 42, puis 63, puis les nombres premiers, les fonctions, les durées et le module
   - [x] Faute volontaire : erreur N401, code 1
   - [x] Boucle sans fin : erreur B301, code 4
   - [x] Témoin : 2 000 programmes, 0 écart
-- [x] **V-03, bytecode** (NOVA-04, NOVA-09, NOVA-11, NOVA-12). Débloque V-04.
+- [x] **V-03, bytecode** (NOVA-04, NOVA-09, NOVA-11 à NOVA-13). Débloque V-04.
   - [x] Compilateur : 5 tests, programmes NOVA-0 inchangés
   - [x] Octets de l'exemple conformes au contrat
-- [x] **V-04, machine virtuelle** (NOVA-05, NOVA-09, NOVA-11, NOVA-12). Débloque V-05, INT-01 et EVE-02.
-  - [x] Machine : 25 tests, programmes au hasard : 2 tests
+- [x] **V-04, machine virtuelle** (NOVA-05, NOVA-09, NOVA-11 à NOVA-13). Débloque V-05, INT-01 et EVE-02.
+  - [x] Machine : 26 tests, programmes au hasard : 2 tests
   - [x] Démonstration sans le source : 42, puis 63, puis les nombres premiers
   - [x] Instructions de l'exemple conformes au contrat
   - [x] Témoin : 500 programmes, 0 écart
@@ -591,10 +613,10 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
   - [x] Vingt-huit images, chacune avec le verdict prévu
   - [x] Terminal, clavier, logo et programmes : écran comparé point par point
   - [x] Version de QEMU et durée notées au journal
-- [x] **V-08, NOVA dans le noyau** (INT-01, NOVA-09, NOVA-11, NOVA-12). Débloque SYS-02 et INT-02.
-  - [x] Enchaînement avec le noyau témoin : 32 essais, 0 écart
-  - [x] Neuf programmes finissent avec le même résultat sur le PC et dans le noyau, fonctions, textes, tableaux et fichier de version 1 compris
-  - [x] Débordement, division par zéro, échec dans une fonction, case absente, boucle sans fin et fichier abîmé : même erreur que sur le PC
+- [x] **V-08, NOVA dans le noyau** (INT-01, NOVA-09, NOVA-11 à NOVA-13). Débloque SYS-02 et INT-02.
+  - [x] Enchaînement avec le noyau témoin : 35 essais, 0 écart
+  - [x] Dix programmes finissent avec le même résultat sur le PC et dans le noyau, fonctions, textes, tableaux, modules et fichier de version 1 compris
+  - [x] Débordement, division par zéro, échec dans une fonction ou dans un module, case absente, boucle sans fin et fichier abîmé : même erreur que sur le PC
 - [x] **V-09, ORIGIN OS dans une fenêtre** (SYS-14)
   - [x] Image du lanceur, sans fenêtre : 0 écart
   - [x] `ORIGIN.cmd` nomme les outils absents, code 1
@@ -609,7 +631,7 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
 - [x] **V-06.** Deux constructions identiques
   - [ ] Empreinte du noyau identique à celle de GitHub sous Windows. Demande la même version de Rust : 1.100.0 ici, 1.100.1 là-bas
 - [x] **V-07.** Tous les verdicts prévus, version de QEMU et durée notées au journal
-- [x] **V-08.** Quinze programmes identiques sur le PC et dans le noyau
+- [x] **V-08.** Dix-sept programmes identiques sur le PC et dans le noyau
 - [ ] **V-09.** ORIGIN OS ouvert d'un double-clic, session tapée au clavier
 - [x] **V-10.** 619 cas et 31 demandes, 0 écart
 

@@ -21,6 +21,7 @@ use nova_vm::{DEFAULT_BUDGET, Machine, Program, Stop};
 const USAGE: &str = "\
 Utilisation :
   nova run [options] <fichier.nova>              exécute un source avec l'interpréteur de référence
+  nova check [options] <fichier.nova>            cherche une erreur dans un source, sans l'exécuter
   nova compile [options] <source.nova> <sortie.nvc>
                                                  traduit un source en bytecode
   nova exec [options] <fichier.nvc>              exécute un bytecode avec la machine virtuelle
@@ -32,11 +33,13 @@ Utilisation :
 
 Options, toujours avant le fichier :
   --budget <étapes>    run, exec, call           étapes accordées au programme
-  --root <dossier>     run, compile, call        où chercher les modules, sinon le dossier du source
-  --json               call                      répond par un objet JSON
+  --root <dossier>     run, check, compile, call
+                                                 où chercher les modules, sinon le dossier du source
+  --json               check, call               répond par un objet JSON
 ";
 
-/// Codes de retour, fixés par `docs/NOVA-0.md`, `docs/NVC-1.md` et `docs/APPEL.md`.
+/// Codes de retour, fixés par `docs/NOVA-0.md`, `docs/NVC-1.md`, `docs/APPEL.md` et
+/// `docs/VERIFIER.md`.
 mod exit {
     pub const SUCCESS: u8 = 0;
     pub const REFUSED: u8 = 1;
@@ -70,6 +73,7 @@ fn work() -> Result<(), Failed> {
         rest,
         match command {
             "run" => &["--budget", "--root"],
+            "check" => &["--root", "--json"],
             "compile" => &["--root"],
             "exec" => &["--budget"],
             "call" => &["--budget", "--root", "--json"],
@@ -80,6 +84,7 @@ fn work() -> Result<(), Failed> {
         ("--help", []) => print_text(USAGE),
         ("--version", []) => print_text(concat!("nova ", env!("CARGO_PKG_VERSION"), "\n")),
         ("run", [source]) => run(Path::new(source), &options),
+        ("check", [source]) => check(Path::new(source), &options),
         ("compile", [source, target]) => compile(Path::new(source), Path::new(target), &options),
         ("exec", [file]) => exec(Path::new(file), options.budget),
         ("dump", [file]) => dump(Path::new(file)),
@@ -183,6 +188,19 @@ impl<'a> Sources<'a> {
         let path = path.map_or_else(|| self.main.into(), |path| disk::place(&self.root, path));
         diagnostic.render(&path.display().to_string(), &source.content)
     }
+
+    fn fault(&self, exit: Failed, steps: u64, diagnostic: Diagnostic) -> Box<Fault> {
+        Box::new(Fault {
+            exit,
+            steps,
+            code: Some(diagnostic.code.as_str()),
+            module: self.module(diagnostic.position).map(String::from),
+            place: Some((diagnostic.position, diagnostic.end())),
+            text: self.render(&diagnostic),
+            message: diagnostic.message,
+            help: diagnostic.help,
+        })
+    }
 }
 
 /// Lit et analyse un programme. Renvoie aussi de quoi montrer ses erreurs d'exécution.
@@ -205,6 +223,36 @@ fn run(path: &Path, options: &Options) -> Result<(), Failed> {
         RunError::Language(diagnostic) => fail(exit::RUNTIME, &sources.render(&diagnostic)),
         RunError::Output(error) => output_failed(error),
     })
+}
+
+fn check(path: &Path, options: &Options) -> Result<(), Failed> {
+    let (modules, fault) = match Sources::open(path, options) {
+        Ok(mut sources) => {
+            let error = sources.analyze().err();
+            let modules: Vec<String> = sources.project.modules().map(String::from).collect();
+            (
+                modules,
+                error.map(|error| sources.fault(exit::REFUSED, 0, error)),
+            )
+        }
+        Err(message) => (Vec::new(), Some(unreadable(message))),
+    };
+    if options.json {
+        print_text(&answer::check_to_json(&modules, fault.as_deref()))?;
+        return fault.map_or(Ok(()), |fault| Err(fault.exit));
+    }
+    if let Some(fault) = fault {
+        return Err(fail(fault.exit, &fault.text));
+    }
+    let modules = match modules.len() {
+        0 => String::new(),
+        1 => " et son module".to_string(),
+        count => format!(" et ses {count} modules"),
+    };
+    print_text(&format!(
+        "Aucune erreur dans {}{modules}.\n",
+        path.display()
+    ))
 }
 
 fn compile(path: &Path, target: &Path, options: &Options) -> Result<(), Failed> {
@@ -235,7 +283,7 @@ fn call(
 ) -> Result<(), Failed> {
     let answer = compute(path, function, values, options);
     if options.json {
-        print_text(&answer::to_json(&answer))?;
+        print_text(&answer::call_to_json(&answer))?;
         return answer.map(drop).map_err(|fault| fault.exit);
     }
     let (value, _) = answer.map_err(|fault| fail(fault.exit, &fault.text))?;
@@ -245,29 +293,17 @@ fn call(
 /// Un nom de fonction qui n'est pas en Unicode devient un nom inconnu.
 fn compute(path: &Path, function: &OsStr, values: &[OsString], options: &Options) -> Answer {
     let mut sources = Sources::open(path, options).map_err(unreadable)?;
-    let program = sources.analyze();
-    let in_source = |exit, steps, diagnostic: Diagnostic| {
-        Box::new(Fault {
-            exit,
-            steps,
-            code: Some(diagnostic.code.as_str()),
-            module: sources.module(diagnostic.position).map(String::from),
-            position: Some(diagnostic.position),
-            text: sources.render(&diagnostic),
-            message: diagnostic.message,
-            help: diagnostic.help,
-        })
-    };
-    let program = program
+    let program = sources
+        .analyze()
         .and_then(|program| program.check_definitions_only().map(|()| program))
-        .map_err(|diagnostic| in_source(exit::REFUSED, 0, diagnostic))?;
+        .map_err(|diagnostic| sources.fault(exit::REFUSED, 0, diagnostic))?;
     let function = program.function(&function.to_string_lossy());
     let function = function.map_err(misused)?;
     let values = function.read(values).map_err(misused)?;
     let outcome = function.call(&values, options.budget).map_err(misused)?;
     match outcome.result {
         Ok(value) => Ok((value, outcome.steps)),
-        Err(diagnostic) => Err(in_source(exit::RUNTIME, outcome.steps, diagnostic)),
+        Err(diagnostic) => Err(sources.fault(exit::RUNTIME, outcome.steps, diagnostic)),
     }
 }
 
@@ -277,7 +313,7 @@ fn unreadable(message: String) -> Box<Fault> {
         steps: 0,
         code: None,
         module: None,
-        position: None,
+        place: None,
         text: format!("nova: {message}\n"),
         message,
         help: None,
@@ -293,7 +329,7 @@ fn misused(refusal: Refusal) -> Box<Fault> {
         steps: 0,
         code: Some(code),
         module: None,
-        position: None,
+        place: None,
         text: format!("nova: erreur[{code}]: {}\n{help}", refusal.message),
         message: refusal.message,
         help: refusal.help,

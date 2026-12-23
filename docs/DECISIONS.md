@@ -350,3 +350,15 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Complète** D-031, dont les fonctions restent les mêmes, et D-032 : `nova call` lit aussi un fichier qui importe des modules.
 - **Mesuré à la réalisation.** L'exécuteur passe de 30 208 à 30 720 octets, le noyau ne change pas. `examples/planning.nova` et `examples/vagues.nova` font le même calcul en 275 étapes. Le bytecode du premier a 42 octets de plus, pour nommer le module.
 - **À revoir** pour des fonctions privées, un autre nom à l'import, ou des bibliothèques partagées entre projets.
+
+## D-035 | Adopté le 2026-12-23 | Vérifier un programme sans l'exécuter
+
+- **Problème.** Pour savoir si un programme est correct, il faut le lancer ou le compiler. Un éditeur ne peut faire ni l'un ni l'autre à chaque touche, et le message destiné à un humain se lit mal depuis un programme.
+- **Choix.** `nova check`, contrat dans [VERIFIER](VERIFIER.md) :
+  1. L'analyseur de `nova run`, sans variante. Deux analyseurs finiraient par ne plus être d'accord.
+  2. Une réponse JSON avec une liste de diagnostics, même si NOVA s'arrête à la première erreur. En montrer plusieurs plus tard ne changera pas le format.
+  3. Les positions restent en caractères, comme dans les messages. L'éditeur les convertit, avec une fonction donnée dans le contrat et éprouvée.
+  4. Le même objet décrit une erreur dans `nova call --json`, qui gagne la fin du texte en faute.
+  5. La liste des modules lus, pour qu'un éditeur sache quand vérifier à nouveau.
+- **Écarté.** Des positions en octets ou en unités UTF-16 : l'une ou l'autre conviendrait à certains éditeurs et tromperait les autres. Le protocole LSP : un serveur qui reste ouvert, sans besoin démontré pour des fichiers de 65 536 octets.
+- **À revoir** si l'analyseur sait continuer après une erreur, ou si un éditeur a besoin d'un serveur.

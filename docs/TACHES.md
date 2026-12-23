@@ -25,12 +25,12 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | NOVA-11 | VALIDE | NOVA-10 | Fonctions dans les deux moteurs, le format et le noyau | oui | oui | oui | oui |
 | NOVA-14 | VALIDE | NOVA-11 | Fonction NOVA calculée depuis le terminal du PC, avec des valeurs au choix | oui | oui | oui | oui |
 | NOVA-12 | VALIDE | NOVA-11 | Textes et tableaux, avec leur mémoire | oui | oui | oui | oui |
-| NOVA-13 | EN_COURS | NOVA-12 | Programme en plusieurs fichiers | oui | oui | oui | oui |
-| NOVA-15 | PRET | NOVA-11 | Programme vérifié sans être exécuté, `nova check` | non | non | non | non |
-| NOVA-16 | PRET | NOVA-14 | Suite de tests d'une bibliothèque NOVA, avec le cas qui échoue | non | non | non | non |
-| NOVA-17 | ATTENTE | NOVA-13 | Source NOVA mis en forme sans rien perdre, `nova fmt` | non | non | non | non |
+| NOVA-13 | VALIDE | NOVA-12 | Programme en plusieurs fichiers | oui | oui | oui | oui |
+| NOVA-15 | A_VALIDER | NOVA-11 | Programme vérifié sans être exécuté, `nova check` | oui | oui | oui | oui |
+| NOVA-16 | EN_COURS | NOVA-14 | Suite de tests d'une bibliothèque NOVA, avec le cas qui échoue | non | non | non | non |
+| NOVA-17 | PRET | NOVA-13 | Source NOVA mis en forme sans rien perdre, `nova fmt` | non | non | non | non |
 | NOVA-18 | PRET | NOVA-11 | Interpréteur et machine virtuelle comparés sur un fichier au choix | non | non | non | non |
-| NOVA-06 | ATTENTE | NOVA-13 | Fonctions, types composés, modules et mémoire : réunit NOVA-10 à NOVA-13 | non | non | non | non |
+| NOVA-06 | VALIDE | NOVA-13 | Fonctions, types composés, modules et mémoire : réunit NOVA-10 à NOVA-13 | oui | oui | oui | oui |
 | NOVA-07 | ATTENTE | NOVA-06 | Compilation native et reconstruction du compilateur en NOVA | non | non | non | non |
 | SYS-04 | VALIDE | INT-01 | Fautes du processeur nommées dans la trace, puis arrêt propre | oui | oui | oui | oui |
 | SYS-05 | VALIDE | SYS-04 | Interruptions et horloge, programme NOVA arrêté après un temps fixé | oui | oui | oui | oui |
@@ -338,7 +338,43 @@ Demande d'Anthony. Dans cet ordre, chaque lot utilisable seul. Un lot qui attend
 
 **Fichiers.** `docs/NOVA-4.md`, `docs/NVC-5.md`, `outils/temoin_nova4.py`, `outils/temoin_nvc5.py`, `corpus/nova-4/`, `corpus/nvc-5/`, `nova/src`, `nova-vm/src`, `examples/planning.nova`, puis les outils qui emploient les témoins.
 
-**État.** Développé et testé le 23 décembre 2026 sur PC-B : 144 tests Rust, 0 écart entre témoins et moteurs, 28 images et 17 programmes INT-01 dans QEMU. Reste l'exécution de GitHub pour passer à `VALIDE`.
+**État.** Validé le 23 décembre 2026 sur PC-B et par l'[exécution n°30](https://github.com/spp4tme/ORIGIN/actions/runs/51222550021) : 144 tests Rust, 0 écart entre témoins et moteurs, 28 images et 17 programmes INT-01 dans QEMU. Dernière des quatre étapes de NOVA-06.
+
+## NOVA-15 | Vérifier un programme sans l'exécuter
+
+**But.** Savoir si un programme est correct sans le lancer, depuis un terminal ou depuis un éditeur.
+
+1. **Contrat.** [VERIFIER](VERIFIER.md) et D-035 : commande, codes de retour, réponse JSON, positions et leur conversion pour un éditeur.
+2. **Commande.** `nova check`, avec l'analyseur de `nova run`. Rien n'est exécuté, rien n'est écrit.
+3. **Épreuve.** `outils/diagnostics.py` relit les réponses avec un vrai lecteur JSON : tout le corpus, puis une boucle sans fin, une variable inconnue, une erreur de type, un fichier absent et une erreur dans un module.
+
+**Preuve.** Mêmes codes et mêmes positions que les tables du corpus. La boucle sans fin est acceptée sans tourner. Le texte désigné par une position convertie est bien celui de la faute.
+
+**Fichiers.** `docs/VERIFIER.md`, `nova/src/main.rs`, `nova/src/answer.rs`, `nova/src/project.rs`, `nova/tests/cli.rs`, `outils/diagnostics.py`.
+
+**État.** Développé et testé le 23 décembre 2026 sur PC-B : 146 tests Rust, 622 programmes du corpus et 393 positions relues, 0 écart. Reste l'exécution de GitHub pour passer à `VALIDE`.
+
+## NOVA-06 | Bilan du langage
+
+**But.** Constater qu'un programme NOVA peut nommer ses calculs, ranger des données, se répartir en plusieurs fichiers, et que sa mémoire suit des règles écrites.
+
+- **Fonctions.** Contrat [NOVA-2](NOVA-2.md), D-031. Prouvées par NOVA-10 et NOVA-11, exécutions n°24 et n°25.
+- **Types composés**, textes et tableaux. Contrat [NOVA-3](NOVA-3.md), D-033. Prouvés par NOVA-12, exécution n°29.
+- **Modules.** Contrat [NOVA-4](NOVA-4.md), D-034. Prouvés par NOVA-13, exécution n°30.
+- **Mémoire.** Règles dans [NOVA-3](NOVA-3.md) et [SEPARATION](SEPARATION.md) : 1 024 places, réservées avant l'exécution. Limite exacte et dépassement d'une unité éprouvés par NOVA-12. Aucune case d'un programme fini ne se lit depuis le suivant.
+
+Les quatre contrats sont suivis par l'interpréteur, la machine virtuelle du PC et celle d'ORIGIN OS. Chacun a son témoin indépendant et son corpus, 622 programmes en tout. Un programme valide d'une version garde son résultat, ses étapes et ses octets dans les suivantes.
+
+**Ce que NOVA ne sait pas faire.**
+
+- Assembler ou découper un texte, en lire un caractère, convertir un nombre en texte.
+- Rendre un tableau, en changer la longueur, regrouper des valeurs de types différents (`struct`), répéter avec `for`, appeler une fonction depuis elle-même.
+- Lire une entrée ou un fichier. Un programme ne connaît que ses propres valeurs, ou celles données à `nova call`.
+- Dépasser 65 536 octets de source, 1 024 places, et 4 Kio de bytecode dans ORIGIN OS.
+
+**Prochain jalon.** NOVA-07 demande du code machine, puis un compilateur écrit en NOVA. La seconde moitié n'est pas à portée : un compilateur lit des caractères et produit des octets, ce que NOVA ne sait pas faire. Le contrat à écrire avant est donc celui des textes que l'on parcourt et que l'on construit. NOVA-07 reste en `ATTENTE`, ces choix demandent l'avis d'Anthony.
+
+**État.** Validé le 23 décembre 2026, par ses quatre étapes.
 
 ## SYS-05 | Interruptions et horloge
 

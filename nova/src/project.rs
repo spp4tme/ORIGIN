@@ -74,6 +74,12 @@ impl Project {
         &self.sources[usize::from(position.file)]
     }
 
+    /// Chemin de chaque module lu, dans l'ordre de lecture.
+    pub fn modules(&self) -> impl Iterator<Item = &str> {
+        let modules = self.sources.iter().skip(1);
+        modules.filter_map(|source| source.path.as_deref())
+    }
+
     /// Réunit les fichiers en un seul programme.
     fn gather(&self, files: Vec<File>) -> Program {
         let path = |rank: usize| match rank {

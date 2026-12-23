@@ -156,6 +156,14 @@ impl Diagnostic {
         self
     }
 
+    /// Caractère qui suit le dernier en faute, toujours sur la même ligne.
+    pub fn end(&self) -> Position {
+        Position {
+            column: self.position.column + self.width,
+            ..self.position
+        }
+    }
+
     /// Erreur d'exécution. `position` désigne l'opérateur, l'indice, ou la boucle en cours
     /// quand le budget est épuisé.
     pub(crate) fn execution(failure: Failure, position: Position) -> Self {

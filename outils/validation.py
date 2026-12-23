@@ -9,6 +9,7 @@ Code 0 : réussite. Code 1 : échec. Code 2 : résultat inconnu. Python 3.8+, bi
 standard. GitHub accorde 60 lectures par heure sans compte, un appel en demande cinq.
 """
 import argparse
+import http.client
 import json
 import re
 import subprocess
@@ -20,6 +21,7 @@ from pathlib import Path
 
 RACINE = Path(__file__).resolve().parents[1]
 PATIENCE, ANNONCE, PAUSE = 15 * 60, 5 * 60, 30  # secondes
+ESSAIS = 3  # lectures d'une même page, quand le réseau la coupe
 SANS_EFFET = re.compile(r"docs/.*|[^/]*\.md")  # comme « paths-ignore » dans validation.yml
 INTERNES = re.compile(r"Set up job|Complete job|Post .*")  # étapes ajoutées par GitHub
 ETATS = {"success": "réussi", "failure": "ÉCHEC", "skipped": "non fait", "cancelled": "annulé"}
@@ -45,14 +47,17 @@ def depot():
 
 
 def lire(nom, chemin):
-    try:
-        with urllib.request.urlopen("https://api.github.com/repos/%s/%s" % (nom, chemin), timeout=30) as reponse:
-            return json.load(reponse)
-    except urllib.error.HTTPError as erreur:
-        limite = ", limite de lecture atteinte" if erreur.code in (403, 429) else ""
-        raise Inconnu("GitHub répond %d%s" % (erreur.code, limite))
-    except OSError as erreur:
-        raise Inconnu("GitHub est injoignable : %s" % erreur)
+    for essai in range(ESSAIS):
+        try:
+            with urllib.request.urlopen("https://api.github.com/repos/%s/%s" % (nom, chemin), timeout=30) as reponse:
+                return json.load(reponse)
+        except urllib.error.HTTPError as erreur:
+            limite = ", limite de lecture atteinte" if erreur.code in (403, 429) else ""
+            raise Inconnu("GitHub répond %d%s" % (erreur.code, limite))
+        except (OSError, http.client.HTTPException) as erreur:
+            motif = erreur
+        time.sleep(2 * essai)
+    raise Inconnu("GitHub est injoignable : %s" % motif)
 
 
 def trouver(nom, commit, attendre):

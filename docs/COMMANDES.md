@@ -45,6 +45,8 @@ Prérequis : Python 3.8 ou plus. Chaque outil est une seconde implémentation d'
 | `py -3 outils/temoin_nvc4.py` | `Format NVC-4 : 65 programmes valides, 56 fichiers invalides, 19 fabriqués, 989 programmes au hasard` |
 | `py -3 outils/temoin_nvc5.py` | `Format NVC-5 : 16 programmes valides, 14 fichiers invalides, 8 fabriqués, 934 programmes au hasard` |
 
+`py -3 outils/diagnostics.py` contrôle l'exemple et la fonction du contrat [VERIFIER](VERIFIER.md), avec Node s'il est installé.
+
 En cas d'écart, l'outil affiche le cas, l'attente et ce qu'il a obtenu. L'erreur est alors dans la table du corpus, dans le contrat ou dans le témoin. Après un changement voulu d'un format, `--ecrire-corpus` recrée ses tables : relire le différentiel Git avant de l'accepter.
 
 Sur une machine qui ne peut pas lancer `nova`, le témoin exécute aussi un programme :
@@ -176,8 +178,10 @@ Sur une machine qui en a le droit, donc pas PC-A. Les commandes complètes sont 
 
 | Commande | Résultat de référence sur GitHub |
 | --- | --- |
-| `cargo test` | 136 tests réussis, sous Windows et sous Linux |
+| `cargo test` | 146 tests réussis, sous Windows et sous Linux |
 | `cargo run -q -p nova -- run examples/tours.nova` | `42` |
+| `cargo run -q -p nova -- check examples/planning.nova` | `Aucune erreur dans examples/planning.nova et son module.` Rien n'est exécuté |
+| `py -3 outils/diagnostics.py --moteur target/release/nova.exe` | 622 programmes vérifiés avec `nova check --json`, 8 situations d'éditeur, 0 écart |
 | `cargo run -q -p nova -- run examples/premiers.nova` | Les nombres premiers de `2` à `29`, puis `10` |
 | `cargo run -q -p nova -- run examples/fonctions.nova` | `42`, puis `true` |
 | `cargo run -q -p nova -- run examples/durees.nova` | `12`, `40` et `20`, chacun sous son titre, puis trois fois `-1` sans mesure |
@@ -187,7 +191,7 @@ Sur une machine qui en a le droit, donc pas PC-A. Les commandes complètes sont 
 | `cargo run -q -p nova -- run --budget 38 examples/compte-a-rebours.nova` | `3`, `2`, `1`, puis `erreur[B301]` en `2:1`, code 4. Avec 39 étapes, aucune erreur |
 | `py -3 outils/image.py --construire` | `deux constructions comparées, 0 écart(s)` |
 | `python3 outils/demarrer.py --demarrer` (Linux) | `origin : RÉUSSI`, `panique : PANIQUE`, `vide : DÉLAI DÉPASSÉ`, 0 écart |
-| `python3 outils/integration.py --moteur target/release/nova` (Linux) | 15 programmes, 0 écart |
+| `python3 outils/integration.py --moteur target/release/nova` (Linux) | 17 programmes, 0 écart |
 
 ### Lire la validation automatique
 
