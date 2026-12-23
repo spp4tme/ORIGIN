@@ -4,7 +4,7 @@ Cible : AUCUNE
 
 ## Session S02, PC-B, branche `main`
 
-La liste « Suite retenue le 2026-12-23 », dans [TACHES](TACHES.md), est terminée. Chaque lot est testé sur PC-B et sur GitHub, dernière exécution lue : n°36. Rien n'est en attente dans le dossier.
+La liste « Suite retenue le 2026-12-23 », dans [TACHES](TACHES.md), est terminée. Chaque lot est testé sur PC-B et sur GitHub, dernière exécution lue : n°39. Rien n'est en attente dans le dossier.
 
 **Prochain geste.** Fiche V-09 de [VALIDATION_MAISON](VALIDATION_MAISON.md), au vrai clavier : `.\ORIGIN.cmd`, puis `.\ORIGIN.cmd --demo`. Attendu : les réponses du tableau de la fiche, puis de celui de [DEMOS](DEMOS.md). C'est le dernier contrôle que GitHub ne peut pas faire.
 

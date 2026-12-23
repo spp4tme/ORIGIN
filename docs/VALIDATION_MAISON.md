@@ -11,7 +11,7 @@ GitHub exécute ces fiches à chaque envoi de code (D-018), sauf le vrai clavier
 | V-08, NOVA dans le noyau | - | Réussi | Réussi avec le témoin | Réussi |
 | V-09, ORIGIN OS dans une fenêtre | Outils absents nommés | Réussi, sans fenêtre | Réussi, sauf un vrai clavier | Réussi, sauf un vrai clavier |
 
-Dernier résultat lu : [exécution n°36](https://github.com/spp4tme/ORIGIN/actions/runs/51288446602), 2026-12-23. Pour connaître le plus récent :
+Dernier résultat lu : [exécution n°39](https://github.com/spp4tme/ORIGIN/actions/runs/51290478197), 2026-12-23. Pour connaître le plus récent :
 
 ```powershell
 py -3 outils/validation.py
@@ -689,7 +689,7 @@ cargo test -p nova nom_du_test -- --nocapture
 
 Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat attendu.
 
-### Sur GitHub, cochée d'après l'exécution n°36
+### Sur GitHub, cochée d'après l'exécution n°39
 
 - [x] **V-01, premier calcul** (NOVA-02). Débloque V-02.
   - [x] Bibliothèque : 14 tests

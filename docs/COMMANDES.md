@@ -217,7 +217,7 @@ Le même résultat se lit depuis le terminal, sans compte :
 py -3 outils/validation.py --attendre
 ```
 
-Résultat de référence : `Exécution n°7, commit fbcf70b : RÉUSSIE`, code 0. Code 1 : échec, avec les messages de l'étape fautive. Code 2 : résultat inconnu, par exemple si GitHub est injoignable. `--detail` ajoute les traces de chaque étape. Sans compte, GitHub accorde 60 lectures par heure et un appel en demande cinq.
+Résultat de référence : `Exécution n°7, commit fbcf70b : RÉUSSIE`, code 0. Code 1 : échec, avec les messages de l'étape fautive. Code 2 : résultat inconnu, par exemple si GitHub est injoignable. `--detail` ajoute les traces de chaque étape. Sans compte, GitHub accorde 60 lectures par heure. Un appel en demande six au plus, et `--attendre` une de plus par minute. Une fois la limite atteinte, la réponse donne l'heure à laquelle réessayer.
 
 C'est la seule façon d'exécuter `nova` depuis PC-A.
 

@@ -672,3 +672,10 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - `examples/demonstration/GUIDE.txt` dit quoi faire quand Python est installé sans la commande `py` : `python examples/maintenance/simuler.py` donne la même réponse, essayé sur PC-B.
 - `py -3 outils/dossier.py --essai` : 14 fichiers, 7 commandes du guide, 3 changements, 0 écart.
 - Prochain geste : lire l'exécution de ce commit, elle remplace celles de `81a0e55` et `dc689b2`.
+
+### 2026-12-23 09:02 UTC | S02 | Exécution n°39 réussie, mission terminée
+
+- [Exécution n°39](https://github.com/spp4tme/ORIGIN/actions/runs/51290478197) du commit `59ffb94` : RÉUSSIE sous Windows et Linux. Elle couvre aussi `81a0e55` et `dc689b2`, dont les exécutions n'ont pas été lues.
+- Les douze résultats du travail Windows sont tous lisibles avec `--detail`, V-16 compris : 7 commandes du guide, 3 changements, 0 écart. Le titre d'une annotation partagée ne montre que son premier nom, chaque texte garde le sien.
+- `target/demonstration` est reconstruit sur PC-B depuis `59ffb94`.
+- La liste du 23 décembre est terminée, aucune tâche n'est ouverte. Prochain geste : fiche V-09 au vrai clavier, par Anthony, puis choix d'une cible dans [REPRISE](REPRISE.md).
