@@ -1,0 +1,6 @@
+let t = [1];
+let mut i = 0;
+while i < t.length && t[i] > 0 {
+    i = i + 1;
+}
+print(i);

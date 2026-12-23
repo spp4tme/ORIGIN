@@ -1,7 +1,7 @@
 """Témoin des tâches d'ORIGIN OS : plusieurs programmes NOVA à la fois.
 
 Une tâche écrit quand elle veut, entre les lignes de l'utilisateur. Ce témoin range ces lignes
-par numéro de tâche, puis les compare à ce que le témoin NVC-3 affiche en autant d'étapes :
+par numéro de tâche, puis les compare à ce que le témoin NVC-4 affiche en autant d'étapes :
 l'ordre entre deux tâches est libre, celui de chacune ne l'est pas. Python 3.8+, bibliothèque
 standard. Utilisé par outils/demarrer.py.
 
@@ -16,7 +16,9 @@ import separation
 import session as terminal
 from session import AUCUNE_TACHE, CONSEIL, DE_TROP, INCONNU, SANS_NOM, VERSION, grouper, temoigner
 
-CAPACITE, TRANCHE = 8, 1000  # tâches à la fois, étapes d'un tour
+CAPACITE = 8  # tâches à la fois
+TOUR, TRANCHE = 10_000, 1000  # étapes d'un tour, dans runner/src/lib.rs puis dans le noyau de papier
+PERTE = 0.1  # part des tours qu'une tâche peut perdre : l'horloge en coupe un quand l'hôte suspend la machine
 KIO = 40  # mémoire d'une tâche, pour un programme de 4 Kio au plus
 CADENCE = 25  # lignes par seconde et par tâche, au plus
 PATIENCE = 1  # secondes au plus entre Entrée et l'invite suivante
@@ -90,14 +92,15 @@ class Session(terminal.Session):
         return dict(zip(sorted(self.actives), map(int, etapes)))
 
     def progresser(self, action, minimum=TRANCHE):
-        """Les tâches qui calculent sans rien afficher avancent pendant une action, toutes d'autant de tours."""
+        """Les tâches qui calculent sans rien afficher avancent pendant une action, toutes d'autant ou presque."""
         avant = self.relever()
         action()
         apres = self.relever()
         gains = {numero: apres[numero] - etapes for numero, etapes in avant.items() if self.noms[numero] == "sans-fin"}
-        if min(gains.values()) < minimum or max(gains.values()) - min(gains.values()) > TRANCHE:
+        moins, plus = min(gains.values()), max(gains.values())
+        if moins < minimum or plus - moins > max(TOUR, PERTE * plus):
             self.ecarts.append("étapes gagnées par chaque tâche : %s, au moins %d attendues" % (gains, minimum))
-        return min(gains.values())
+        return moins
 
     def peser(self, attendue=None):
         """Vérifie la mémoire prise par les tâches, et rend celle qui reste."""
@@ -143,16 +146,16 @@ class Session(terminal.Session):
             fichier, montrees = self.fichiers[self.noms[numero]], len(lignes) - 1
             arret = re.fullmatch(r"Interrompu\. Étapes : ([\d ]+)\.", lignes[-1])
             if numero in self.actives:  # la machine a redémarré avant sa fin
-                suite = temoigner(fichier, HORIZON)[2][:montrees]
+                suite = map(re.escape, temoigner(fichier, HORIZON)[2][:montrees])
             elif arret:
                 etapes = int(arret.group(1).replace(" ", ""))
                 muette = montrees == 1 and self.noms[numero] == "sans-fin"  # elle n'affiche jamais rien
-                suite = [*(() if muette else temoigner(fichier, etapes)[2]), re.escape(lignes[-1])]
+                suite = map(re.escape, (*(() if muette else temoigner(fichier, etapes)[2]), lignes[-1]))
             else:
                 suite = self.prevoir(fichier)
-            if not self.conforme(lignes, [r"Lancé\.", *suite]):
-                self.ecarts.append("tâche %d, %s\n%s" % (
-                    numero, self.noms[numero], self.expliquer(lignes, [r"Lancé\.", *suite])))
+            prevues = [r"Lancé\.", *suite]
+            if not self.conforme(lignes, prevues):
+                self.ecarts.append("tâche %d, %s\n%s" % (numero, self.noms[numero], self.expliquer(lignes, prevues)))
         return self.reprendre()
 
     def reprendre(self):
@@ -193,11 +196,12 @@ def verifier_taches(pilote, Session=Session):
     # À côté d'elles, deux calculs finissent, un programme échoue, et un long calcul occupe le premier plan.
     session.attendre_fin(session.lancer("somme"))
     session.attendre_fin(session.lancer("jumeaux"))  # interrompu dans ses fonctions, il doit y revenir
+    session.attendre_fin(session.lancer("textes"))  # accents, ligne vide, signes qui imitent un ordre
     session.executer("tours", fichiers["tours"])
     session.attendre_fin(session.lancer("division"))
     session.attendre_fin(session.lancer("abime"))
     longueur = temoigner(fichiers["patience"])[3]
-    session.progresser(lambda: session.executer("patience", fichiers["patience"]), longueur // TRANCHE * TRANCHE)
+    session.progresser(lambda: session.executer("patience", fichiers["patience"]), (1 - PERTE) * longueur)
 
     # Une ligne corrigée au milieu, pendant qu'une tâche écrit.
     bavard = session.lancer("bavard")
@@ -377,7 +381,7 @@ def clair(motif):
 
 
 class Tache:
-    """Programme du témoin NVC-3, qui avance par tranches."""
+    """Programme du témoin NVC-4, qui avance par tranches."""
 
     def __init__(self, nom, fichier):
         self.nom, self.etapes, self.montrees, self.attend = nom, 0, 0, False
@@ -466,7 +470,7 @@ class Papier(terminal.Papier):
             tache.attend = False
         if self.defaut == "une valeur fausse" and texte == "50005000":
             return ["50005001"]
-        return [texte] if texte else []
+        return [] if texte is None else [texte]
 
     # Le terminal
 
@@ -540,7 +544,7 @@ class Papier(terminal.Papier):
             self.temps += 1500 * (self.defaut == "une invite lente")
             self.texte += "Démarré depuis %d s\n" % self.heure()
         elif commande == "version":
-            self.texte += "ORIGIN OS 0.1.0, noyau x86-64\nNOVA, bytecode NVC de version 1 à 3\n"
+            self.texte += "ORIGIN OS 0.1.0, noyau x86-64\nNOVA, bytecode NVC de version 1 à 4\n"
         elif commande == "programs":
             largeur = max(map(len, self.fichiers))
             self.texte += "".join("  %s\x1b[%dG%9d octets\n" % (nom, 3 + largeur, len(fichier))

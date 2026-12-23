@@ -1,0 +1,166 @@
+cas	resultat	position	sortie	etapes	intention
+exemple-du-contrat	ok	-	Durée la plus longue, en minutes :\n19\n	83	Exemple du contrat, 83 étapes
+texte-simple	ok	-	Bonjour\n	2	Un texte calculé, une tranche affichée
+texte-vide	ok	-	\n	2	Une ligne vide, une étape au moins
+texte-accentue	ok	-	Vérifié à Noël : œuvre reçue, 12 €\n	4	42 octets, donc trois tranches
+texte-echappements	ok	-	un "mot" et C:\\dossier\n	3	Guillemets et barre oblique inverse
+texte-avec-des-barres-de-commentaire	ok	-	a // b\n	2	Un commentaire ne commence pas dans un texte
+commentaire-apres-un-texte	ok	-	a\n	2	Un texte ne commence pas dans un commentaire
+guillemet-dans-un-commentaire	ok	-	1\n	2	Un guillemet seul y est permis
+texte-qui-ressemble-a-du-code	ok	-	1); print(2\n	2	Un texte n'est jamais du code
+texte-qui-imite-un-ordre-de-terminal	ok	-	[31m[2Jorigin> shutdown\n	3	Sans le signe d'échappement, ce ne sont que des lettres
+longueurs-d-un-texte	ok	-	5\n3\n	8	Un accent occupe deux octets et reste un caractère
+longueurs-accent-separe	ok	-	3\n2\nfalse\n	12	Même aspect, autres octets : ce n'est pas le même texte
+longueurs-caractere-a-quatre-octets	ok	-	4\n1\n	6	Un caractère Unicode n'est pas une unité UTF-16
+longueurs-du-texte-vide	ok	-	0\n	6	Zéro octet, zéro caractère
+longueur-apres-echappement	ok	-	2\n	3	La valeur compte, pas son écriture
+textes-egaux	ok	-	true\nfalse\ntrue\ntrue\n	18	Une étape par comparaison
+texte-et-condition	ok	-	on demarre\n	9	Un texte choisit une branche
+texte-modifiable	ok	-	b\n	6	La variable change, pas le texte
+textes-et-fonctions	ok	-	oui\nnon\n	16	Une fonction rend un texte
+texte-en-argument	ok	-	4\n	6	Une fonction reçoit un texte
+texte-de-256-octets	ok	-	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n	17	Dernière longueur acceptée, seize tranches
+texte-de-257-octets	N207	1:7	-	-	Un octet de trop
+texte-accentue-trop-long	N207	1:7	-	-	129 caractères, mais 257 octets
+texte-de-256-octets-avec-echappement	ok	-	256\n	3	La longueur se compte après remplacement
+affichage-de-16-et-17-octets	ok	-	0123456789abcdef\n0123456789abcdefg\n	5	Une tranche, puis deux
+affichages-melanges	ok	-	a\n1\ntrue\nb\n	8	Les trois types s'affichent dans l'ordre
+noms-non-reserves	ok	-	10\n	16	Ces mots restent des noms permis
+texte-non-ferme	N205	1:7	-	-	Un texte tient sur une ligne
+texte-non-ferme-en-fin-de-fichier	N205	1:7	-	-	Fin du fichier
+texte-non-ferme-ligne-windows	N205	1:7	-	-	CR LF termine aussi la ligne
+texte-retour-chariot-seul	N201	1:9	-	-	Un CR isolé n'est pas une fin de ligne
+texte-tabulation	N201	1:9	-	-	Une tabulation déplacerait la suite de la ligne
+texte-echappement-de-terminal	N201	1:8	-	-	Aucun ordre pour le terminal
+texte-caractere-nul	N201	1:9	-	-	Caractère de commande
+texte-commande-sur-un-signe	N201	1:8	-	-	U+009B vaut à lui seul un ordre de terminal
+texte-marque-de-direction	N201	1:9	-	-	Ce qu'on lit doit être ce qui s'exécute
+texte-separateur-de-ligne	N201	1:9	-	-	Séparateur de ligne Unicode
+texte-echappement-inconnu	N206	1:9	-	-	Seuls \" et \\ existent
+texte-barre-en-fin-de-ligne	N206	1:9	-	-	La barre ne prolonge pas la ligne
+texte-barre-avant-le-guillemet	N205	1:7	-	-	Ce guillemet fait partie du texte
+texte-barre-puis-tabulation	N206	1:9	-	-	La première faute en partant de la gauche
+texte-tabulation-puis-barre	N201	1:9	-	-	De même dans l'autre sens
+texte-trop-long-et-fautif	N206	1:308	-	-	La longueur se contrôle à la fin du texte
+texte-trop-long-non-ferme	N205	1:7	-	-	Le guillemet manque d'abord
+guillemets-simples	N201	1:7	-	-	Seuls les guillemets droits doubles existent
+texte-fautif-apres-la-syntaxe	N205	2:7	-	-	Tous les jetons sont lus d'abord
+textes-assembles	N405	1:11	-	-	Les textes ne s'assemblent pas
+texte-et-nombre-compares	N405	1:11	-	-	Aucune conversion
+textes-ordonnes	N405	1:11	-	-	Aucun ordre entre les textes
+texte-comme-condition	N405	1:1	-	-	Une condition est un booléen
+texte-oppose	N405	1:7	-	-	Un signe attend un entier
+texte-dans-un-entier	N405	2:1	-	-	Une variable garde son type
+texte-pour-un-parametre-entier	N405	2:9	-	-	Premier jeton de l'argument
+entier-pour-un-resultat-texte	N405	1:18	-	-	Signalé au return
+texte-seul	N301	1:1	-	-	Un texte n'est pas une instruction
+deux-textes-de-suite	N302	1:10	-	-	Deux jetons, sans rien entre eux
+mesure-inconnue	N309	1:11	-	-	bytes, chars ou length
+nombre-a-virgule	N309	1:9	-	-	NOVA n'a que des entiers
+point-sans-mot	N309	1:11	-	-	Le jeton rencontré est la parenthèse
+point-en-fin-de-fichier	N309	1:13	-	-	Point d'insertion en fin de fichier
+mesure-d-un-entier	N405	2:9	-	-	Un entier n'a pas de longueur
+length-d-un-texte	N405	1:13	-	-	Un texte a deux longueurs, il faut choisir
+bytes-d-un-tableau	N405	1:11	-	-	Un tableau compte ses cases
+mesure-d-un-nom-inconnu	N401	1:7	-	-	Le nom avant le mot
+mesure-affectee	N302	2:2	-	-	Après un nom, = ou un crochet
+point-en-tete	N301	1:1	-	-	Un point ne commence rien
+tableau-simple	ok	-	10\n30\n3\n	19	Première case, dernière case, longueur
+tableau-rempli	ok	-	7\n4\n	14	Une étape par case remplie
+remplissage-calcule-une-fois	ok	-	12\n	16	Le calcul n'est pas refait pour chaque case
+tableau-vide	ok	-	0\n	6	Un tableau vide a un type et une longueur
+tableau-vide-lu	N503	2:9	-	6	Il n'a pas de première case
+case-modifiee	ok	-	7\n2\n	22	Une seule case change
+tableau-de-booleens	ok	-	false\n1\n	18	Une case sert de condition
+tableau-de-textes	ok	-	mardi\n5\ntrue\n	21	Un point après un crochet
+indice-egal-a-la-longueur	N503	2:9	-	9	Un de trop
+indice-negatif	N503	2:9	-	10	On ne compte pas depuis la fin
+indice-calcule	N503	3:9	-	13	Signalé au premier jeton de l'indice
+indice-entre-parentheses	N503	2:9	-	7	La parenthèse est ce premier jeton
+ecriture-hors-du-tableau	N503	2:3	-	8	Un tableau ne grandit pas
+ecriture-dans-un-tableau-vide	N503	2:3	-	7	Aucune case à remplacer
+valeur-avant-la-case	N502	2:10	-	9	La case est cherchée en dernier
+indice-avant-la-valeur	N502	2:5	-	8	L'indice est calculé d'abord
+premiere-case-en-echec	N502	1:12	-	3	De gauche à droite
+seconde-case-en-echec	N502	1:15	-	5	La première est déjà rangée
+tableau-en-argument	ok	-	20\n3\n0\n	133	La même fonction pour toutes les longueurs
+tableau-partage-entre-deux-appels	ok	-	1\n9\n	24	La fonction voit le tableau tel qu'il est à cet instant
+tableau-local-a-une-fonction	ok	-	1\n1\n	58	Rien ne reste d'un appel au suivant
+tableau-rempli-a-chaque-tour	ok	-	1\n1\n1\n	108	Les mêmes cases, remplies à nouveau
+tableau-dans-une-case	ok	-	5\n7\n	23	Deux tableaux en construction à la fois
+deux-tableaux-dans-un-appel	ok	-	5\n	16	Chacun a ses cases
+tableau-lu-aussitot	ok	-	8\n	10	Un crochet après un tableau
+signe-devant-une-case	ok	-	-5\nfalse\n	18	Le crochet passe avant le signe
+case-dans-un-calcul	ok	-	9\n	18	Une case est une valeur comme une autre
+indices-l-un-dans-l-autre	ok	-	0\n	16	L'indice vient du tableau lui-même
+mesure-d-un-resultat	ok	-	4\n	5	Un point après un appel
+tableau-entre-parentheses	ok	-	2\n	10	Les parenthèses ne changent rien
+condition-qui-protege-la-case	ok	-	1\n	30	La case absente n'est jamais lue
+tri-par-selection	ok	-	1\n3\n5\n9\n	287	Un vrai travail sur place
+durees-de-reponse	ok	-	Durées de réponse, en minutes\nMinimum\n12\nMaximum\n40\nMoyenne entière\n20\nSans mesure\n-1\n-1\n-1\n	339	La démonstration demandée, tableau vide compris
+mille-vingt-trois-cases	ok	-	1023\n	1029	Toutes les places, nom compris
+mille-vingt-quatre-cases	N403	1:9	-	-	Le nom occupe déjà une place
+tableau-sans-nom-au-maximum	ok	-	1024\n	1028	Sans nom, une place de plus
+tableau-sans-nom-trop-grand	N403	1:7	-	-	Une case de trop
+places-partagees	ok	-	3\n	1036	Deux tableaux remplissent exactement la mémoire
+place-en-trop-pour-un-nom	N403	3:5	-	-	Une variable de trop
+places-d-un-bloc-ferme	N403	4:9	-	-	Un bloc fermé garde ses places
+places-d-une-fonction	N403	6:9	-	-	Une fonction jamais appelée aussi
+tableau-sans-emploi	ok	-	-	6	Il est rempli quand même
+copie-case-par-case	ok	-	4\n14\n	66	Une copie s'écrit, son coût se voit
+debordement-dans-une-case	N501	1:30	-	3	Position de l'opérateur
+cases-booleennes-modifiees	ok	-	true\n	17	Le reste du tableau ne change pas
+crochets-vides	N303	1:10	-	-	Rien n'indique le type des cases
+cases-de-types-differents	N405	1:13	-	-	Le type de la première décide
+cases-texte-et-nombre	N405	1:15	-	-	De même pour un texte
+tableau-de-tableaux	N405	1:10	-	-	Un tableau n'en contient pas d'autre
+tableau-rempli-d-un-tableau	N405	1:10	-	-	De même en remplissant
+virgule-finale-dans-un-tableau	N303	1:15	-	-	Pas de virgule après la dernière
+nombre-de-cases-calcule	N310	2:13	-	-	La mémoire se réserve avant l'exécution
+nombre-de-cases-negatif	N310	1:13	-	-	Des chiffres seulement
+nombre-de-cases-absent	N310	1:13	-	-	Le jeton rencontré est le crochet
+nombre-de-cases-mal-ecrit	N202	1:13	-	-	Un entier comme les autres
+nombre-de-cases-immense	N403	1:9	-	-	Refusé sans rien réserver
+nombre-de-cases-hors-des-entiers	N203	1:13	-	-	Trop grand pour un entier
+crochet-non-ferme	N302	1:14	-	-	Une liste ne se termine pas par un nombre
+crochet-non-ferme-en-fin-de-fichier	N302	1:11	-	-	Fin du fichier
+remplissage-non-ferme	N302	1:14	-	-	] attendu après le nombre
+indice-absent	N303	2:9	-	-	Expression attendue
+indice-non-ferme	N302	2:10	-	-	] attendu après l'indice
+indice-booleen	N405	2:9	-	-	Un indice est un entier
+crochet-apres-un-entier	N405	2:8	-	-	Signalé au crochet
+crochet-apres-un-texte	N405	1:12	-	-	On ne lit pas un caractère
+crochet-apres-une-case	N405	2:11	-	-	Une case n'est pas un tableau
+indice-inconnu-avant-le-type	N401	2:9	-	-	Le contenu de l'indice d'abord
+tableau-copie	N405	2:5	-	-	Un tableau entier ne se copie pas
+tableau-affecte	N405	2:1	-	-	Il ne se remplace pas non plus
+tableau-fixe-affecte	N404	2:1	-	-	N404 passe avant
+tableau-affiche	N405	2:1	-	-	Signalé au print
+tableau-ecrit-puis-affiche	N405	1:1	-	-	De même sans nom
+tableaux-compares	N405	2:9	-	-	Signalé à l'opérateur
+tableau-comme-condition	N405	2:1	-	-	Une condition est un booléen
+tableau-rendu	N405	1:25	-	-	Signalé au return
+resultat-tableau	N308	1:11	-	-	Une fonction ne rend pas de tableau
+type-vide	N308	1:10	-	-	Le type des cases manque
+type-de-tableaux	N308	1:10	-	-	Pas de tableau de tableaux
+type-non-ferme	N302	1:13	-	-	] attendu après le type
+tableau-d-un-autre-type	N405	2:9	-	-	Le type des cases compte
+entier-pour-un-tableau	N405	2:9	-	-	Premier jeton de l'argument
+tableau-pour-un-entier	N405	2:9	-	-	Ce jeton est le crochet
+case-d-un-tableau-fixe	N404	2:1	-	-	Il manque mut
+case-d-un-parametre	N404	2:5	-	-	Une fonction ne change pas ce qu'elle reçoit
+case-d-un-nom-inconnu	N401	1:1	-	-	Le nom d'abord
+case-d-une-fonction	N406	2:1	-	-	Une fonction n'est pas un tableau
+case-d-un-entier	N405	2:1	-	-	Signalé au nom affecté
+case-d-un-entier-fixe	N404	2:1	-	-	N404 passe avant le type
+case-indice-avant-la-valeur	N405	2:3	-	-	Le type de l'indice d'abord
+case-valeur-du-mauvais-type	N405	2:1	-	-	Signalé au nom affecté
+case-indice-inconnu	N401	2:3	-	-	De gauche à droite
+case-sans-egal	N302	2:5	-	-	Une case seule n'est pas une instruction
+case-d-une-case	N302	2:5	-	-	Un seul crochet à gauche de =
+places-avant-le-contenu	N403	1:9	-	-	La place manque avant même de lire la case
+nom-avant-le-tableau	N402	2:5	-	-	Le nom déclaré d'abord
+tableau-seul	N301	1:1	-	-	Un tableau n'est pas une instruction
+fonction-avec-un-indice	N406	2:7	-	-	Fonction employée sans appel
+tableau-lu-dans-son-ecriture	N401	1:13	-	-	Il n'existe pas encore
+cases-de-types-compares	N405	3:12	-	-	Le type vient du tableau

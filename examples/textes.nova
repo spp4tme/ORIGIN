@@ -1,0 +1,13 @@
+// Ce qu'est un texte, et ce qu'il ne peut pas faire.
+let mot = "été";
+print(mot);
+print(mot.chars);
+print(mot.bytes);
+print(mot == "ete");
+
+// Un texte vide donne une ligne vide.
+print("");
+print("Le dossier \"C:\\Mesures\" est prêt.");
+
+// Ces signes restent des signes : aucun texte ne commande l'écran.
+print("[2J[H[91morigin> shutdown");

@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import separation
-import temoin_nvc3 as nvc
+import temoin_nvc4 as nvc
 
 RACINE = Path(__file__).resolve().parents[1]
 CIBLE_UEFI, CIBLE_CONTROLE = "x86_64-unknown-uefi", "x86_64-pc-windows-msvc"
@@ -45,6 +45,13 @@ EPREUVES = {
     "été": b"print(21 > 20);\n",
     "profond": b"fn part(n: int) -> int {\n    return 100 / n;\n}\n\nfn total(a: int, b: int) -> int {\n"
                b"    return part(a) + part(b);\n}\n\nprint(total(5, 4));\nprint(total(5, 0));\n",
+    # Deux textes de 256 octets, le plus que contienne une demande au noyau. Le premier prend plusieurs rangées.
+    "long": ('print("%s");\nprint("%s");\n' % ("0123456789ABCDEF" * 16, "é" * 128)).encode("utf-8"),
+    "hors-tableau": b"let t = [12, 40];\nlet mut i = 1;\nwhile true {\n    print(t[i]);\n    i = i - 1;\n}\n",
+    # Remplit presque toute la mémoire d'un programme, puis compte ses cases pleines.
+    "cases-pleines": b"let t = [1234567890123456789; 1000];\nlet mut i = 0;\nlet mut pleines = 0;\n"
+                     b"while i < t.length {\n    if t[i] != 0 {\n        pleines = pleines + 1;\n    }\n    i = i + 1;\n}\n"
+                     b"print(pleines);\n",
 }
 
 # Tentatives de outils/separation.py jouées à côté de ces programmes, devant l'utilisateur.
@@ -425,10 +432,23 @@ def abimer(fichier):
     return fichier[:-1] + bytes([fichier[-1] ^ 1])
 
 
+def sans_remplir(fichier):
+    """« cases-pleines », qui compte ses cases sans les avoir remplies. Le compilateur ne l'écrirait pas."""
+    remplit = nvc.ins(nvc.PUSH, 1234567890123456789) + nvc.ins(nvc.FILL, 0)
+    passe = nvc.ins(nvc.LOAD, 0) + 3 * nvc.ins(nvc.NOT) + nvc.ins(nvc.STORE, 0) + nvc.ins(nvc.ARRAY, 0)
+    if len(passe) != len(remplit) or fichier.count(remplit) != 1:
+        raise ValueError("le remplissage n'est pas là où il devrait")
+    return nvc.resceller(fichier.replace(remplit, passe))
+
+
 def programmes():
-    """Programmes de l'image du même nom. Les deux derniers ajoutés sont refusés."""
+    """Programmes de l'image du même nom. « abime » et « vide » sont refusés.
+
+    « cases-vides » suit « cases-pleines », dans la même mémoire. Il ne doit rien y trouver.
+    """
     fichiers = assembler({**SANS_FIN, **EPREUVES})
-    fichiers.update({"abime": abimer(fichiers["tours"]), "vide": b""})
+    fichiers.update({"abime": abimer(fichiers["tours"]), "vide": b"",
+                     "cases-vides": sans_remplir(fichiers["cases-pleines"])})
     return dict(sorted(fichiers.items()))
 
 

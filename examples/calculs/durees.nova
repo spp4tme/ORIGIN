@@ -1,0 +1,58 @@
+// Durées de réponse d'un service, en minutes. Sans aucune mesure, un nombre vaut -1 : une durée
+// n'est jamais négative.
+//
+//   nova call examples/calculs/durees.nova moyenne "[12, 19, 17, 40, 12]"
+
+fn minimum(durees: [int]) -> int {
+    if durees.length == 0 {
+        return -1;
+    }
+    let mut trouvee = durees[0];
+    let mut i = 1;
+    while i < durees.length {
+        if durees[i] < trouvee {
+            trouvee = durees[i];
+        }
+        i = i + 1;
+    }
+    return trouvee;
+}
+
+fn maximum(durees: [int]) -> int {
+    if durees.length == 0 {
+        return -1;
+    }
+    let mut trouvee = durees[0];
+    let mut i = 1;
+    while i < durees.length {
+        if durees[i] > trouvee {
+            trouvee = durees[i];
+        }
+        i = i + 1;
+    }
+    return trouvee;
+}
+
+fn moyenne(durees: [int]) -> int {
+    if durees.length == 0 {
+        return -1;
+    }
+    let mut total = 0;
+    let mut i = 0;
+    while i < durees.length {
+        total = total + durees[i];
+        i = i + 1;
+    }
+    return total / durees.length;
+}
+
+// Compare la plus longue à une limite, égalité comprise.
+fn engagement(durees: [int], limite: int) -> text {
+    if durees.length == 0 {
+        return "aucune mesure";
+    }
+    if maximum(durees) <= limite {
+        return "tenu";
+    }
+    return "dépassé";
+}

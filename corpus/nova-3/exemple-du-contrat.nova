@@ -1,0 +1,15 @@
+fn plus_longue(durees: [int]) -> int {
+    let mut trouvee = -1;
+    let mut i = 0;
+    while i < durees.length {
+        if durees[i] > trouvee {
+            trouvee = durees[i];
+        }
+        i = i + 1;
+    }
+    return trouvee;
+}
+
+let durees = [12, 19, 17];
+print("Durée la plus longue, en minutes :");
+print(plus_longue(durees));

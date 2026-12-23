@@ -4,6 +4,7 @@ mod common;
 
 use std::ffi::OsStr;
 use std::fs;
+use std::path::Path;
 use std::process::Output;
 
 use common::{nova, project, stderr, write_temporary};
@@ -82,6 +83,11 @@ fn functions_run_from_a_real_file() {
             "jumeaux",
             "3\n5\n11\n17\n29\n41\n59\n71\n101\n107\n137\n149\n179\n191\n197\n",
         ),
+        (
+            "durees",
+            "Durées de réponse, en minutes\nMinimum\n12\nMaximum\n40\nMoyenne entière\n20\n\
+             Sans mesure\n-1\n-1\n-1\n",
+        ),
     ] {
         let example = project(&format!("examples/{name}.nova"));
         let output = nova(&["run".as_ref(), example.as_os_str()]);
@@ -94,7 +100,10 @@ fn functions_run_from_a_real_file() {
 }
 
 fn call(request: &[&str]) -> Output {
-    let library = project("examples/calculs/deploiement.nova");
+    call_in(&project("examples/calculs/deploiement.nova"), request)
+}
+
+fn call_in(library: &Path, request: &[&str]) -> Output {
     let mut arguments = vec!["call".as_ref(), library.as_os_str()];
     arguments.extend(request.iter().map(AsRef::<OsStr>::as_ref));
     nova(&arguments)
@@ -145,6 +154,125 @@ fn a_failed_call_tells_whose_fault_it_is() {
         "{message}"
     );
     assert_eq!(output.status.code(), Some(1));
+}
+
+#[test]
+fn a_call_receives_arrays() {
+    let library = project("examples/calculs/durees.nova");
+    let measures = "[12, 19, 17, 40, 12]";
+    for (request, expected) in [
+        (&["minimum", measures][..], "12\n"),
+        (&["maximum", measures], "40\n"),
+        (&["moyenne", measures], "20\n"),
+        (&["moyenne", "[]"], "-1\n"),
+        (
+            &["moyenne", "[ -9223372036854775808 ]"],
+            "-9223372036854775808\n",
+        ),
+        (&["engagement", measures, "40"], "tenu\n"),
+        (&["engagement", measures, "39"], "dépassé\n"),
+    ] {
+        let output = call_in(&library, request);
+        assert_eq!(stderr(&output), "", "{request:?}");
+        assert_eq!(output.stdout, expected.as_bytes(), "{request:?}");
+        assert_eq!(output.status.code(), Some(0), "{request:?}");
+    }
+    // Les variables et les paramètres du fichier occupent déjà 11 places.
+    let long = |cells: usize| format!("[1{}]", ",1".repeat(cells - 1));
+    let (full, more) = (long(1_013), long(1_014));
+    assert_eq!(call_in(&library, &["moyenne", &full]).stdout, b"1\n");
+    for (value, expected) in [
+        (
+            "12",
+            "erreur[N606]: « durees » est un tableau d'entiers, pas un entier",
+        ),
+        (
+            "[1, true]",
+            "erreur[N606]: « durees » est un tableau d'entiers, une de",
+        ),
+        ("[1, 2", "erreur[N604]: "),
+        ("[1 2]", "erreur[N604]: "),
+        ("[1, 2,]", "erreur[N604]: "),
+        ("[1] ", "erreur[N604]: "),
+        ("[007]", "erreur[N604]: « 007 »"),
+        ("[\"1]", "erreur[N604]: "),
+        ("[9223372036854775808]", "erreur[N605]: "),
+        (&more, "erreur[N605]: 1014 valeurs"),
+    ] {
+        let output = call_in(&library, &["moyenne", value]);
+        let message = stderr(&output);
+        assert!(message.contains(expected), "{value} : {message}");
+        assert_eq!(output.stdout, b"", "{value}");
+        assert_eq!(output.status.code(), Some(2), "{value}");
+    }
+}
+
+/// Un texte donné devient une valeur, jamais une partie du programme.
+#[test]
+fn a_call_receives_texts() {
+    let source = "\
+fn same(a: text, b: text) -> text { return a; }
+fn is_known(a: text) -> bool { return a == \"été\"; }
+fn length(a: text) -> int { return a.bytes * 1000 + a.chars; }
+fn pick(names: [text], i: int) -> text { return names[i]; }
+";
+    let library = write_temporary("textes.nova", source.as_bytes());
+    let longest = "é".repeat(128);
+    for (request, expected) in [
+        (&["same", "a\"b\\c", ""][..], "a\"b\\c\n"),
+        (&["same", "-5", "true"], "-5\n"),
+        (&["same", "", "b"], "\n"),
+        (&["is_known", "été"], "true\n"),
+        (&["is_known", "\"été\""], "false\n"),
+        (&["length", &longest], "256128\n"),
+        (&["pick", r#"["a", "\"\\", "été" ]"#, "1"], "\"\\\n"),
+        (&["pick", r#"["a,]","b"]"#, "0"], "a,]\n"),
+    ] {
+        let output = call_in(&library, request);
+        assert_eq!(stderr(&output), "", "{request:?}");
+        assert_eq!(output.stdout, expected.as_bytes(), "{request:?}");
+        assert_eq!(output.status.code(), Some(0), "{request:?}");
+    }
+    let too_long = format!("{longest}a");
+    for (request, code, expected) in [
+        (&["same", "a\tb", ""][..], 2, "erreur[N604]: "),
+        (
+            &["same", "a\u{1b}[31mb", ""],
+            2,
+            "erreur[N604]: « a·[31mb »",
+        ),
+        (&["same", &too_long, ""], 2, "erreur[N605]: "),
+        (&["same", "a", "b", "c"], 2, "erreur[N603]: "),
+        (&["pick", "a", "0"], 2, "erreur[N604]: "),
+        (&["pick", "[été]", "0"], 2, "un texte garde ses guillemets"),
+        (&["pick", r#"["a", 1]"#, "0"], 2, "erreur[N606]: "),
+        (
+            &["pick", r#"["a"]"#, "1"],
+            4,
+            "textes.nova:4:55: erreur[N503]: ",
+        ),
+    ] {
+        let output = call_in(&library, request);
+        let message = stderr(&output);
+        assert!(message.contains(expected), "{request:?} : {message}");
+        assert_eq!(output.stdout, b"", "{request:?}");
+        assert_eq!(output.status.code(), Some(code), "{request:?}");
+    }
+    let output = call_in(&library, &["same", "é\"", ""]);
+    assert_eq!(output.stdout, "é\"\n".as_bytes());
+    let arguments = [
+        "call",
+        "--json",
+        library.to_str().expect("chemin"),
+        "same",
+        "é\"\\",
+        "",
+    ];
+    assert_eq!(
+        String::from_utf8_lossy(&nova(&arguments).stdout),
+        "{\"version\":1,\"verdict\":\"ok\",\"type\":\"text\",\"value\":\"\\u00e9\\\"\\\\\",\
+         \"steps\":3,\"error\":null}\n"
+    );
 }
 
 #[test]

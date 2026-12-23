@@ -2,37 +2,59 @@
 
 pub const SIGNATURE: [u8; 4] = *b"NVC\x1A";
 /// Version la plus récente. Les précédentes restent acceptées.
-pub const VERSION: u16 = 3;
-/// Version écrite quand le source ne contient aucune fonction : ses octets n'ont pas changé.
-pub const VERSION_WITHOUT_FUNCTIONS: u16 = 2;
+pub const VERSION: u16 = 4;
 
 pub const HEADER_BYTES: usize = 16;
 pub const POSITION_BYTES: usize = 12;
 pub const TARGET_BYTES: usize = 6;
-/// Le nombre de fonctions, puis chacune d'elles.
+/// Nombre d'entrées de chacune des tables qui suivent.
 pub const COUNT_BYTES: usize = 2;
 pub const FUNCTION_BYTES: usize = 12;
+/// Entrée d'un texte, sans ses octets, puis entrée d'un tableau.
+pub const TEXT_BYTES: usize = 4;
+pub const ARRAY_BYTES: usize = 2;
 pub const CHECKSUM_BYTES: usize = 4;
 
-pub const MAX_CODE_BYTES: usize = 327_680;
+pub const MAX_CODE_BYTES: usize = 330_752;
+/// La même borne avant la version 4.
+pub const MAX_CODE_BYTES_3: usize = 327_680;
 pub const MAX_POSITIONS: usize = 43_690;
 /// La même borne dans un fichier de version 1.
 pub const MAX_POSITIONS_1: usize = 32_768;
 pub const MAX_TARGETS: usize = u16::MAX as usize;
 pub const MAX_FUNCTIONS: usize = 2_978;
+pub const MAX_TEXTS: usize = 16_384;
+/// Octets de tous les textes, puis d'un seul.
+pub const MAX_TEXTS_BYTES: usize = u16::MAX as usize;
+pub const MAX_TEXT_BYTES: usize = 256;
+pub const MAX_ARRAYS: usize = 16_384;
 /// Au-delà, un fichier est refusé quel que soit son contenu.
 pub const MAX_FILE_BYTES: usize = HEADER_BYTES
     + MAX_CODE_BYTES
     + MAX_POSITIONS * POSITION_BYTES
     + MAX_TARGETS * TARGET_BYTES
-    + COUNT_BYTES
+    + 4 * COUNT_BYTES
     + MAX_FUNCTIONS * FUNCTION_BYTES
+    + MAX_TEXTS * TEXT_BYTES
+    + MAX_TEXTS_BYTES
+    + MAX_ARRAYS * ARRAY_BYTES
     + CHECKSUM_BYTES;
 
 pub const MAX_STACK: usize = 256;
+/// Places de la mémoire, partagées entre les variables et les cases des tableaux.
 pub const MAX_VARIABLES: usize = 1_024;
 /// Fonctions en cours à la fois.
 pub const MAX_CALLS: usize = 64;
+
+/// Nombre de 2 octets placé en `at`. L'appelant a déjà contrôlé la taille.
+pub(crate) fn read_u16(bytes: &[u8], at: usize) -> u16 {
+    u16::from_le_bytes([bytes[at], bytes[at + 1]])
+}
+
+/// De même, sur 4 octets.
+pub(crate) fn read_u32(bytes: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+}
 
 /// CRC-32, le même que dans PNG et ZIP.
 pub const fn checksum(bytes: &[u8]) -> u32 {

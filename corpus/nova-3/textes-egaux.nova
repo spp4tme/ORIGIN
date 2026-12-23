@@ -1,0 +1,5 @@
+let a = "oui";
+print(a == "oui");
+print(a == "non");
+print(a != "non");
+print("" == "");

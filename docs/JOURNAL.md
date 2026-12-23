@@ -533,3 +533,37 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - Un premier essai de cette copie avait échoué par ma faute : `tar` ne lit pas un chemin écrit à la façon de Windows.
 - Mesures dans [MESURES](MESURES.md).
 - **Prochain geste.** NOVA-12 : contrat des textes et des tableaux, `docs/NOVA-3.md`, avant tout code.
+
+### 2026-12-23 00:45 UTC | S02 | DEMO-01 validé ; NOVA-12, contrats et témoins des textes et des tableaux
+
+- [Exécution n°28](https://github.com/spp4tme/ORIGIN/actions/runs/51206506739), commit `1db1ccb` : RÉUSSIE. DEMO-01 passe à `VALIDE`.
+- **Contrats écrits avant tout code** : [NOVA-3](NOVA-3.md) pour le langage, [NVC-4](NVC-4.md) pour le bytecode, D-033 pour les choix. Une valeur n'est jamais une adresse : un texte et un tableau sont un numéro dans une table vérifiée.
+- **Témoins** : `outils/temoin_nova3.py` et `corpus/nova-3/`, 165 cas dont chaque attente, étapes comprises, a été calculée à la main. 0 écart au premier lancement. 384 anciens cas inchangés, 2 000 programmes NOVA-2 au hasard avec les mêmes étapes.
+- `outils/temoin_nvc4.py` et `corpus/nvc-4/` : 65 programmes valides, 56 fichiers invalides, 19 fabriqués, 989 programmes au hasard comparés à l'arbre étape par étape, 0 écart. Deux de mes attentes étaient fausses, des places mal comptées, corrigées après un nouveau calcul à la main.
+- Les témoins NOVA-1, NOVA-2, NVC-2 et NVC-3 ont reçu des points de prolongement. Mêmes corpus, mêmes programmes au hasard, mêmes résultats qu'avant.
+- **Reste.** Rust : `nova-vm`, `nova`, `runner`. Puis les outils, l'image et QEMU.
+- **Prochain geste.** `nova-vm/src/format.rs` : version 4, bornes et tables.
+
+### 2026-12-23 01:07 UTC | S02 | NOVA-12, textes et tableaux dans les moteurs Rust
+
+- `nova-vm` : version 4, tables vérifiées avant l'exécution (`nova-vm/src/tables.rs`), dix instructions de plus, refus B212 et B213, arrêts N503 et B302. `nova` : lecture des textes, tableaux, contrôles N205 à N207, N309 et N310, `nova call` avec des arguments de type `text` et tableau.
+- Le compilateur choisit la plus ancienne version qui connaît toutes les instructions du programme. Un source NOVA-2 donne donc les mêmes octets qu'avant.
+- `py -3 outils/temoin_nova3.py --comparer target/release/nova.exe` : 2 000 programmes, 0 écart au premier lancement. `py -3 outils/temoin_nvc4.py --comparer target/release/nova.exe --essais 500` : 0 écart, fichiers abîmés compris.
+- `cargo test --no-fail-fast` : deux essais de limites échouaient, leurs attentes étaient fausses. Corrigées, 15 sur 15.
+- **Coût évité.** Compter les étapes à chaque instruction ralentissait la machine d'environ 15 %. Le compte supplémentaire est réservé à `FILL` et `PRINTT` : durées de nouveau comparables à celles d'avant.
+- Exemple : `nova call examples/calculs/durees.nova moyenne "[12, 19, 17, 40, 12]"` donne 20.
+- **Reste.** `cargo test` entier après la dernière retouche, l'exécuteur, le noyau, les outils, QEMU, la CI.
+- **Prochain geste.** `py -3 outils/image.py --construire`, puis les outils qui importent `temoin_nova2` ou `temoin_nvc3`.
+
+### 2026-12-23 01:17 UTC | S02 | NOVA-12, textes et tableaux jusque dans ORIGIN OS
+
+- **Noyau.** Rien à changer dans `kernel` : le service d'affichage refusait déjà les signes de commande. `runner/src/lib.rs` affiche maintenant une ligne même quand le texte est vide.
+- **Taille.** Exécuteur 21 504 puis 30 208 octets, noyau inchangé à 281 088. Une tâche tient toujours dans 40 Kio.
+- **QEMU, PC-B.** 28 images : 27 conformes au premier passage. Dans `taches`, une boucle avait un tour de retard sur l'autre. Le noyau était juste : l'hôte avait suspendu la machine, l'horloge avait coupé un tour, comme le prévoit [SEPARATION](SEPARATION.md). Le témoin tolérait 1 000 étapes, l'ancienne taille d'un tour, au lieu de 10 000. Il admet maintenant un tour ou un dixième du gain. Son noyau de papier « une boucle délaissée » reste refusé. `taches`, `programmes`, `voisines` et `etroit` rejouées : 0 écart.
+- **Aucun reste d'une tâche à l'autre.** Dans l'image `programmes`, `cases-pleines` remplit 1 000 cases, puis `cases-vides`, un fichier fabriqué, compte les siennes sans les avoir remplies : 0.
+- **Hôte et noyau.** `py -3 outils/integration.py --moteur target/release/nova.exe` : 15 programmes, 0 écart, dont des accents, une ligne vide, des signes qui imitent un ordre d'écran, une case absente et un programme qui écrit les mêmes mots que le noyau.
+- **Lanceur.** `py -3 outils/ouvrir.py --essai` : images de 9 et 13 programmes, 0 écart.
+- `cargo test --no-fail-fast` : 136 réussis, 0 échec. Les deux comparaisons, `eve/banc.py --moteur` et `outils/deploiement.py --moteur` : 0 écart.
+- **À l'usage.** PowerShell 5.1 retire les guillemets d'un tableau de textes donné à `nova call`. Le message d'erreur le dit maintenant, et [APPEL](APPEL.md) donne l'écriture qui marche.
+- Les comparaisons au moteur quittent `temoin_nova2.py` et `temoin_nvc3.py` pour les témoins qui les prolongent.
+- **Reste** : envoi et lecture de GitHub.

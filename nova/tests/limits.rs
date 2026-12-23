@@ -9,7 +9,7 @@ use common::engines::{compile, execute, interpret};
 use common::{nova, stderr, temporary, write_temporary};
 use nova::diagnostic::{Diagnostic, Position};
 use nova::{MAX_NESTING, MAX_SOURCE_BYTES, MAX_VARIABLES, analyze};
-use nova_vm::format::{MAX_CALLS, MAX_STACK};
+use nova_vm::format::{MAX_CALLS, MAX_CODE_BYTES_3, MAX_STACK};
 use nova_vm::{DEFAULT_BUDGET, Machine, Program};
 
 /// Affichage d'un programme sans erreur, le même avec les deux moteurs.
@@ -179,6 +179,63 @@ fn the_deepest_program_runs_in_both_engines() {
         assert_eq!(output.stdout, expected.as_bytes());
         assert_eq!(output.status.code(), Some(0));
     }
+}
+
+/// De même avec des tableaux écrits l'un dans l'autre. Vides, ils n'occupent aucune place.
+#[test]
+fn the_deepest_arrays_run_in_both_engines() {
+    let function = |index| {
+        let inner = if index == MAX_CALLS {
+            "7".to_string()
+        } else {
+            format!("f{}()", index + 1)
+        };
+        let count = MAX_NESTING - 1;
+        let value = format!("{}{inner}{}", "[".repeat(count), ";0].length".repeat(count));
+        format!("fn f{index}()->int{{return {value};}}")
+    };
+    let functions: String = (1..=MAX_CALLS).map(function).collect();
+    let content = format!("{functions}print(f1());");
+    let source = write_temporary("tableaux.nova", content.as_bytes());
+    let target = temporary("tableaux.nvc");
+    let run = nova(&["run".as_ref(), source.as_os_str()]);
+    let compile = nova(&["compile".as_ref(), source.as_os_str(), target.as_os_str()]);
+    let exec = nova(&["exec".as_ref(), target.as_os_str()]);
+    for (output, expected) in [(run, "0\n"), (compile, ""), (exec, "0\n")] {
+        assert_eq!(stderr(&output), "");
+        assert_eq!(output.stdout, expected.as_bytes());
+        assert_eq!(output.status.code(), Some(0));
+    }
+}
+
+/// Autant de cases que possible, écrites une à une, puis la plus longue somme. Aucun source ne
+/// donne beaucoup plus de code.
+#[test]
+fn the_densest_program_fits_in_the_format() {
+    let (source, count) = filled(
+        &format!("let t=[{}1];print(t[0]", "1,".repeat(MAX_VARIABLES - 2)),
+        "+1",
+        ");",
+    );
+    assert!(compile(&source).len() > 16 + MAX_CODE_BYTES_3);
+    assert_eq!(run(&source), format!("{}\n", count + 1));
+}
+
+/// Une suite de crochets ou de points reste une liste, même refusée.
+#[test]
+fn long_accesses_do_not_exhaust_the_stack() {
+    let (source, _) = filled("let t=[0];print(t", "[0]", ");");
+    assert_eq!(refusal(&source).code.as_str(), "N405");
+    let (source, _) = filled("print(\"\"", ".bytes", ");");
+    assert_eq!(refusal(&source).code.as_str(), "N405");
+}
+
+#[test]
+fn a_source_holds_thousands_of_texts() {
+    let count = 4_500;
+    let source: String = (0..count).map(|n| format!("print(\"{n}\");")).collect();
+    let expected: String = (0..count).map(|n| format!("{n}\n")).collect();
+    assert_eq!(run(&source), expected);
 }
 
 #[test]

@@ -3,17 +3,26 @@
 //! Une valeur ne passe jamais par le texte d'un programme : elle prend directement la place
 //! du paramètre.
 
+use std::ffi::OsStr;
 use std::fmt;
 
-use crate::ast::{Function, Program, Type};
-use crate::diagnostic::{Code, Diagnostic, is_misleading};
+use nova_vm::format::MAX_TEXT_BYTES;
+use nova_vm::{is_allowed_in_text, is_misleading};
+
+use crate::ast::{Function, Program, Simple, Type};
+use crate::checker::MAX_VARIABLES;
+use crate::diagnostic::{Code, Diagnostic};
 use crate::interpreter;
+use crate::lexer::read_text;
 
 /// Valeur donnée à une fonction, ou rendue par elle.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Value {
     Integer(i64),
     Boolean(bool),
+    Text(String),
+    /// Une fonction en reçoit, mais n'en rend jamais.
+    Array(Vec<Value>),
 }
 
 /// Demande refusée. C'est elle qui est en faute, pas le source.
@@ -34,7 +43,7 @@ pub struct Outcome {
 /// Fonction d'un programme, qui attend ses valeurs.
 #[derive(Clone, Copy, Debug)]
 pub struct Callable<'p> {
-    functions: &'p [Function],
+    program: &'p Program,
     function: &'p Function,
 }
 
@@ -42,8 +51,18 @@ pub struct Callable<'p> {
 const MAX_SHOWN_CHARS: usize = 40;
 
 impl Value {
-    /// Lit une valeur tapée dans un terminal.
-    pub fn parse(text: &str) -> Result<Value, Refusal> {
+    /// Lit une valeur tapée dans un terminal. Son type attendu dit comment la lire, sans qu'elle
+    /// soit forcément du bon type.
+    fn read(text: &str, expected: Option<Type>) -> Result<Value, Refusal> {
+        match expected {
+            Some(Type::TEXT) => Value::read_text(text),
+            Some(Type::Array(cells)) if text.starts_with('[') => Value::read_array(text, cells),
+            _ => Value::read_simple(text),
+        }
+    }
+
+    /// Un entier ou un booléen.
+    fn read_simple(text: &str) -> Result<Value, Refusal> {
         match text {
             "true" => return Ok(Value::Boolean(true)),
             "false" => return Ok(Value::Boolean(false)),
@@ -52,9 +71,10 @@ impl Value {
         let digits = text.strip_prefix('-').unwrap_or(text);
         let has_only_digits = !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit());
         if !has_only_digits || (digits.starts_with('0') && digits != "0") {
-            let message = format!("« {} » n'est pas une valeur", shown(text));
-            let help = "écrivez un entier comme 42 ou -7, true ou false";
-            return Err(refuse(Code::MalformedValue, message, help));
+            return Err(malformed(
+                text,
+                "écrivez un entier comme 42 ou -7, true ou false",
+            ));
         }
         text.parse().map(Value::Integer).map_err(|_| {
             let message = format!("« {} » dépasse 64 bits", shown(text));
@@ -63,25 +83,124 @@ impl Value {
         })
     }
 
-    /// Mot qui désigne son type dans une signature.
-    pub const fn type_name(self) -> &'static str {
-        self.kind().word()
+    /// Un texte est pris tel quel, sans guillemets.
+    fn read_text(text: &str) -> Result<Value, Refusal> {
+        if !text.chars().all(is_allowed_in_text) {
+            let help = "un texte tient sur une ligne, sans tabulation ni signe de commande";
+            return Err(malformed(text, help));
+        }
+        if text.len() > MAX_TEXT_BYTES {
+            let message = format!("« {} » occupe {} octets", shown(text), text.len());
+            let help = format!("un texte en a {MAX_TEXT_BYTES} au plus");
+            return Err(refuse(Code::ValueOutOfRange, message, help));
+        }
+        Ok(Value::Text(text.to_string()))
     }
 
-    const fn kind(self) -> Type {
+    /// Des valeurs entre crochets, comme dans un source.
+    fn read_array(text: &str, cells: Simple) -> Result<Value, Refusal> {
+        let not_an_array = || {
+            malformed(
+                text,
+                "écrivez un tableau comme [12, 19] ou [\"oui\", \"non\"]",
+            )
+        };
+        let after_spaces = |text: &'_ str| text.len() - text.trim_start_matches(' ').len();
+        let mut rest = &text[1..];
+        let mut values = Vec::new();
+        rest = &rest[after_spaces(rest)..];
+        while !(values.is_empty() && rest.starts_with(']')) {
+            let value = if rest.starts_with('"') {
+                let (value, after) = read_text(rest).map_err(|error| match error.code {
+                    Code::TextTooLong => {
+                        refuse(Code::ValueOutOfRange, error.message, "raccourcissez-le")
+                    }
+                    _ => not_an_array(),
+                })?;
+                rest = after;
+                Value::Text(value)
+            } else {
+                let end = rest.find([',', ']', ' ']).ok_or_else(not_an_array)?;
+                let (value, after) = rest.split_at(end);
+                rest = after;
+                Value::read_simple(value).map_err(|error| match (error.code, cells) {
+                    // PowerShell 5.1 les retire sans rien dire.
+                    (Code::MalformedValue, Simple::Text) => malformed(
+                        value,
+                        "entre crochets, un texte garde ses guillemets, écrits \\\" dans PowerShell",
+                    ),
+                    _ => error,
+                })?
+            };
+            values.push(value);
+            rest = &rest[after_spaces(rest)..];
+            let Some(next) = rest.strip_prefix(',') else {
+                break;
+            };
+            rest = &next[after_spaces(next)..];
+        }
+        if rest == "]" {
+            Ok(Value::Array(values))
+        } else {
+            Err(not_an_array())
+        }
+    }
+
+    /// Mot qui désigne son type dans une signature.
+    pub const fn type_name(&self) -> &'static str {
         match self {
-            Value::Integer(_) => Type::Integer,
-            Value::Boolean(_) => Type::Boolean,
+            Value::Integer(_) => Type::INTEGER.word(),
+            Value::Boolean(_) => Type::BOOLEAN.word(),
+            Value::Text(_) => Type::TEXT.word(),
+            Value::Array(_) => "[]",
+        }
+    }
+
+    /// Première valeur d'un autre type que celui attendu, parfois dans un tableau.
+    fn misfit(&self, expected: Type) -> Option<&Value> {
+        let fits = match (self, expected) {
+            (Value::Array(values), Type::Array(cells)) => {
+                let mut values = values.iter();
+                return values.find_map(|value| value.misfit(Type::Simple(cells)));
+            }
+            (Value::Integer(_), Type::INTEGER)
+            | (Value::Boolean(_), Type::BOOLEAN)
+            | (Value::Text(_), Type::TEXT) => true,
+            _ => false,
+        };
+        (!fits).then_some(self)
+    }
+
+    /// Désignation dans un message.
+    fn description(&self) -> String {
+        match self {
+            Value::Integer(_) => Type::INTEGER.to_string(),
+            Value::Boolean(_) => Type::BOOLEAN.to_string(),
+            Value::Text(_) => Type::TEXT.to_string(),
+            Value::Array(_) => "un tableau".to_string(),
+        }
+    }
+
+    /// Cases qu'elle occupe.
+    fn cells(&self) -> usize {
+        match self {
+            Value::Array(values) => values.len(),
+            _ => 0,
         }
     }
 }
 
-/// Même écriture que `print`.
+/// Même écriture que `print`. Un tableau s'écrit comme on le donne.
 impl fmt::Display for Value {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Value::Integer(value) => value.fmt(formatter),
             Value::Boolean(value) => value.fmt(formatter),
+            Value::Text(value) => value.fmt(formatter),
+            Value::Array(values) => {
+                let values: Vec<_> = values.iter().map(Value::to_string).collect();
+                write!(formatter, "[{}]", values.join(", "))
+            }
         }
     }
 }
@@ -102,7 +221,7 @@ impl Program {
         let named = |function: &&Function| function.name.text == name;
         if let Some(function) = self.functions.iter().find(named) {
             return Ok(Callable {
-                functions: &self.functions,
+                program: self,
                 function,
             });
         }
@@ -121,6 +240,24 @@ impl Program {
 }
 
 impl Callable<'_> {
+    /// Lit des valeurs tapées dans un terminal, sans encore contrôler leur nombre ni leur type.
+    /// Une valeur en trop se lit comme la dernière attendue.
+    pub fn read(&self, texts: &[impl AsRef<OsStr>]) -> Result<Vec<Value>, Refusal> {
+        let parameters = &self.function.parameters;
+        let read = |(rank, text): (usize, &_)| {
+            let text = AsRef::<OsStr>::as_ref(text);
+            let parameter = parameters.get(rank).or(parameters.last());
+            match text.to_str() {
+                Some(text) => Value::read(text, parameter.map(|one| one.kind)),
+                None => Err(malformed(
+                    &text.to_string_lossy(),
+                    "elle contient autre chose que de l'Unicode",
+                )),
+            }
+        };
+        texts.iter().enumerate().map(read).collect()
+    }
+
     /// Calcule la fonction avec ces valeurs, en `budget` étapes au plus.
     pub fn call(&self, values: &[Value], budget: u64) -> Result<Outcome, Refusal> {
         let Function {
@@ -136,22 +273,26 @@ impl Callable<'_> {
             return Err(refuse(Code::WrongValueCount, message, self.signature()));
         }
         for (parameter, value) in parameters.iter().zip(values) {
-            let (expected, found) = (parameter.kind, value.kind());
-            if found != expected {
-                let message = format!("« {} » est {expected}, pas {found}", parameter.name.text);
+            let (name, expected) = (&parameter.name.text, parameter.kind);
+            if let Some(misfit) = value.misfit(expected) {
+                let found = misfit.description();
+                let message = if misfit == value {
+                    format!("« {name} » est {expected}, pas {found}")
+                } else {
+                    format!("« {name} » est {expected}, une de ses valeurs est {found}")
+                };
                 return Err(refuse(Code::WrongValueType, message, self.signature()));
             }
         }
-        let values = values.iter().map(|value| match *value {
-            Value::Integer(value) => value,
-            Value::Boolean(value) => i64::from(value),
-        });
-        let (result, steps) =
-            interpreter::call(self.functions, self.function, values.collect(), budget);
-        let result = result.map(|value| match self.function.result {
-            Type::Integer => Value::Integer(value),
-            Type::Boolean => Value::Boolean(value != 0),
-        });
+        // Un programme qui écrirait lui-même ces tableaux aurait la même limite.
+        let left = MAX_VARIABLES - self.program.places;
+        let cells: usize = values.iter().map(Value::cells).sum();
+        if cells > left {
+            let message = format!("{cells} valeurs dans des tableaux, il reste {left} places");
+            let help = format!("un programme a {MAX_VARIABLES} places, variables comprises");
+            return Err(refuse(Code::ValueOutOfRange, message, help));
+        }
+        let (result, steps) = interpreter::call(self.program, self.function, values, budget);
         Ok(Outcome { result, steps })
     }
 
@@ -165,9 +306,14 @@ impl Callable<'_> {
             "{}({}) -> {}",
             self.function.name.text,
             parameters.join(", "),
-            self.function.result.word()
+            Type::Simple(self.function.result).word()
         )
     }
+}
+
+fn malformed(text: &str, help: &str) -> Refusal {
+    let message = format!("« {} » n'est pas une valeur", shown(text));
+    refuse(Code::MalformedValue, message, help)
 }
 
 fn refuse(code: Code, message: String, help: impl Into<String>) -> Refusal {

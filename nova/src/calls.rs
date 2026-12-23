@@ -5,7 +5,9 @@
 
 use nova_vm::format::{MAX_CALLS, MAX_STACK};
 
-use crate::ast::{Binary, Expression, Guarded, Name, Need, Operation, Program, Statement};
+use crate::ast::{
+    Access, Binary, Content, Expression, Guarded, Name, Need, Operation, Program, Statement,
+};
 use crate::diagnostic::{Code, Diagnostic, Position};
 
 /// Valeur lue ou fonction appelée, dans l'ordre des calculs.
@@ -160,6 +162,15 @@ fn add_block<'p>(demands: &mut Vec<Demand<'p>>, statements: &'p [Statement]) {
             | Statement::Assign { value, .. }
             | Statement::Print { value, .. }
             | Statement::Return { value, .. } => add_expression(demands, value, 0),
+            Statement::Store { name, index, value } => {
+                demands.push(Demand {
+                    called: None,
+                    position: name.position,
+                    waiting: 0,
+                });
+                add_expression(demands, &index.value, 1);
+                add_expression(demands, value, 2);
+            }
             Statement::If {
                 branches,
                 otherwise,
@@ -195,6 +206,26 @@ fn add_expression<'p>(demands: &mut Vec<Demand<'p>>, expression: &'p Expression,
         }
         Expression::Signed { operand, .. } => {
             add_expression(demands, operand, waiting);
+            return;
+        }
+        // Une valeur rangée dans sa case n'attend plus. À la fin, le tableau prend sa place.
+        Expression::Array { content, .. } => {
+            let values = match content {
+                Content::Each(values) => values.as_slice(),
+                Content::Same { value, .. } => std::slice::from_ref(&**value),
+            };
+            for value in values {
+                add_expression(demands, &value.value, waiting);
+            }
+            return;
+        }
+        Expression::Access { base, accesses } => {
+            add_expression(demands, base, waiting);
+            for access in accesses {
+                if let Access::Cell { index, .. } = access {
+                    add_expression(demands, &index.value, waiting + 1);
+                }
+            }
             return;
         }
         Expression::Chain { first, rest } => {

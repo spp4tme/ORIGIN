@@ -33,15 +33,15 @@ Trois façons d'exécuter, à ne pas confondre :
 
 | Composant | Reçoit | Produit | Emplacement | État |
 | --- | --- | --- | --- | --- |
-| Frontal NOVA | Octets d'un source | Arbre vérifié ou diagnostic situé | `nova` | Testé avec [NOVA-2](NOVA-2.md) (NOVA-11) |
-| Interpréteur de référence | Arbre vérifié, budget d'étapes | Valeurs affichées ou erreur | `nova` | Testé avec NOVA-2 (NOVA-11) |
-| Compilateur | Arbre vérifié | Octets `.nvc`, [version 2](NVC-2.md), ou [3](NVC-3.md) s'il y a une fonction | `nova` | Testé avec NOVA-2 (NOVA-11) |
-| VM NOVA | Octets `.nvc` de version 1 à 3, mémoire prêtée par l'appelant, budget d'étapes | Valeurs affichées ou erreur | `nova-vm` | Testée avec NOVA-2 (NOVA-11) |
+| Frontal NOVA | Octets d'un source | Arbre vérifié ou diagnostic situé | `nova` | Testé avec [NOVA-3](NOVA-3.md) (NOVA-12) |
+| Interpréteur de référence | Arbre vérifié, budget d'étapes | Valeurs affichées ou erreur | `nova` | Testé avec NOVA-3 (NOVA-12) |
+| Compilateur | Arbre vérifié | Octets `.nvc`, [version 2](NVC-2.md), [3](NVC-3.md) s'il y a une fonction, [4](NVC-4.md) s'il y a un texte ou un tableau | `nova` | Testé avec NOVA-3 (NOVA-12) |
+| VM NOVA | Octets `.nvc` de version 1 à 4, mémoire prêtée par l'appelant, budget d'étapes | Valeurs affichées ou erreur | `nova-vm` | Testée avec NOVA-3 (NOVA-12) |
 | Commande `nova` | Arguments et fichiers | Sorties, diagnostics, code de retour | `nova` | Testée (NOVA-03) |
 | Appel d'une fonction | Source sans instruction, nom, valeurs typées | Valeur ou erreur, en texte ou en JSON | `nova/src/call.rs`, [contrat](APPEL.md) | Testé (NOVA-14) |
 | Calcul de référence du déploiement | Postes, taille des vagues, minutes, créneau | Écarts avec les fonctions NOVA | `outils/deploiement.py` | Testé (NOVA-14) |
-| Témoins du langage | Corpus ou programmes au hasard | Écarts avec les attentes, d'une version de NOVA à la suivante, ou avec `nova` | `outils/temoin_nova0.py`, `outils/temoin_nova1.py`, `outils/temoin_nova2.py` | Testés (NOVA-01, NOVA-08, NOVA-10) |
-| Témoins du format | Corpus, programmes au hasard ou fichiers abîmés | Écarts avec le format ou avec `nova` | `outils/temoin_nvc.py`, `outils/temoin_nvc2.py`, `outils/temoin_nvc3.py` | Testés (NOVA-04, NOVA-09, NOVA-11) |
+| Témoins du langage | Corpus ou programmes au hasard | Écarts avec les attentes, d'une version de NOVA à la suivante, ou avec `nova` | `outils/temoin_nova0.py` à `outils/temoin_nova3.py` | Testés (NOVA-01, NOVA-08, NOVA-10, NOVA-12) |
+| Témoins du format | Corpus, programmes au hasard ou fichiers abîmés | Écarts avec le format ou avec `nova` | `outils/temoin_nvc.py`, puis `outils/temoin_nvc2.py` à `outils/temoin_nvc4.py` | Testés (NOVA-04, NOVA-09, NOVA-11, NOVA-12) |
 | Correcteur EVE | Fragment candidat, exercice, moteur au choix | Verdict motivé | `eve/banc.py`, [contrat](BANC-EVE.md) | Testé avec les témoins et avec `nova` (EVE-01) |
 | Générateur EVE | Consigne publique | Fragment candidat | À définir | Prévu, EVE-02 |
 | Noyau ORIGIN OS | Un ordre et des programmes `.nvc`, lus sur le volume de démarrage, puis le clavier | Port série et écran | `kernel`, voir le [plan](DEMARRAGE-OS.md) et le [mode d'emploi](ORIGIN-OS.md) | Démarré dans QEMU, terminal interactif, lance plusieurs programmes NOVA (OS-02, INT-01, SYS-04 à SYS-14) |
@@ -51,7 +51,7 @@ Trois façons d'exécuter, à ne pas confondre :
 | Dessin et témoin de l'écran | Tracés de la police, captures de QEMU | Fichier de la police, écarts point par point | `outils/dessin.py`, `outils/ecran.py` | Testés (SYS-09) |
 | Pilote de QEMU et table du clavier | Trace en cours, texte à taper | Touches pressées, captures | `outils/pilote.py`, `outils/clavier.py` | Testés (SYS-11) |
 | Témoin de session | Commandes et réponses attendues | Écarts entre l'écran et le texte prévu | `outils/session.py` | Testé (SYS-12) |
-| Témoin des tâches | Copie du terminal, programmes | Écarts entre les lignes de chaque tâche et celles du témoin NVC-3 | `outils/taches.py` | Testé (SYS-07) |
+| Témoin des tâches | Copie du terminal, programmes | Écarts entre les lignes de chaque tâche et celles du témoin NVC-4 | `outils/taches.py` | Testé (SYS-07) |
 | Sonde et témoin de la séparation | Nom d'une tentative, tables de pages montrées par QEMU | Écarts avec le contrat | `runner/src/probe.rs`, `outils/separation.py` | Testés (SYS-08) |
 | Ouverture dans une fenêtre | Programmes `.nova`, Rust, QEMU | ORIGIN OS dans une fenêtre, ou le nom des outils absents | `ORIGIN.cmd`, `outils/ouvrir.py` | Testée (SYS-14) |
 | Lanceur du noyau | Images, QEMU et son micrologiciel | Verdict et trace série | `outils/demarrer.py` | Testé avec QEMU sous Linux et sous Windows (OS-02) |

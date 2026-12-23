@@ -2,13 +2,16 @@
 
 use std::fmt;
 
-use crate::diagnostic::{Code, Diagnostic, Position, is_misleading};
+use nova_vm::format::MAX_TEXT_BYTES;
+use nova_vm::{is_allowed_in_text, is_misleading};
+
+use crate::diagnostic::{Code, Diagnostic, Position};
 
 pub const MAX_SOURCE_BYTES: usize = 65_536;
 pub const MAX_WORD_CHARS: usize = 64;
 
-/// Mots qui ne peuvent rien nommer. La seconde ligne n'a pas encore de rôle. `int` et
-/// `bool` n'en sont pas : ils ne désignent un type qu'à la place d'un type.
+/// Mots qui ne peuvent rien nommer. La seconde ligne n'a pas encore de rôle. `int`, `bool` et
+/// `text` n'en sont pas : ils ne désignent un type qu'à la place d'un type.
 #[rustfmt::skip]
 const RESERVED_WORDS: [&str; 16] = [
     "break", "continue", "else", "false", "fn", "if", "let", "mut", "print", "return", "true", "while",
@@ -17,9 +20,9 @@ const RESERVED_WORDS: [&str; 16] = [
 
 /// Les plus longs d'abord : `<=` se lit avant `<`.
 #[rustfmt::skip]
-const SYMBOLS: [&str; 23] = [
+const SYMBOLS: [&str; 26] = [
     "&&", "||", "==", "!=", "<=", ">=", "->",
-    "+", "-", "*", "/", "%", "<", ">", "!", "=", "(", ")", "{", "}", ",", ":", ";",
+    "+", "-", "*", "/", "%", "<", ">", "!", "=", "(", ")", "{", "}", "[", "]", ",", ":", ";", ".",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,7 +31,33 @@ pub(crate) enum TokenKind<'s> {
     Fixed(&'static str),
     Name(&'s str),
     Integer(i64),
+    /// Ce qui est écrit entre les guillemets. [`unescape`] en donne la valeur.
+    Text(&'s str),
     EndOfFile,
+}
+
+/// Lit un texte et ses guillemets au début de `source`. Renvoie sa valeur et ce qui le suit.
+pub(crate) fn read_text(source: &str) -> Result<(String, &str), Diagnostic> {
+    let mut lexer = Lexer {
+        rest: source,
+        position: Position::START,
+    };
+    let written = lexer.text()?;
+    Ok((unescape(written), lexer.rest))
+}
+
+/// Valeur d'un texte, d'après ce qui est écrit entre ses guillemets.
+pub(crate) fn unescape(written: &str) -> String {
+    let mut characters = written.chars();
+    let mut value = String::with_capacity(written.len());
+    while let Some(c) = characters.next() {
+        value.extend(if c == '\\' {
+            characters.next()
+        } else {
+            Some(c)
+        });
+    }
+    value
 }
 
 /// Désignation dans un message, par exemple « l'entier 7 ».
@@ -38,6 +67,7 @@ impl fmt::Display for TokenKind<'_> {
             TokenKind::Fixed(text) => write!(formatter, "« {text} »"),
             TokenKind::Name(name) => write!(formatter, "le nom « {name} »"),
             TokenKind::Integer(value) => write!(formatter, "l'entier {value}"),
+            TokenKind::Text(_) => formatter.write_str("un texte"),
             TokenKind::EndOfFile => formatter.write_str("la fin du fichier"),
         }
     }
@@ -118,6 +148,7 @@ pub(crate) fn tokenize(text: &str) -> Result<Vec<Token<'_>>, Diagnostic> {
         let kind = match first {
             '0'..='9' => lexer.integer()?,
             'A'..='Z' | 'a'..='z' | '_' => lexer.word()?,
+            '"' => TokenKind::Text(lexer.text()?),
             _ => lexer.symbol()?,
         };
         tokens.push(Token {
@@ -233,6 +264,52 @@ impl<'s> Lexer<'s> {
         Ok(reserved.map_or(TokenKind::Name(word), TokenKind::Fixed))
     }
 
+    /// Un texte va jusqu'au guillemet suivant, sur la même ligne. Il est lu de gauche à droite,
+    /// sa longueur est contrôlée à la fin.
+    fn text(&mut self) -> Result<&'s str, Diagnostic> {
+        let opening = self.position;
+        self.take(1);
+        let inside = self.rest;
+        let mut bytes = 0;
+        loop {
+            match self.rest.as_bytes() {
+                [b'"', ..] => break,
+                [] | [b'\n', ..] | [b'\r', b'\n', ..] => {
+                    let message = "texte sans guillemet fermant sur sa ligne";
+                    let error = Diagnostic::new(Code::UnclosedText, opening, 1, message);
+                    return Err(error.with_help("un guillemet dans un texte s'écrit \\\""));
+                }
+                [b'\\', b'"' | b'\\', ..] => {
+                    self.take(2);
+                    bytes += 1;
+                }
+                [b'\\', ..] => {
+                    let message = "« \\ » suivi d'autre chose que \" ou \\";
+                    let error = Diagnostic::new(Code::UnknownEscape, self.position, 1, message);
+                    return Err(error.with_help("une barre oblique inverse s'écrit \\\\"));
+                }
+                _ => {
+                    let c = self.rest.chars().next().unwrap_or_default();
+                    if !is_allowed_in_text(c) {
+                        return Err(unexpected_character(c, self.position));
+                    }
+                    self.rest = &self.rest[c.len_utf8()..];
+                    self.position.column += 1;
+                    bytes += c.len_utf8();
+                }
+            }
+        }
+        let written = &inside[..inside.len() - self.rest.len()];
+        self.take(1);
+        if bytes > MAX_TEXT_BYTES {
+            let width = self.position.column - opening.column;
+            let message = format!("texte de {bytes} octets, au-delà de {MAX_TEXT_BYTES}");
+            let error = Diagnostic::new(Code::TextTooLong, opening, width, message);
+            return Err(error.with_help("affichez-le en plusieurs fois"));
+        }
+        Ok(written)
+    }
+
     fn symbol(&mut self) -> Result<TokenKind<'s>, Diagnostic> {
         let known = SYMBOLS
             .into_iter()
@@ -256,6 +333,10 @@ fn unexpected_character(c: char, position: Position) -> Diagnostic {
         '&' => "« et » s'écrit &&".to_string(),
         '|' => "« ou » s'écrit ||".to_string(),
         '\r' => "retour chariot isolé, une ligne se termine par LF ou CR LF".to_string(),
+        '\t' => "dans un texte, remplacez la tabulation par des espaces".to_string(),
+        '\'' | '`' | '“' | '”' | '„' | '«' | '»' => {
+            "un texte s'écrit entre guillemets droits, comme \"Durée\"".to_string()
+        }
         '\u{A0}' | '\u{202F}' => {
             "espace insécable, remplacez-la par une espace ordinaire".to_string()
         }
@@ -332,6 +413,17 @@ mod tests {
             described("->--> - >").join("|"),
             "« -> »|« - »|« -> »|« - »|« > »|la fin du fichier"
         );
+    }
+
+    #[test]
+    fn a_text_keeps_what_is_written() {
+        let tokens = tokenize(r#""é // \" \\"."#).expect("jetons valides");
+        let TokenKind::Text(written) = tokens[0].kind else {
+            panic!("texte attendu");
+        };
+        assert_eq!(unescape(written), r#"é // " \"#);
+        assert_eq!(tokens[0].width, 12);
+        assert_eq!(tokens[1].kind, TokenKind::Fixed("."));
     }
 
     #[test]

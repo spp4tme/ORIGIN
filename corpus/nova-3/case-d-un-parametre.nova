@@ -1,0 +1,4 @@
+fn f(t: [int]) -> int {
+    t[0] = 1;
+    return 1;
+}

@@ -304,3 +304,26 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
   6. `--json` écrit une ligne en ASCII, sans bibliothèque supplémentaire. PowerShell 5.1 lirait mal les accents d'une sortie en UTF-8.
 - **Écarté.** Fabriquer `print(f(…));` avec le texte reçu : une valeur pourrait contenir du code, et le plus petit entier ne s'écrit pas en NOVA. Passer par un `.nvc` : il ne garde pas le nom des fonctions.
 - **À revoir** quand une valeur pourra être un texte ou un tableau (NOVA-12), et si beaucoup d'appels se suivent : le fichier est relu à chaque fois.
+
+## D-033 | Adopté le 2026-12-23 | NOVA-3 : textes et tableaux désignés par un numéro
+
+- **Problème.** Un programme NOVA n'affiche que des nombres, et ne peut pas parcourir une série de mesures. D-019 prévoyait de revoir la machine pour cela : une valeur prise pour une autre pourrait devenir dangereuse.
+- **Choix.** Contrat dans [NOVA-3](NOVA-3.md), format dans [NVC-4](NVC-4.md).
+  1. La machine garde ses entiers. Un texte et un tableau y sont un numéro dans une table du fichier, jamais une adresse. Les tables sont vérifiées avant l'exécution, le numéro et l'indice à chaque emploi. Un nombre pris pour un tableau ne peut donc atteindre que la mémoire du même programme.
+  2. Toute la mémoire est réservée avant l'exécution. Sans récursion, chaque tableau écrit dans le source a une place fixe, prise sur les 1 024 places des variables. Rien n'est alloué ni rendu en cours de route, et la mémoire ne peut pas manquer après le départ.
+  3. Un tableau entier ne se copie pas et ne se rend pas. Donné à une fonction, il est partagé sans que cela se voie, puisqu'un paramètre est fixe. Aucune copie coûteuse ne se cache derrière un signe.
+  4. Un texte est fixe et rangé une seule fois. Comparer deux textes compare deux numéros, en une étape.
+  5. Ce qui dépend d'une longueur coûte autant d'étapes : une par case remplie, une par tranche de 16 octets affichée. La machine peut s'interrompre au milieu.
+  6. Un texte n'accepte aucun caractère de commande. Le langage, le vérificateur du bytecode et le service du noyau le refusent chacun de leur côté.
+  7. `text`, `bytes`, `chars` et `length` ne sont pas réservés, comme `int` et `bool` dans D-031.
+- **Écarté.**
+  - Des types suivis sur la pile par le vérificateur. Le contrôle devrait les comparer à chaque arrivée, et la table des arrivées les décrire. Il n'apporterait qu'un refus plus précoce : la mémoire est déjà protégée.
+  - Une valeur qui contient l'adresse et la longueur du tableau. Un nombre fabriqué pourrait alors désigner n'importe quelle place, variables comprises.
+  - Un tas, avec un ramasse-miettes ou un comptage. Il faudrait décider que faire quand il est plein, en plein calcul.
+  - Une copie à chaque affectation ou à chaque appel, plus simple à raconter, mais dont le coût dépendrait d'une longueur que la ligne ne montre pas.
+  - Un ordre alphabétique entre textes. L'ordre des octets surprendrait dès le premier accent.
+- **Conséquences.** La version 4 n'est écrite que pour un source qui s'en sert. Les autres programmes gardent leurs octets et leurs étapes. Un texte lu au clavier ou dans un fichier demandera une autre représentation que la table du fichier.
+- **Complète** D-019, dont le reste tient : une instruction par étape, sauf `FILL` et `PRINTT` qui en comptent plusieurs.
+- **Dans `nova call`**, qui l'attendait depuis D-032. Un texte est pris tel quel, sans guillemets : tout caractère permis passe, et rien n'est interprété. Un tableau s'écrit comme dans un source. Une fonction qui en reçoit n'a donc pas besoin d'un fichier de données.
+- **Mesuré à la réalisation, NOVA-12.** La machine passe de 10 528 à 10 536 octets, une tâche tient toujours dans 40 Kio. L'exécuteur, commun à toutes les tâches, passe de 21 504 à 30 208 octets. Compter les étapes à chaque instruction ralentissait la machine d'environ 15 % : seules `FILL` et `PRINTT` passent maintenant par ce compte.
+- **À revoir** pour assembler des textes, rendre un tableau, ou avec la récursion.

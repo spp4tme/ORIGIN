@@ -54,7 +54,7 @@ pub fn table<const N: usize>(relative: &str) -> Vec<[String; N]> {
 }
 
 /// Corpus du langage, dans l'ordre des versions.
-pub const CORPORA: [&str; 3] = ["nova-0", "nova-1", "nova-2"];
+pub const CORPORA: [&str; 4] = ["nova-0", "nova-1", "nova-2", "nova-3"];
 
 /// Programme du corpus et ce qu'il doit produire.
 pub struct Case {
@@ -100,7 +100,7 @@ pub fn cases() -> Vec<Case> {
     };
     for corpus in CORPORA {
         let path = format!("corpus/{corpus}/attendus.tsv");
-        if corpus == "nova-2" {
+        if ["nova-2", "nova-3"].contains(&corpus) {
             for [name, result, position, output, _steps, _] in table(&path) {
                 add(corpus, [name, result, position, output]);
             }
@@ -122,13 +122,17 @@ pub fn valid_files(version: usize) -> Vec<[String; 4]> {
     rows
 }
 
-/// Affichage décrit par une table du corpus.
+/// Affichage décrit par une table du corpus : `\n` y est une fin de ligne, `\\` une barre.
 pub fn shown(cell: &str) -> String {
-    if cell == "-" {
-        String::new()
-    } else {
-        cell.replace("\\n", "\n")
+    let (mut shown, mut characters) = (String::new(), cell.chars());
+    while let Some(c) = characters.next() {
+        shown.extend(match c {
+            '\\' if characters.next() == Some('n') => Some('\n'),
+            '-' if cell == "-" => None,
+            _ => Some(c),
+        });
     }
+    shown
 }
 
 /// Échoue en montrant tous les écarts d'un coup, pour qu'un lancement suffise.

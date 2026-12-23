@@ -1,0 +1,14 @@
+fn somme(t: [int]) -> int {
+    let mut total = 0;
+    let mut i = 0;
+    while i < t.length {
+        total = total + t[i];
+        i = i + 1;
+    }
+    return total;
+}
+
+let notes = [12, 8];
+print(somme(notes));
+print(somme([1; 3]));
+print(somme([5; 0]));

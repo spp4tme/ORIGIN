@@ -28,13 +28,13 @@ import demarrer
 import image
 import session
 import taches
-import temoin_nova2 as nova2
-import temoin_nvc3 as nvc
+import temoin_nova3 as nova3
+import temoin_nvc4 as nvc
 
 DOSSIER = image.RACINE / "target" / "origin"  # garde la trace de la dernière fenêtre fermée
 EXEMPLES = image.RACINE / "examples"
 FENETRE = ("-name", "ORIGIN OS", "-display", "gtk,show-menubar=off")
-CONTRATS = ("NOVA-2.md", "NOVA-1.md", "NOVA-0.md")  # leurs tables expliquent chaque code d'erreur
+CONTRATS = ("NOVA-3.md", "NOVA-2.md", "NOVA-1.md", "NOVA-0.md")  # leurs tables expliquent chaque code d'erreur
 REGLE_DES_NOMS = "Majuscules, signes spéciaux et suite du 32e signe ne comptent pas."
 DEMONSTRATION = (  # à taper, et ce que l'on voit. docs/DEMOS.md reprend ces commandes, l'essai les joue
     ("programs", "les programmes NOVA de cette image"),
@@ -80,7 +80,7 @@ def expliquer(code):
         trouve = re.search(r"^\| %s \| (.+?) \|" % code, (image.RACINE / "docs" / contrat).read_text("utf-8"), re.M)
         if trouve:
             return trouve.group(1)[:1].lower() + trouve.group(1)[1:]
-    return "voir docs/NOVA-2.md"
+    return "voir docs/NOVA-3.md"
 
 
 def nommer(chemin):
@@ -105,7 +105,7 @@ def traduire(chemins):
             refus.append("%s : illisible, %s" % (chemin, erreur.strerror))
             continue
         demandes.setdefault(nom.upper(), []).append((nom, str(chemin)))  # le volume ignore les majuscules
-        code, position, *_ = nova2.evaluer(source, 0)
+        code, position, *_ = nova3.evaluer(source, 0)
         if code in ("ok", "B301"):  # contrôlé en entier, sans l'exécuter
             programmes[nom] = nvc.compiler(source)
         else:

@@ -24,8 +24,8 @@ RACINE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RACINE / "outils"))
 
 import temoin_nova0 as nova0  # noqa: E402
-import temoin_nova2 as nova2  # noqa: E402
-import temoin_nvc3 as nvc  # noqa: E402
+import temoin_nova3 as nova3  # noqa: E402
+import temoin_nvc4 as nvc  # noqa: E402
 from corriges import PIEGES, REGLES  # noqa: E402
 
 TIRAGES = 8
@@ -65,7 +65,7 @@ class Bilan(NamedTuple):
 
 def moteur_temoin(source, budget):
     """Moteur Python. Renvoie (code, position, sortie)."""
-    analyse = nova2.evaluer(source, budget=0)  # sans étape, seul un source refusé donne une erreur N
+    analyse = nova3.evaluer(source, budget=0)  # sans étape, seul un source refusé donne une erreur N
     if analyse[0].startswith("N"):
         return analyse[:3]
     return nvc.executer(nvc.compiler(source), budget)[:3]
@@ -240,7 +240,7 @@ def controler_exercices(exercices):
 def coute(exercice, fragment, cas):
     """Étapes du seul fragment, sans les déclarations ajoutées devant lui."""
     declarations, etapes = declarer(cas.entrees)
-    return nova2.evaluer(declarations + fragment)[3] - etapes
+    return nova3.evaluer(declarations + fragment)[3] - etapes
 
 
 def fausser(regle, exemples):

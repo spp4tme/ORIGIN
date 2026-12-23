@@ -1,0 +1,8 @@
+fn premiere(t: [int]) -> int {
+    return t[0];
+}
+
+let mut t = [1, 2];
+print(premiere(t));
+t[0] = 9;
+print(premiere(t));

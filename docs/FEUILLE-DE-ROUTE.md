@@ -42,7 +42,7 @@ Les étapes décrivent les résultats recherchés. Les statuts sont dans [le reg
 
 **SYS-03.** Migrer un premier composant non critique vers NOVA et comparer son comportement avec la version de référence. Étudier l’IDE, le bureau, le réseau et les autres architectures au rythme des besoins démontrés.
 
-**Avancement** au 2026-12-22. Conditions, boucles et variables modifiables acquises, dans les deux moteurs et dans le noyau (NOVA-08, NOVA-09). Les fondations et le système interactif sont écrits : fautes, interruptions, horloge, mémoire, écran, logo, clavier, terminal, programmes NOVA et lanceur Windows (SYS-04 à SYS-06, SYS-09 à SYS-14). Le noyau fait tourner plusieurs programmes à la fois (SYS-07), chacun séparé du reste par le processeur (SYS-08). Il ne sait pas écrire de fichier.
+**Avancement** au 2026-12-23. Conditions, boucles, variables modifiables, fonctions, textes et tableaux acquis, dans les deux moteurs et dans le noyau (NOVA-08 à NOVA-12). Les programmes tiennent encore dans un seul fichier. Les fondations et le système interactif sont écrits : fautes, interruptions, horloge, mémoire, écran, logo, clavier, terminal, programmes NOVA et lanceur Windows (SYS-04 à SYS-06, SYS-09 à SYS-14). Le noyau fait tourner plusieurs programmes à la fois (SYS-07), chacun séparé du reste par le processeur (SYS-08). Il ne sait pas écrire de fichier.
 
 ## 5. Comparer les évolutions du système
 

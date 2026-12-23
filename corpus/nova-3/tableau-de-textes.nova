@@ -1,0 +1,4 @@
+let jours = ["lundi", "mardi"];
+print(jours[1]);
+print(jours[0].chars);
+print(jours[0] == "lundi");

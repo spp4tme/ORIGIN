@@ -1,0 +1,8 @@
+fn compter(n: int) -> int {
+    let mut vues = [0; 3];
+    vues[n] = vues[n] + 1;
+    return vues[0] + vues[1] + vues[2];
+}
+
+print(compter(0));
+print(compter(1));

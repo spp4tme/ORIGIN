@@ -8,11 +8,11 @@ Cible : NOVA-12
 - N'ajouter à un commit que les chemins de son lot. Ne rien toucher sous `studio/`.
 - PC-B exécute les tests Rust, `nova.exe` et le noyau dans QEMU.
 
-**Fait.** DEMO-01, deux démonstrations rejouées par les outils : 0 écart sur PC-B. GitHub, exécution n°28, à lire : `py -3 outils/validation.py --attendre --detail`. Verte : DEMO-01 passe à `VALIDE`.
+**Fait.** NOVA-12 : textes et tableaux dans les deux moteurs, `nova call`, le bytecode NVC-4 et ORIGIN OS. Tout est prouvé sur PC-B, 0 écart.
 
-**En cours.** NOVA-12, textes et tableaux. D'abord le contrat, `docs/NOVA-3.md` et `docs/NVC-4.md`, puis les témoins Python, puis Rust.
+**En cours.** Envoi, puis lecture de la validation GitHub.
 
-**Prochain geste.** Écrire `docs/NOVA-3.md` et la décision D-033, qui revoit D-019.
+**Prochain geste.** `py -3 outils/validation.py --attendre --detail`. Si elle réussit, NOVA-12 passe à `VALIDE`, puis NOVA-13 : contrat des modules avant tout code.
 
 ## Situation
 

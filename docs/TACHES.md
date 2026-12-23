@@ -24,7 +24,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | NOVA-10 | VALIDE | NOVA-09 | Contrat des fonctions (NOVA-2), éprouvé par un témoin | oui | - | oui | oui |
 | NOVA-11 | VALIDE | NOVA-10 | Fonctions dans les deux moteurs, le format et le noyau | oui | oui | oui | oui |
 | NOVA-14 | VALIDE | NOVA-11 | Fonction NOVA calculée depuis le terminal du PC, avec des valeurs au choix | oui | oui | oui | oui |
-| NOVA-12 | EN_COURS | NOVA-11 | Textes et tableaux, avec leur mémoire | non | non | non | non |
+| NOVA-12 | EN_COURS | NOVA-11 | Textes et tableaux, avec leur mémoire | oui | oui | oui | partiel |
 | NOVA-13 | ATTENTE | NOVA-12 | Programme en plusieurs fichiers | non | non | non | non |
 | NOVA-15 | PRET | NOVA-11 | Programme vérifié sans être exécuté, `nova check` | non | non | non | non |
 | NOVA-16 | PRET | NOVA-14 | Suite de tests d'une bibliothèque NOVA, avec le cas qui échoue | non | non | non | non |
@@ -46,7 +46,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | SYS-01 | VALIDE | SYS-08 | Temps, mémoire, tâches et isolation : réunit SYS-04 à SYS-08 | oui | oui | oui | oui |
 | SYS-02 | ATTENTE | SYS-01, SYS-13 | Fichiers modifiables, shell complet et programmes utilisateurs | non | non | non | non |
 | SYS-03 | ATTENTE | SYS-02, NOVA-07 | Migration vérifiée d’un premier composant en NOVA | non | non | non | non |
-| DEMO-01 | A_VALIDER | SYS-07, NOVA-14 | Deux démonstrations de cinq minutes, rejouables sans rien perdre | oui | - | oui | oui |
+| DEMO-01 | VALIDE | SYS-07, NOVA-14 | Deux démonstrations de cinq minutes, rejouables sans rien perdre | oui | - | oui | oui |
 | APP-01 | PRET | NOVA-14 | Fenêtre de maintenance de sites fictifs, calculée en NOVA | non | non | non | non |
 | DEMO-02 | ATTENTE | DEMO-01, APP-01 | Dossier de démonstration Windows, sans connexion | non | non | non | non |
 | EVO-01 | ATTENTE | INT-02 | Comparaison reproductible d’une variante à la référence | non | non | non | non |
@@ -307,7 +307,22 @@ Demande d'Anthony. Dans cet ordre, chaque lot utilisable seul. Un lot qui attend
 
 **Fichiers visés.** `outils/ouvrir.py`, `docs/DEMOS.md`, `docs/ORIGIN-OS.md`, `ORIGIN.cmd` si un message manque.
 
-**État.** Écrit et réussi sur PC-B, en attente de la CI. [DEMOS](DEMOS.md) et [MESURES](MESURES.md). Rejoué depuis une copie propre du projet, dans un dossier dont le nom contient un espace et des accents.
+**État.** Validé le 23 décembre 2026 sur PC-B et par l'[exécution n°28](https://github.com/spp4tme/ORIGIN/actions/runs/51206506739). [DEMOS](DEMOS.md) et [MESURES](MESURES.md). Rejoué depuis une copie propre du projet, dans un dossier dont le nom contient un espace et des accents.
+
+## NOVA-12 | Textes et tableaux
+
+**But.** Écrire un programme utile à quelqu'un d'autre : des phrases, une série de mesures, un résultat.
+
+1. **Contrat.** [NOVA-3](NOVA-3.md) pour le langage, [NVC-4](NVC-4.md) pour le bytecode, D-033 pour les choix, qui revoit D-019.
+2. **Textes**, puis **tableaux**, d'abord dans deux témoins Python et leurs corpus, ensuite dans l'interpréteur, le compilateur et la machine virtuelle.
+3. **Noyau.** Les mêmes programmes dans l'exécuteur séparé. Aucun ordre de terminal ne passe par un texte. Aucune case d'un programme fini ne se lit depuis le suivant.
+4. **Exemple.** Durées de réponse : pour 12, 19, 17, 40 et 12, minimum 12, maximum 40, moyenne entière 20. Pour un tableau vide, `-1` : une durée n'est jamais négative.
+
+**Preuve.** 0 écart entre témoins, moteurs Rust et noyau. Limite exacte et dépassement d'une unité pour les 256 octets d'un texte et les 1 024 places. Anciens programmes : mêmes octets, mêmes étapes, mêmes erreurs.
+
+**Fichiers.** `docs/NOVA-3.md`, `docs/NVC-4.md`, `outils/temoin_nova3.py`, `outils/temoin_nvc4.py`, `corpus/nova-3/`, `corpus/nvc-4/`, `nova-vm/src`, `nova/src`, `runner/src/lib.rs`, `examples/durees.nova`, `examples/textes.nova`, puis les outils qui emploient les témoins.
+
+**État.** Prouvé sur PC-B le 23 décembre 2026 : 136 tests Rust, 0 écart entre témoins et moteurs, 28 images et 15 programmes INT-01 dans QEMU. Reste à lire la validation de GitHub.
 
 ## SYS-05 | Interruptions et horloge
 

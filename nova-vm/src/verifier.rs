@@ -5,7 +5,7 @@
 //! chaque annonce est comparée à la réalité en arrivant à cet endroit. Lire le code une fois
 //! suffit donc à prouver tous les chemins.
 
-use crate::format::{HEADER_BYTES, MAX_CALLS, MAX_STACK, MAX_VARIABLES, VERSION};
+use crate::format::{HEADER_BYTES, MAX_CALLS, MAX_STACK, MAX_VARIABLES};
 use crate::instruction::first_version;
 use crate::program::{Function, Target};
 use crate::{Fault, Instruction, Position, Program, Refusal};
@@ -19,6 +19,7 @@ pub(crate) fn verify(program: &Program, version: u16) -> Checked<()> {
         place: 0,
         depth: 0,
         variables: 0,
+        max_variables: MAX_VARIABLES - program.arrays.cells(),
         positions: 0,
         targets: 0,
         next_function: 0,
@@ -37,6 +38,8 @@ struct Walk<'p> {
     depth: usize,
     /// Variables rencontrées depuis le début du code.
     variables: usize,
+    /// Places que les cases des tableaux laissent aux variables.
+    max_variables: usize,
     /// Entrées déjà employées dans les tables des positions et des arrivées.
     positions: usize,
     targets: u16,
@@ -101,6 +104,7 @@ impl Walk<'_> {
     }
 
     fn check_ordinary(&mut self, instruction: Instruction) -> Checked<()> {
+        self.check_number(instruction)?;
         let (popped, pushed) = instruction.effect();
         let before = self.depth;
         self.pop(popped)?;
@@ -130,13 +134,31 @@ impl Walk<'_> {
         Ok(())
     }
 
+    /// Le texte, le tableau ou la case que nomme une instruction doit exister.
+    fn check_number(&self, instruction: Instruction) -> Checked<()> {
+        let Program { texts, arrays, .. } = self.program;
+        let (number, count, fault) = match instruction {
+            Instruction::Text(number) => (number, texts.count(), Fault::WrongText),
+            Instruction::Array(number) | Instruction::Fill(number) => {
+                (number, arrays.count(), Fault::WrongArray)
+            }
+            Instruction::Cell(number) => (number, arrays.cells(), Fault::WrongArray),
+            _ => return Ok(()),
+        };
+        if usize::from(number) < count {
+            Ok(())
+        } else {
+            Err(self.refuse(fault))
+        }
+    }
+
     fn check_variable(&mut self, instruction: Instruction) -> Checked<()> {
         let (number, writes) = match instruction {
             Instruction::Load(number) => (usize::from(number), false),
             Instruction::Store(number) => (usize::from(number), true),
             _ => return Ok(()),
         };
-        if writes && number == self.variables && number < MAX_VARIABLES {
+        if writes && number == self.variables && number < self.max_variables {
             self.variables += 1;
             return Ok(());
         }
@@ -201,7 +223,7 @@ impl Walk<'_> {
         } = function;
         if start != next
             || first_variable != self.variables
-            || self.variables + parameters > MAX_VARIABLES
+            || self.variables + parameters > self.max_variables
         {
             return Err(self.program.wrong_function(self.next_function));
         }
@@ -237,9 +259,7 @@ impl Walk<'_> {
     fn chunk_end(&self) -> usize {
         match self.program.function(self.next_function) {
             Some(next) => next.start,
-            None if self.version == VERSION => {
-                self.place + self.program.code_from(self.place).len()
-            }
+            None if self.version >= 3 => self.place + self.program.code_from(self.place).len(),
             // Avant NVC-3, une arrivée hors du code n'est signalée qu'à la fin.
             None => usize::MAX,
         }

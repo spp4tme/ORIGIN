@@ -1,0 +1,6 @@
+fn f() -> int {
+    let t = [0; 1000];
+    return t[0];
+}
+
+let t = [0; 23];

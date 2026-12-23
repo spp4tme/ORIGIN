@@ -3,16 +3,18 @@
 //! cycles et les limites des appels sont contrôlés ensuite, par `calls`.
 
 use std::collections::HashMap;
+use std::ops::Range;
 
 use nova_vm::Operator;
 
 use crate::ast::{
-    Argument, Binary, Expression, Function, Guarded, Name, Operation, Parameter, Program, Sign,
-    Statement, Type,
+    Access, Binary, Content, Expression, Function, Guarded, Located, Measure, Name, Operation,
+    Parameter, Program, Sign, Simple, Statement, Type,
 };
 use crate::diagnostic::{Code, Diagnostic, Position};
 
-/// Variables et paramètres d'un source, toutes fonctions confondues.
+/// Places d'un programme : une par variable ou paramètre, une par case de tableau, toutes
+/// fonctions confondues.
 pub const MAX_VARIABLES: usize = 1_024;
 
 type Checked<T> = Result<T, Diagnostic>;
@@ -22,24 +24,34 @@ type Checked<T> = Result<T, Diagnostic>;
 struct Signature {
     number: u16,
     parameters: Vec<Type>,
-    result: Type,
+    result: Simple,
     definition: Position,
 }
 
 struct Variable {
     number: u16,
     kind: Type,
-    mutable: bool,
+    origin: Origin,
     declaration: Position,
+}
+
+/// Comment une variable est déclarée. Seul `let mut` permet de la changer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Origin {
+    Parameter,
+    Let,
+    LetMut,
 }
 
 /// Complète l'arbre, ou renvoie la première erreur.
 pub(crate) fn check(program: &mut Program) -> Checked<()> {
+    let signatures = signatures(&program.functions)?;
     let mut checker = Checker {
-        signatures: signatures(&program.functions)?,
+        signatures: &signatures,
         visible: HashMap::new(),
-        declarations: 0,
+        places: 0,
         local_declarations: 0,
+        arrays: Vec::new(),
         result: None,
     };
     for function in &mut program.functions {
@@ -48,6 +60,8 @@ pub(crate) fn check(program: &mut Program) -> Checked<()> {
     checker.enter(None);
     checker.block(&mut program.statements)?;
     program.variables = checker.local_declarations;
+    program.arrays = checker.arrays;
+    program.places = checker.places;
     Ok(())
 }
 
@@ -69,20 +83,23 @@ fn signatures(functions: &[Function]) -> Checked<HashMap<String, Signature>> {
     Ok(signatures)
 }
 
-struct Checker<'p> {
-    signatures: HashMap<String, Signature>,
+struct Checker<'p, 's> {
+    signatures: &'s HashMap<String, Signature>,
     /// Un nom visible ne peut pas être redéclaré : une seule table suffit.
     visible: HashMap<&'p str, Variable>,
-    /// Déclarations de tout le source, puis de la fonction ou du programme en cours.
-    declarations: usize,
+    /// Places déjà réservées dans tout le source.
+    places: usize,
+    /// Déclarations de la fonction ou du programme en cours.
     local_declarations: usize,
+    /// Cases de chaque tableau, dans l'ordre du source.
+    arrays: Vec<Range<usize>>,
     /// Dans une fonction, type que ses `return` doivent rendre.
-    result: Option<Type>,
+    result: Option<Simple>,
 }
 
-impl<'p> Checker<'p> {
+impl<'p> Checker<'p, '_> {
     /// Commence une fonction ou le programme, sans aucune variable visible.
-    fn enter(&mut self, result: Option<Type>) {
+    fn enter(&mut self, result: Option<Simple>) {
         self.visible.clear();
         self.local_declarations = 0;
         self.result = result;
@@ -100,8 +117,8 @@ impl<'p> Checker<'p> {
         } = function;
         self.enter(Some(*result));
         for Parameter { name, kind } in parameters {
-            self.check_declaration(name)?;
-            self.declare(name, *kind, false);
+            self.reserve_name(name)?;
+            self.declare(name, *kind, Origin::Parameter);
         }
         let returns = always_returns(body);
         self.block(body)?;
@@ -114,15 +131,14 @@ impl<'p> Checker<'p> {
         Err(error.with_help("chaque chemin doit rendre une valeur, ajoutez un return avant la fin"))
     }
 
-    /// Rend visible un nom déjà contrôlé par `check_declaration`.
-    fn declare(&mut self, name: &'p mut Name, kind: Type, mutable: bool) -> &'p str {
+    /// Rend visible un nom qui a déjà sa place.
+    fn declare(&mut self, name: &'p mut Name, kind: Type, origin: Origin) -> &'p str {
         name.number = self.local_declarations as u16;
         self.local_declarations += 1;
-        self.declarations += 1;
         let variable = Variable {
             number: name.number,
             kind,
-            mutable,
+            origin,
             declaration: name.position,
         };
         self.visible.insert(&name.text, variable);
@@ -138,14 +154,36 @@ impl<'p> Checker<'p> {
                     mutable,
                     value,
                 } => {
-                    self.check_declaration(name)?;
+                    self.reserve_name(name)?;
                     let kind = self.expression(value)?;
-                    declared_here.push(self.declare(name, kind, *mutable));
+                    let is_named = !matches!(value, Expression::Array { .. });
+                    if matches!(kind, Type::Array(_)) && is_named {
+                        let message = "un tableau entier ne se copie pas".to_string();
+                        let help =
+                            "recopiez ses cases dans une boucle, ou donnez-le à une fonction";
+                        return Err(about(name, Code::WrongType, message).with_help(help));
+                    }
+                    let origin = if *mutable {
+                        Origin::LetMut
+                    } else {
+                        Origin::Let
+                    };
+                    declared_here.push(self.declare(name, kind, origin));
                 }
                 Statement::Assign { name, value } => self.assignment(name, value)?,
-                Statement::Print { value, is_boolean } => {
-                    *is_boolean = self.expression(value)? == Type::Boolean;
-                }
+                Statement::Store { name, index, value } => self.storage(name, index, value)?,
+                Statement::Print {
+                    position,
+                    value,
+                    kind,
+                } => match self.expression(value)? {
+                    Type::Simple(found) => *kind = found,
+                    found => {
+                        let message = format!("« print » n'affiche pas {found}");
+                        let error = wrong_type(*position, "print", message);
+                        return Err(error.with_help("affichez ses cases une par une"));
+                    }
+                },
                 Statement::If {
                     branches,
                     otherwise,
@@ -168,9 +206,9 @@ impl<'p> Checker<'p> {
         Ok(())
     }
 
-    fn check_result(&self, position: Position, value: &mut Expression) -> Checked<()> {
+    fn check_result(&mut self, position: Position, value: &mut Expression) -> Checked<()> {
         let found = self.expression(value)?;
-        match self.result {
+        match self.result.map(Type::Simple) {
             Some(expected) if expected != found => {
                 let message = format!("la fonction annonce {expected}, « return » rend {found}");
                 Err(wrong_type(position, "return", message))
@@ -179,7 +217,8 @@ impl<'p> Checker<'p> {
         }
     }
 
-    fn check_declaration(&self, name: &Name) -> Checked<()> {
+    /// Donne une place à une nouvelle variable, avant de contrôler sa valeur.
+    fn reserve_name(&mut self, name: &Name) -> Checked<()> {
         if let Some(function) = self.signatures.get(&name.text) {
             return Err(taken_by_function(name, function));
         }
@@ -188,17 +227,59 @@ impl<'p> Checker<'p> {
             let help = format!("première déclaration {}", place(variable.declaration));
             return Err(about(name, Code::DuplicateName, message).with_help(help));
         }
-        if self.declarations == MAX_VARIABLES {
-            let message = format!("plus de {MAX_VARIABLES} variables");
+        if self.places == MAX_VARIABLES {
+            let message = format!("plus de {MAX_VARIABLES} variables et cases de tableau");
             return Err(about(name, Code::TooManyVariables, message));
         }
+        self.places += 1;
         Ok(())
     }
 
     fn assignment(&mut self, name: &mut Name, value: &mut Expression) -> Checked<()> {
+        let kind = self.resolve_mutable(name)?;
+        let found = self.expression(value)?;
+        if matches!(kind, Type::Array(_)) {
+            let message = format!("« {} » est {kind}, il ne se remplace pas", name.text);
+            let help = format!(
+                "changez ses cases, avec {}[indice] = expression;",
+                name.text
+            );
+            return Err(about(name, Code::WrongType, message).with_help(help));
+        }
+        if found != kind {
+            let message = format!("« {} » contient {kind}, pas {found}", name.text);
+            return Err(about(name, Code::WrongType, message));
+        }
+        Ok(())
+    }
+
+    /// Change une case : le nom, l'indice, puis la valeur.
+    fn storage(
+        &mut self,
+        name: &mut Name,
+        index: &mut Located,
+        value: &mut Expression,
+    ) -> Checked<()> {
+        let kind = self.resolve_mutable(name)?;
+        let Type::Array(cells) = kind else {
+            let message = format!("« {} » contient {kind}, pas un tableau", name.text);
+            return Err(about(name, Code::WrongType, message));
+        };
+        let found = self.expression(&mut index.value)?;
+        check_index(index, found)?;
+        let found = self.expression(value)?;
+        if found != Type::Simple(cells) {
+            let message = format!("« {} » est {kind}, il ne reçoit pas {found}", name.text);
+            return Err(about(name, Code::WrongType, message));
+        }
+        Ok(())
+    }
+
+    /// Type d'une variable que le programme a le droit de changer.
+    fn resolve_mutable(&self, name: &mut Name) -> Checked<Type> {
         let &Variable {
             kind,
-            mutable,
+            origin,
             declaration,
             ..
         } = self.resolve(name).map_err(|error| match error.code {
@@ -207,27 +288,32 @@ impl<'p> Checker<'p> {
             }
             _ => error,
         })?;
-        if !mutable {
-            let message = format!("variable « {} » déclarée sans mut", name.text);
-            let help = format!(
-                "pour la modifier, écrivez let mut {} dans sa déclaration {}",
-                name.text,
-                place(declaration)
-            );
-            return Err(about(name, Code::ImmutableVariable, message).with_help(help));
-        }
-        let found = self.expression(value)?;
-        if found != kind {
-            let message = format!("« {} » contient {kind}, pas {found}", name.text);
-            return Err(about(name, Code::WrongType, message));
-        }
-        Ok(())
+        let (message, help) = match origin {
+            Origin::LetMut => return Ok(kind),
+            Origin::Let => (
+                format!("variable « {} » déclarée sans mut", name.text),
+                format!(
+                    "pour la modifier, écrivez let mut {} dans sa déclaration {}",
+                    name.text,
+                    place(declaration)
+                ),
+            ),
+            Origin::Parameter => (
+                format!("« {} » est un paramètre, il ne change pas", name.text),
+                match kind {
+                    Type::Simple(_) => "gardez sa valeur dans une variable, avec let mut",
+                    Type::Array(_) => "une fonction lit le tableau qu'elle reçoit, sans le changer",
+                }
+                .to_string(),
+            ),
+        };
+        Err(about(name, Code::ImmutableVariable, message).with_help(help))
     }
 
     /// Condition de `if` ou de `while`, puis son bloc.
     fn guarded(&mut self, word: &str, guarded: &'p mut Guarded) -> Checked<()> {
         let kind = self.expression(&mut guarded.condition)?;
-        if kind != Type::Boolean {
+        if kind != Type::BOOLEAN {
             let message = format!("la condition de « {word} » est {kind}, pas un booléen");
             let error = wrong_type(guarded.position, word, message);
             return Err(error.with_help("comparez deux valeurs, par exemple n != 0"));
@@ -235,9 +321,9 @@ impl<'p> Checker<'p> {
         self.block(&mut guarded.body)
     }
 
-    fn expression(&self, expression: &mut Expression) -> Checked<Type> {
+    fn expression(&mut self, expression: &mut Expression) -> Checked<Type> {
         match expression {
-            Expression::Constant { kind, .. } => Ok(*kind),
+            Expression::Constant { kind, .. } => Ok(Type::Simple(*kind)),
             Expression::Variable(name) => Ok(self.resolve(name)?.kind),
             Expression::Call {
                 function,
@@ -250,8 +336,8 @@ impl<'p> Checker<'p> {
             } => {
                 let found = self.expression(operand)?;
                 let expected = match sign {
-                    Sign::Minus => Type::Integer,
-                    Sign::Not => Type::Boolean,
+                    Sign::Minus => Type::INTEGER,
+                    Sign::Not => Type::BOOLEAN,
                 };
                 if found == expected {
                     return Ok(expected);
@@ -274,13 +360,102 @@ impl<'p> Checker<'p> {
                 }
                 Ok(left)
             }
+            Expression::Array {
+                position,
+                content,
+                number,
+            } => {
+                *number = self.arrays.len() as u16;
+                self.reserve_cells(*position, content.length())?;
+                self.content(content).map(Type::Array)
+            }
+            Expression::Access { base, accesses } => {
+                let mut kind = self.expression(base)?;
+                for access in accesses {
+                    kind = self.access(kind, access)?;
+                }
+                Ok(kind)
+            }
+        }
+    }
+
+    /// Donne leurs places aux cases d'un tableau, avant de contrôler ce qu'il contient.
+    fn reserve_cells(&mut self, bracket: Position, length: usize) -> Checked<()> {
+        let left = MAX_VARIABLES - self.places;
+        if length > left {
+            let message = format!("plus de {MAX_VARIABLES} variables et cases de tableau");
+            let error = Diagnostic::new(Code::TooManyVariables, bracket, 1, message);
+            return Err(error.with_help(format!("il reste {left} places, il en faut {length}")));
+        }
+        self.places += length;
+        let start = self.arrays.last().map_or(0, |cells| cells.end);
+        self.arrays.push(start..start + length);
+        Ok(())
+    }
+
+    /// Type des cases d'un tableau, celui de la première.
+    fn content(&mut self, content: &mut Content) -> Checked<Simple> {
+        let values = match content {
+            Content::Each(values) => values.as_mut_slice(),
+            Content::Same { value, .. } => std::slice::from_mut(&mut **value),
+        };
+        let mut first = None;
+        for value in values {
+            let found = self.expression(&mut value.value)?;
+            let message = match (found, first) {
+                (Type::Simple(kind), None) => {
+                    first = Some(kind);
+                    continue;
+                }
+                (Type::Simple(kind), Some(expected)) if kind == expected => continue,
+                (Type::Simple(_), Some(expected)) => {
+                    let expected = Type::Simple(expected);
+                    format!("cette case contient {found}, la première {expected}")
+                }
+                (Type::Array(_), _) => "un tableau ne contient pas de tableau".to_string(),
+            };
+            let (position, width) = (value.position, value.width);
+            return Err(Diagnostic::new(Code::WrongType, position, width, message));
+        }
+        Ok(first.unwrap_or(Simple::Integer)) // la grammaire exige une valeur au moins
+    }
+
+    /// Type de ce que donne un crochet ou un point, après une valeur de type `kind`.
+    fn access(&mut self, kind: Type, access: &mut Access) -> Checked<Type> {
+        match access {
+            Access::Cell { bracket, index } => {
+                let found = self.expression(&mut index.value)?;
+                let Type::Array(cells) = kind else {
+                    let message = format!("un crochet suit un tableau, pas {kind}");
+                    return Err(wrong_type(*bracket, "[", message));
+                };
+                check_index(index, found)?;
+                Ok(Type::Simple(cells))
+            }
+            Access::Measure { measure, position } => {
+                let word = measure.word();
+                let (fits, expected) = match measure {
+                    Measure::Length => (matches!(kind, Type::Array(_)), "un tableau"),
+                    Measure::Bytes | Measure::Characters => (kind == Type::TEXT, "un texte"),
+                };
+                if fits {
+                    return Ok(Type::INTEGER);
+                }
+                let message = format!("« {word} » mesure {expected}, pas {kind}");
+                let error = wrong_type(*position, word, message);
+                Err(match kind {
+                    Type::TEXT => error.with_help("un texte a deux longueurs, .bytes et .chars"),
+                    Type::Array(_) => error.with_help("le nombre de cases s'écrit .length"),
+                    _ => error,
+                })
+            }
         }
     }
 
     /// Type que rend un appel. Le numéro de la fonction est complété au passage.
-    fn call(&self, function: &mut Name, arguments: &mut [Argument]) -> Checked<Type> {
-        let name = function.text.as_str();
-        let Some(signature) = self.signatures.get(name) else {
+    fn call(&mut self, function: &mut Name, arguments: &mut [Located]) -> Checked<Type> {
+        let (name, signatures) = (function.text.as_str(), self.signatures);
+        let Some(signature) = signatures.get(name) else {
             if self.visible.contains_key(name) {
                 let message = format!("« {name} » est une variable, pas une fonction");
                 return Err(about(function, Code::WrongKindOfName, message));
@@ -310,7 +485,7 @@ impl<'p> Checker<'p> {
             }
         }
         function.number = signature.number;
-        Ok(signature.result)
+        Ok(Type::Simple(signature.result))
     }
 
     /// Variable désignée par ce nom, dont le numéro est complété au passage.
@@ -345,22 +520,35 @@ fn always_returns(statements: &[Statement]) -> bool {
     })
 }
 
+/// Un indice est un entier.
+fn check_index(index: &Located, found: Type) -> Checked<()> {
+    if found == Type::INTEGER {
+        return Ok(());
+    }
+    let message = format!("un indice est un entier, pas {found}");
+    let (position, width) = (index.position, index.width);
+    Err(Diagnostic::new(Code::WrongType, position, width, message))
+}
+
 /// Type du résultat, ou message si les opérandes ne conviennent pas.
 fn combine(operator: Binary, left: Type, right: Type) -> Result<Type, String> {
     use Operator::{Equal, Greater, GreaterOrEqual, Less, LessOrEqual, NotEqual};
     let (expected, result) = match operator {
-        Binary::And | Binary::Or => (Type::Boolean, Type::Boolean),
-        Binary::Calculate(Equal | NotEqual) => (left, Type::Boolean),
+        Binary::And | Binary::Or => (Type::BOOLEAN, Type::BOOLEAN),
+        Binary::Calculate(Equal | NotEqual) => (left, Type::BOOLEAN),
         Binary::Calculate(Less | LessOrEqual | Greater | GreaterOrEqual) => {
-            (Type::Integer, Type::Boolean)
+            (Type::INTEGER, Type::BOOLEAN)
         }
-        Binary::Calculate(_) => (Type::Integer, Type::Integer),
+        Binary::Calculate(_) => (Type::INTEGER, Type::INTEGER),
     };
-    if (left, right) == (expected, expected) {
+    if (left, right) == (expected, expected) && matches!(expected, Type::Simple(_)) {
         return Ok(result);
     }
     let symbol = operator.symbol();
     Err(match operator {
+        Binary::Calculate(Equal | NotEqual) if left == right => {
+            format!("« {symbol} » ne compare pas deux tableaux entiers")
+        }
         Binary::Calculate(Equal | NotEqual) => {
             format!("« {symbol} » compare deux valeurs de même type, pas {left} et {right}")
         }

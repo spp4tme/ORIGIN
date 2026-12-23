@@ -1,0 +1,3 @@
+let mut t = "a";
+t = "b";
+print(t);

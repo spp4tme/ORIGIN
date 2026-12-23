@@ -26,13 +26,13 @@ pub struct Fault {
 /// Un objet sur une seule ligne, toujours avec les mêmes clés.
 pub fn to_json(answer: &Answer) -> String {
     let (verdict, kind, value, steps, error) = match answer {
-        Ok((value, steps)) => (
-            "ok",
-            quoted(value.type_name()),
-            value.to_string(),
-            steps,
-            null(),
-        ),
+        Ok((value, steps)) => {
+            let written = match value {
+                Value::Text(text) => quoted(text),
+                _ => value.to_string(),
+            };
+            ("ok", quoted(value.type_name()), written, steps, null())
+        }
         Err(fault) => {
             let verdict = match fault.exit {
                 exit::REFUSED => "refused",

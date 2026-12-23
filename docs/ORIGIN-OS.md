@@ -103,7 +103,9 @@ Refusé : table.nova:2:7: erreur[N401]: nom utilisé sans déclaration antérieu
 
 Une faute qui n'apparaît qu'à l'exécution, comme une division par zéro, s'affiche dans le terminal avec sa ligne et sa colonne. Un programme n'a pas de durée limite : Ctrl+C l'interrompt.
 
-Les règles du langage sont dans [le contrat NOVA-0](NOVA-0.md), complété par [NOVA-1](NOVA-1.md), puis par [NOVA-2](NOVA-2.md) pour les fonctions. `examples/jumeaux.nova` en montre l'usage.
+Les règles du langage sont dans [le contrat NOVA-0](NOVA-0.md), complété par [NOVA-1](NOVA-1.md), par [NOVA-2](NOVA-2.md) pour les fonctions et par [NOVA-3](NOVA-3.md) pour les textes et les tableaux. `examples/jumeaux.nova` et `examples/durees.nova` en montrent l'usage.
+
+Un texte s'affiche tel qu'il est écrit. Il ne peut ni changer une couleur, ni déplacer le curseur, ni effacer l'écran. Une ligne trop longue continue sur la rangée suivante. Un caractère absent de la police devient un cadre vide : elle contient les lettres et les signes du français, pas les autres alphabets.
 
 ## Si quelque chose ne va pas
 

@@ -1,0 +1,6 @@
+let etat = "pret";
+if etat == "pret" {
+    print("on demarre");
+} else {
+    print("on attend");
+}

@@ -1,9 +1,8 @@
 //! Erreurs du langage et des appels venus du PC. Codes et positions sont fixés par
-//! `docs/NOVA-0.md`, `docs/NOVA-1.md`, `docs/NOVA-2.md` et `docs/APPEL.md`, le texte des
-//! messages est libre.
+//! `docs/NOVA-0.md` à `docs/NOVA-3.md` et par `docs/APPEL.md`, le texte des messages est libre.
 
-use nova_vm::Failure;
 pub use nova_vm::Position;
+use nova_vm::{Failure, is_misleading};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Code {
@@ -13,6 +12,9 @@ pub enum Code {
     MalformedInteger,
     IntegerOutOfRange,
     WordTooLong,
+    UnclosedText,
+    UnknownEscape,
+    TextTooLong,
     ExpectedStatement,
     MissingSymbol,
     ExpectedExpression,
@@ -21,6 +23,8 @@ pub enum Code {
     TooManyBlocks,
     MisplacedWord,
     ExpectedType,
+    ExpectedMeasure,
+    ExpectedLength,
     UnknownName,
     DuplicateName,
     TooManyVariables,
@@ -50,6 +54,9 @@ impl Code {
             Code::MalformedInteger => "N202",
             Code::IntegerOutOfRange => "N203",
             Code::WordTooLong => "N204",
+            Code::UnclosedText => "N205",
+            Code::UnknownEscape => "N206",
+            Code::TextTooLong => "N207",
             Code::ExpectedStatement => "N301",
             Code::MissingSymbol => "N302",
             Code::ExpectedExpression => "N303",
@@ -58,6 +65,8 @@ impl Code {
             Code::TooManyBlocks => "N306",
             Code::MisplacedWord => "N307",
             Code::ExpectedType => "N308",
+            Code::ExpectedMeasure => "N309",
+            Code::ExpectedLength => "N310",
             Code::UnknownName => "N401",
             Code::DuplicateName => "N402",
             Code::TooManyVariables => "N403",
@@ -108,8 +117,8 @@ impl Diagnostic {
         self
     }
 
-    /// Erreur d'exécution. `position` désigne l'opérateur, ou la boucle en cours quand
-    /// le budget est épuisé.
+    /// Erreur d'exécution. `position` désigne l'opérateur, l'indice, ou la boucle en cours
+    /// quand le budget est épuisé.
     pub(crate) fn execution(failure: Failure, position: Position) -> Self {
         let help = match failure {
             Failure::Overflow { .. } | Failure::NegationOverflow => {
@@ -118,8 +127,14 @@ impl Diagnostic {
             Failure::DivisionByZero { .. } => {
                 "contrôlez le diviseur avant de diviser, par exemple avec if".to_string()
             }
+            Failure::MissingCell { .. } => {
+                "la première case a le numéro 0, comparez l'indice à .length".to_string()
+            }
             Failure::BudgetExhausted { .. } => {
                 "si le calcul doit bien finir, accordez plus d'étapes avec --budget".to_string()
+            }
+            Failure::UnknownText { .. } | Failure::UnknownArray { .. } => {
+                unreachable!("seul un bytecode fabriqué confond un nombre avec un texte")
             }
         };
         Diagnostic::new(Code::Execution(failure), position, 1, failure.to_string()).with_help(help)
@@ -162,12 +177,6 @@ impl Diagnostic {
                 .collect()
         })
     }
-}
-
-/// Vrai si le caractère peut faire afficher autre chose que ce qui est écrit : caractère
-/// de commande, tabulation exceptée, séparateur de ligne ou marque de direction.
-pub(crate) fn is_misleading(c: char) -> bool {
-    (c.is_control() && c != '\t') || matches!(c, '\u{2028}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
 #[cfg(test)]

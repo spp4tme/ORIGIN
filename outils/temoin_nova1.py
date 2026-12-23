@@ -32,14 +32,14 @@ ENTIER, BOOLEEN = "entier", "booléen"
 BUDGET = 10**7
 
 
-def decouper(texte, motif=JETON):
-    """Renvoie des jetons (genre, valeur, début, fin), terminés par « fin »."""
+def decouper(texte, motif=JETON, lire_texte=None):
+    """Renvoie des jetons (genre, valeur, début, fin), terminés par « fin ». `lire_texte` sert à NOVA-3."""
     jetons, i = [], 0
     while i < len(texte):
         trouve = motif.match(texte, i)
         if not trouve:
             raise Erreur("N201", i)
-        genre, valeur = trouve.lastgroup, trouve.group()
+        genre, valeur, fin = trouve.lastgroup, trouve.group(), trouve.end()
         if genre == "commentaire":
             trompeur = TROMPEUR.search(texte, i, trouve.end())
             if trompeur:
@@ -51,9 +51,11 @@ def decouper(texte, motif=JETON):
                 raise Erreur("N203", i)
         elif genre == "mot" and len(valeur) > 64:
             raise Erreur("N204", i)
+        elif genre == "texte":
+            valeur, fin = lire_texte(texte, i)
         if genre not in ("blanc", "commentaire"):
-            jetons.append((genre, valeur, i, trouve.end()))
-        i = trouve.end()
+            jetons.append((genre, valeur, i, fin))
+        i = fin
     fin = jetons[-1][3] if jetons else 0
     return jetons + [("fin", "", fin, fin)]
 
@@ -172,9 +174,12 @@ class Analyse:
         return calcul
 
     def facteur(self):
-        signe = None
-        if self.est("-", "!"):
-            signe = ("signe", self.jetons[self.i][1], self.avancer())
+        if not self.est("-", "!"):
+            return self.valeur()
+        signe = ("signe", self.jetons[self.i][1], self.avancer())
+        return self.valeur() + [signe]
+
+    def valeur(self):
         genre, valeur, debut, _ = self.jetons[self.i]
         if genre == "entier":
             calcul = [("valeur", int(valeur), debut)]
@@ -192,7 +197,7 @@ class Analyse:
             self.parentheses -= 1
         else:
             raise Erreur("N303", debut)
-        return calcul + [signe] if signe else calcul
+        return calcul
 
     def nommer(self, nom, debut):
         return [("nom", nom, debut)]
@@ -259,21 +264,27 @@ class Controle:
         types = []
         for genre, valeur, debut, *droite in calcul:
             if genre == "valeur":
-                types.append(BOOLEEN if isinstance(valeur, bool) else ENTIER)
+                types.append(self.type_d_une_valeur(valeur))
             elif genre == "nom":
                 types.append(self.lire(valeur, debut))
             elif genre == "appel":  # NOVA-2
                 types.append(self.appeler(valeur, debut, *droite))
+            elif genre in ("tableau", "case", "mesure"):  # NOVA-3
+                self.composer(types, genre, valeur, debut, *droite)
             elif genre == "signe":
                 self.exiger(ENTIER if valeur == "-" else BOOLEEN, types[-1], debut)
             elif genre == "logique":
                 self.exiger((BOOLEEN, BOOLEEN), (types[-1], self.type_de(droite[0])), debut)
             else:
                 second, premier = types.pop(), types.pop()
-                attendu = premier if valeur in ("==", "!=") else ENTIER
+                attendu = premier if valeur in ("==", "!=") and isinstance(premier, str) else ENTIER
                 self.exiger((attendu, attendu), (premier, second), debut)
                 types.append(ENTIER if valeur in "+-*/%" else BOOLEEN)
         return types[0]
+
+    @staticmethod
+    def type_d_une_valeur(valeur):
+        return BOOLEEN if isinstance(valeur, bool) else ENTIER
 
     def lire(self, nom, debut):
         if nom not in self.visibles:
@@ -306,9 +317,7 @@ class Execution:
                 self.compter()
                 self.variables[reste[0]] = valeur
             elif genre == "print":
-                valeur = self.calculer(reste[0])
-                self.compter()
-                self.sortie.append("%s\n" % (str(valeur).lower() if isinstance(valeur, bool) else valeur))
+                self.afficher(self.calculer(reste[0]))
             elif genre == "if":
                 saut = self.choix(*reste)
             elif genre == "while":
@@ -318,6 +327,10 @@ class Execution:
             if saut:
                 return saut
         return None
+
+    def afficher(self, valeur):
+        self.compter()
+        self.sortie.append("%s\n" % (str(valeur).lower() if isinstance(valeur, bool) else valeur))
 
     def sauter(self, genre):
         self.compter()
@@ -351,6 +364,9 @@ class Execution:
         for genre, valeur, debut, *droite in calcul:
             if genre == "appel":  # NOVA-2
                 pile.append(self.appeler(valeur, *droite))
+                continue
+            if genre in ("tableau", "case", "mesure"):  # NOVA-3
+                self.composer(pile, genre, valeur, debut, *droite)
                 continue
             self.compter()
             if genre == "valeur":
@@ -486,6 +502,9 @@ class Hasard:
         self.noms += 1
         return "v%d" % self.noms
 
+    def modifiables(self):
+        return [(nom, type_) for nom, type_, modifiable in self.visibles if modifiable]
+
     def valeur(self, genre, profondeur):
         alea, noms = self.alea, [nom for nom, type_, _ in self.visibles if type_ == genre]
         if profondeur > 0 and alea.random() < 0.3:
@@ -520,7 +539,7 @@ class Hasard:
     def instruction(self, niveau, boucle):
         alea = self.alea
         choix, genre = alea.random(), alea.choice([ENTIER, ENTIER, BOOLEEN])
-        modifiables = [(nom, type_) for nom, type_, modifiable in self.visibles if modifiable]
+        modifiables = self.modifiables()
         if boucle and choix < 0.12:
             return alea.choice(["break;", "continue;"]) + "\n"
         if modifiables and choix < 0.35:

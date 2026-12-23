@@ -1,0 +1,4 @@
+let t = "é";
+print(t.bytes);
+print(t.chars);
+print(t == "é");

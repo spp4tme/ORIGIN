@@ -1,27 +1,22 @@
 """Témoin NVC-3 : les fonctions dans le format .nvc, écrites depuis docs/NVC-3.md seul.
 
 Il prolonge le témoin NVC-2, à qui il confie les fichiers des versions précédentes. Il
-vérifie l'exemple du contrat, le corpus et les bornes, puis peut comparer la commande
-« nova » à lui-même. Python 3.8+, bibliothèque standard.
+vérifie l'exemple du contrat, le corpus et les bornes. Python 3.8+, bibliothèque standard.
 
   py -3 outils/temoin_nvc3.py
-  py -3 outils/temoin_nvc3.py --comparer target/release/nova.exe --essais 500
 """
 import argparse
 import random
 import re
 import struct
 import sys
-import tempfile
 import zlib
-from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import temoin_nova0 as nova0
 import temoin_nova1 as nova1
 import temoin_nova2 as nova2
 import temoin_nvc2 as nvc2
-from temoin_nvc import CODE_MAX, HALT, LOAD, PRINT, PUSH, RACINE, SIGNATURE, STORE, SUB, Refus, resceller
+from temoin_nvc import CODE_MAX, HALT, LOAD, PRINT, PUSH, RACINE, SIGNATURE, STORE, SUB, Refus
 from temoin_nvc2 import (AND, EQ, JUMP, JUMPZ, NEG, OR, PILE_MAX, POSITIONS_MAX, PRINTB, SAUTS, SITUEES, VARIABLES_MAX,
                          effet)
 
@@ -83,7 +78,9 @@ class Traduction(nvc2.Traduction):
             self.bloc(fonction.corps)
             self.variables.clear()
             self.code += ins(HALT)
-        arrivees = self.relier()
+        return self.assembler(self.relier(), table)
+
+    def assembler(self, arrivees, table):
         return assembler(bytes(self.code), self.positions, arrivees, table)
 
 
@@ -131,72 +128,97 @@ def lire(octets):
 def controler(octets):
     """Pour la version 3 : liste (place, instruction, opérande, position), arrivées, fonctions."""
     code, positions, arrivees, fonctions = lire(octets)
-    table_positions = 16 + len(code)
-    table_arrivees = table_positions + 12 * len(positions)
-    table_fonctions = table_arrivees + 6 * len(arrivees) + 2
-    programme, i, situees, passees = [], 0, 0, 0
-    morceau = -1  # le programme, puis le numéro de la fonction
-    debut = premiere = variables = pile = sommet = chaine = 0
-    while True:
-        exiger(i < len(code), "B206", 16 + i)
-        if passees < len(arrivees) and arrivees[passees][0] <= i:
-            exiger(arrivees[passees] == (i, pile), "B209", table_arrivees + 6 * passees)
-            passees += 1
-        nom, ici = code[i], 16 + i
-        exiger(nom in NOMS, "B201", ici)
-        forme = "<" + format_operande(nom)
-        suite = i + 1 + struct.calcsize(forme)
-        exiger(suite <= len(code), "B202", ici)
-        operande = (struct.unpack_from(forme, code, i + 1) or (None,))[0]
-        position = None
-        if nom == HALT:
-            exiger(pile == 0, "B206", ici)
-            exiger(morceau < 0 or fonctions[morceau][3:] == (chaine, sommet), "B211", table_fonctions + 12 * morceau)
-            morceau += 1
-            if morceau == len(fonctions):
-                exiger(suite == len(code), "B206", ici)
-                exiger(situees == len(positions), "B207", table_positions + 12 * situees)
-                exiger(passees == len(arrivees), "B209", table_arrivees + 6 * passees)
-                return programme + [(i, nom, None, None)], arrivees, fonctions
-            debut, premiere, parametres, _, _ = fonctions[morceau]
-            exiger(debut == suite and premiere == variables and variables + parametres <= VARIABLES_MAX, "B211",
-                   table_fonctions + 12 * morceau)
-            variables += parametres
-            sommet, chaine = 0, 1
-        elif nom == CALL:
-            exiger(morceau < operande < len(fonctions), "B210", ici)
-            _, _, parametres, chaine_appelee, pile_appelee = fonctions[operande]
-            exiger(pile >= parametres, "B203", ici)
-            pile -= parametres
-            sommet = max(sommet, pile + pile_appelee, pile + 1)
-            chaine = max(chaine, (morceau >= 0) + chaine_appelee)
-            exiger(sommet <= PILE_MAX and chaine <= EN_COURS_MAX, "B204", ici)
-            pile += 1
-        elif nom == RETURN:
-            exiger(morceau >= 0, "B210", ici)
-            exiger(pile > 0, "B203", ici)
-            exiger(pile == 1, "B206", ici)
-            pile = 0
-        else:
-            depile, empile = effet(nom)
-            exiger(pile >= depile, "B203", ici)
-            if nom == STORE and operande == variables < VARIABLES_MAX:
-                variables += 1
-            exiger(nom not in (LOAD, STORE) or premiere <= operande < variables, "B205", ici)
-            avant, pile = pile, pile - depile + empile
-            sommet = max(sommet, pile)
-            exiger(pile <= PILE_MAX, "B204", ici)
-            if nom in SAUTS:
-                fin = fonctions[morceau + 1][0] if morceau + 1 < len(fonctions) else len(code)
-                exiger(operande < len(arrivees) and debut <= arrivees[operande][0] < fin
-                       and arrivees[operande][1] == (avant if nom in (AND, OR) else pile), "B208", ici)
-            if nom in SITUEES:
-                exiger(situees < len(positions), "B207", ici)
-                place, *position = positions[situees]
-                exiger(place == i and 0 not in position, "B207", table_positions + 12 * situees)
-                situees += 1
-        programme.append((i, nom, operande, position))
-        i = suite
+    return Controle(code, positions, arrivees, fonctions).parcourir(), arrivees, fonctions
+
+
+class Controle:
+    """Un seul parcours du code. La version 4 le prolonge."""
+
+    noms, situees, places = NOMS, SITUEES, VARIABLES_MAX
+    nombres = 2  # octets entre les arrivées et la table des fonctions
+
+    def __init__(self, code, positions, arrivees, fonctions):
+        self.code, self.positions, self.arrivees, self.fonctions = code, positions, arrivees, fonctions
+
+    @staticmethod
+    def forme(nom):
+        return "<" + format_operande(nom)
+
+    @staticmethod
+    def effet(nom):
+        return effet(nom)
+
+    def numero(self, nom, operande, ici):
+        """Contrôle propre à la version 4 : ce que désigne l'opérande."""
+
+    def parcourir(self):
+        code, positions, arrivees, fonctions = self.code, self.positions, self.arrivees, self.fonctions
+        table_positions = 16 + len(code)
+        table_arrivees = table_positions + 12 * len(positions)
+        table_fonctions = table_arrivees + 6 * len(arrivees) + self.nombres
+        programme, i, situees, passees = [], 0, 0, 0
+        morceau = -1  # le programme, puis le numéro de la fonction
+        debut = premiere = variables = pile = sommet = chaine = 0
+        while True:
+            exiger(i < len(code), "B206", 16 + i)
+            if passees < len(arrivees) and arrivees[passees][0] <= i:
+                exiger(arrivees[passees] == (i, pile), "B209", table_arrivees + 6 * passees)
+                passees += 1
+            nom, ici = code[i], 16 + i
+            exiger(nom in self.noms, "B201", ici)
+            suite = i + 1 + struct.calcsize(self.forme(nom))
+            exiger(suite <= len(code), "B202", ici)
+            operande = (struct.unpack_from(self.forme(nom), code, i + 1) or (None,))[0]
+            position = None
+            if nom == HALT:
+                exiger(pile == 0, "B206", ici)
+                exiger(morceau < 0 or fonctions[morceau][3:] == (chaine, sommet), "B211", table_fonctions + 12 * morceau)
+                morceau += 1
+                if morceau == len(fonctions):
+                    exiger(suite == len(code), "B206", ici)
+                    exiger(situees == len(positions), "B207", table_positions + 12 * situees)
+                    exiger(passees == len(arrivees), "B209", table_arrivees + 6 * passees)
+                    return programme + [(i, nom, None, None)]
+                debut, premiere, parametres, _, _ = fonctions[morceau]
+                exiger(debut == suite and premiere == variables and variables + parametres <= self.places, "B211",
+                       table_fonctions + 12 * morceau)
+                variables += parametres
+                sommet, chaine = 0, 1
+            elif nom == CALL:
+                exiger(morceau < operande < len(fonctions), "B210", ici)
+                _, _, parametres, chaine_appelee, pile_appelee = fonctions[operande]
+                exiger(pile >= parametres, "B203", ici)
+                pile -= parametres
+                sommet = max(sommet, pile + pile_appelee, pile + 1)
+                chaine = max(chaine, (morceau >= 0) + chaine_appelee)
+                exiger(sommet <= PILE_MAX and chaine <= EN_COURS_MAX, "B204", ici)
+                pile += 1
+            elif nom == RETURN:
+                exiger(morceau >= 0, "B210", ici)
+                exiger(pile > 0, "B203", ici)
+                exiger(pile == 1, "B206", ici)
+                pile = 0
+            else:
+                self.numero(nom, operande, ici)
+                depile, empile = self.effet(nom)
+                exiger(pile >= depile, "B203", ici)
+                if nom == STORE and operande == variables < self.places:
+                    variables += 1
+                exiger(nom not in (LOAD, STORE) or premiere <= operande < variables, "B205", ici)
+                avant, pile = pile, pile - depile + empile
+                sommet = max(sommet, pile)
+                exiger(pile <= PILE_MAX, "B204", ici)
+                if nom in SAUTS:
+                    fin = fonctions[morceau + 1][0] if morceau + 1 < len(fonctions) else len(code)
+                    exiger(operande < len(arrivees) and debut <= arrivees[operande][0] < fin
+                           and arrivees[operande][1] == (avant if nom in (AND, OR) else pile), "B208", ici)
+                if nom in self.situees:
+                    exiger(situees < len(positions), "B207", ici)
+                    place, *position = positions[situees]
+                    exiger(place == i and 0 not in position, "B207", table_positions + 12 * situees)
+                    situees += 1
+            programme.append((i, nom, operande, position))
+            i = suite
 
 
 def version(octets):
@@ -510,111 +532,12 @@ def verifier():
     return len(ecarts)
 
 
-def muter(alea, octets):
-    """Abîme un fichier valide. Le plus souvent, la somme est recalculée pour que le
-    défaut arrive jusqu'au contrôle du code."""
-    if version(octets) == 3:
-        programme, arrivees, fonctions = controler(octets)
-    else:
-        programme, arrivees, fonctions = (*nvc2.controler(octets), [])
-    abime, choix = bytearray(octets), alea.random()
-    if fonctions and choix < 0.25:
-        # Un champ d'une entrée de la table des fonctions.
-        champ = len(octets) - 4 - 12 * alea.randint(1, len(fonctions)) + alea.choice([0, 4, 6, 8, 10])
-        valeur = struct.unpack_from("<H", octets, champ)[0] + alea.choice([-9, -1, 1, 300])
-        struct.pack_into("<H", abime, champ, max(0, valeur))
-        return resceller(bytes(abime))
-    if arrivees and choix < 0.4:
-        # Une arrivée déplacée, ou qui annonce une autre hauteur.
-        fin = len(octets) - 4 - (2 + 12 * len(fonctions) if version(octets) == 3 else 0)
-        champ = fin - 6 * alea.randint(1, len(arrivees)) + alea.choice([0, 4])
-        valeur = struct.unpack_from("<H", octets, champ)[0] + alea.choice([-9, -1, 1, 3])
-        struct.pack_into("<H", abime, champ, max(0, valeur))
-        return resceller(bytes(abime))
-    if choix < 0.7:
-        # Un autre numéro, ou une autre instruction de même taille.
-        place, nom, operande, _ = alea.choice(programme)
-        semblables = [autre for autre in NOMS if format_operande(autre) == format_operande(nom)]
-        if operande is not None:
-            operande = alea.randint(-2, 9) if nom == PUSH else max(0, operande + alea.choice([-1, 0, 1]))
-        neuve = ins(alea.choice(semblables), operande)
-        abime[16 + place:16 + place + len(neuve)] = neuve
-        return resceller(bytes(abime))
-    for _ in range(alea.randint(1, 3)):
-        i, action = alea.randrange(len(abime)), alea.random()
-        if action < 0.6:
-            abime[i] = alea.choice([0, 1, 2, 3, 0xFF, alea.randrange(256), *NOMS])
-        elif action < 0.8:
-            del abime[i]
-        else:
-            abime.insert(i, alea.randrange(256))
-    return resceller(bytes(abime)) if alea.random() < 0.7 else bytes(abime)
-
-
-def comparer(binaire, essais, graine, budget):
-    """Compare « nova compile », « exec » et « dump » au témoin, fichiers abîmés compris."""
-    alea, plans = random.Random(graine), []
-    for _ in range(essais):
-        source = alea.choice((nova1, nova2, nova2)).programme_au_hasard(alea)
-        juge = nova2.evaluer(source, budget)
-        plan = [("compile", source, juge[:2] + ("",), None)]
-        if juge[0][:2] in ("ok", "N5", "B3"):
-            octets = compiler(source)
-            plan = [("compile", source, ("ok", "-", ""), octets)]
-            for candidat in (octets, muter(alea, octets), muter(alea, octets)):
-                verdict = executer(candidat, budget)
-                refuse = verdict[0][0] == "B" and verdict[0] != "B301"
-                plan.append(("exec", candidat, verdict[:3], None))
-                plan.append(("dump", candidat, verdict[:3] if refuse else ("ok", "-", montrer(candidat)), None))
-        plans.append(plan)
-
-    def essayer(numero):
-        source, bytecode = (Path(dossier, "essai-%d.%s" % (numero, fin)) for fin in ("nova", "nvc"))
-        observes = []
-        for action, contenu, attendu, produit in plans[numero]:
-            if action == "compile":
-                source.write_bytes(contenu)
-                obtenu = nova0.lancer(binaire, action, source, bytecode)
-                memes_octets = (bytecode.read_bytes() if bytecode.exists() else None) == produit
-            else:
-                bytecode.write_bytes(contenu)
-                options = ("--budget", budget) if action == "exec" else ()
-                obtenu, memes_octets = nova0.lancer(binaire, action, *options, bytecode), True
-            retour = {"o": 0, "B": 5}.get(attendu[0][0], 1)
-            retour = 4 if attendu[0] in ("N501", "N502", "B301") else retour
-            observes.append((action, contenu, attendu + (retour,), obtenu, memes_octets))
-        return observes
-
-    ecarts, comptes = 0, {}
-    with tempfile.TemporaryDirectory() as dossier, ThreadPoolExecutor(4) as ensemble:
-        for numero, observes in enumerate(ensemble.map(essayer, range(essais))):
-            for action, contenu, attendu, obtenu, memes_octets in observes:
-                comptes[attendu[0]] = comptes.get(attendu[0], 0) + 1
-                if obtenu != attendu or not memes_octets:
-                    ecarts += 1
-                    if ecarts <= 5:
-                        print("ÉCART essai %d, graine %d, nova %s" % (numero, graine, action))
-                        print("  donné   %s" % (contenu if action == "compile" else contenu.hex()))
-                        print("  témoin  %r\n  moteur  %r, mêmes octets : %s" % (attendu, obtenu, memes_octets))
-    print("Comparaison : %d programmes, graine %d, budget %d, %d écart(s)." % (essais, graine, budget, ecarts))
-    print("Répartition :", ", ".join("%s %d" % c for c in sorted(comptes.items())))
-    return ecarts
-
-
 def main():
     options = argparse.ArgumentParser(description="Témoin indépendant du format NVC-3.")
     options.add_argument("--ecrire-corpus", action="store_true", help="recrée les tables du corpus")
-    options.add_argument("--comparer", metavar="BINAIRE", help="exécutable nova à éprouver")
-    options.add_argument("--essais", type=int, default=500)
-    options.add_argument("--graine", type=int, default=1)
-    options.add_argument("--budget", type=int, default=2000)
-    choix = options.parse_args()
-    if choix.ecrire_corpus:
+    if options.parse_args().ecrire_corpus:
         nvc2.ecrire_tables(CORPUS, tables())
-    ecarts = verifier()
-    if choix.comparer:
-        ecarts += comparer(choix.comparer, choix.essais, choix.graine, choix.budget)
-    return 1 if ecarts else 0
+    return 1 if verifier() else 0
 
 
 if __name__ == "__main__":

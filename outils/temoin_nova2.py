@@ -1,19 +1,16 @@
 """Témoin NOVA-2 : les fonctions, écrites depuis docs/NOVA-2.md seul.
 
 Il prolonge le témoin NOVA-1. Il vérifie les attentes du corpus, les bornes, puis la
-compatibilité avec NOVA-1 : un programme valide garde son résultat et ses étapes. Il peut
-ensuite comparer le moteur Rust à lui-même. Python 3.8+, bibliothèque standard.
+compatibilité avec NOVA-1 : un programme valide garde son résultat et ses étapes.
+Python 3.8+, bibliothèque standard.
 
   py -3 outils/temoin_nova2.py
   py -3 outils/temoin_nova2.py --executer mon-programme.nova
-  py -3 outils/temoin_nova2.py --comparer target/release/nova.exe --essais 2000
 """
 import argparse
 import random
 import re
 import sys
-import tempfile
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import NamedTuple
 
@@ -161,9 +158,12 @@ class Controle(nova1.Controle):
 
 def calculs(instructions):
     """Tous les calculs d'un bloc, dans l'ordre des contrôles."""
-    for genre, _, *reste in instructions:
+    for genre, debut, *reste in instructions:
         if genre in ("let", "affecter"):
             yield reste[1]
+        elif genre == "ranger":  # NOVA-3 : le tableau attend, puis l'indice, puis la valeur
+            nom, _, indice, valeur = reste
+            yield [("nom", nom, debut), *indice, *valeur]
         elif genre in ("print", "return"):
             yield reste[0]
         elif genre == "while":
@@ -182,7 +182,12 @@ def besoins(calcul, attente=0):
         if genre == "appel":
             for rang, (_, argument) in enumerate(droite[0]):
                 yield from besoins(argument, attente + rang)
-        if genre in ("valeur", "nom", "appel"):
+        elif genre == "tableau":  # NOVA-3 : une valeur rangée n'attend plus
+            for _, element in droite[0]:
+                yield from besoins(element, attente)
+        elif genre == "case":
+            yield from besoins(droite[1], attente)
+        if genre in ("valeur", "nom", "appel", "tableau"):
             yield valeur if genre == "appel" else None, debut, attente
             attente += 1
         elif genre == "logique":
@@ -447,6 +452,16 @@ class Hasard(nova1.Hasard):
         self.appelables = []  # (nom, types des paramètres, type du résultat)
         self.resultat = None  # dans une fonction, type de ce qu'elle rend
 
+    def type_simple(self):
+        return self.alea.choice([ENTIER, ENTIER, BOOLEEN])
+
+    def type_de_parametre(self):
+        return self.type_simple()
+
+    @staticmethod
+    def ecrire_type(type_):
+        return "int" if type_ == ENTIER else "bool"
+
     def valeur(self, genre, profondeur):
         possibles = [fonction for fonction in self.appelables if fonction[2] == genre and profondeur > 0]
         if possibles and self.alea.random() < 0.35:
@@ -465,18 +480,17 @@ class Hasard(nova1.Hasard):
         self.visibles, self.resultat = [], resultat
         for type_ in types:
             self.visibles.append((self.nommer(), type_, False))
-        signature = ", ".join("%s: %s" % (parametre, "int" if type_ == ENTIER else "bool")
-                              for parametre, type_, _ in self.visibles)
+        signature = ", ".join("%s: %s" % (parametre, self.ecrire_type(type_)) for parametre, type_, _ in self.visibles)
         corps = "".join(self.instruction(0, False) for _ in range(self.alea.randint(0, 4)))
         if self.alea.random() < 0.98:
             corps += "return %s;\n" % self.calcul(resultat, 3)
-        return "fn %s(%s) -> %s {\n%s}\n" % (nom, signature, "int" if resultat == ENTIER else "bool", corps)
+        return "fn %s(%s) -> %s {\n%s}\n" % (nom, signature, self.ecrire_type(resultat), corps)
 
     def texte(self):
         alea, fonctions = self.alea, []
         for numero in range(alea.randint(0, 4)):
-            types = [alea.choice([ENTIER, ENTIER, BOOLEEN]) for _ in range(alea.randint(0, 3))]
-            fonctions.append(("f%d" % numero, types, alea.choice([ENTIER, ENTIER, BOOLEEN])))
+            types = [self.type_de_parametre() for _ in range(alea.randint(0, 3))]
+            fonctions.append(("f%d" % numero, types, self.type_simple()))
         textes = []
         for numero, fonction in enumerate(fonctions):  # chacune n'appelle que les précédentes, sauf exception
             self.appelables = fonctions if alea.random() < 0.02 else fonctions[:numero]
@@ -507,37 +521,9 @@ def verifier_reprises(essais, graine):
     return ecarts
 
 
-def comparer_moteur(binaire, essais, graine, budget):
-    """Compare « nova run » au témoin, avec deux nouveaux programmes pour un ancien."""
-    alea = random.Random(graine)
-    tirages = (nova1.programme_au_hasard, programme_au_hasard, programme_au_hasard)
-    programmes = [alea.choice(tirages)(alea) for _ in range(essais)]
-
-    def essayer(numero):
-        octets, fichier = programmes[numero], Path(dossier, "essai-%d.nova" % numero)
-        fichier.write_bytes(octets)
-        attendu = evaluer(octets, budget)[:3]
-        attendu += (0 if attendu[0] == "ok" else 4 if attendu[0][:2] in ("N5", "B3") else 1,)
-        return attendu, nova0.lancer(binaire, "run", "--budget", budget, fichier)
-
-    ecarts, comptes = 0, {}
-    with tempfile.TemporaryDirectory() as dossier, ThreadPoolExecutor(4) as ensemble:
-        for numero, (attendu, obtenu) in enumerate(ensemble.map(essayer, range(essais))):
-            comptes[attendu[0]] = comptes.get(attendu[0], 0) + 1
-            if obtenu != attendu:
-                ecarts += 1
-                if ecarts <= 5:
-                    print("ÉCART essai %d, graine %d\n  source  %r\n  témoin  %r\n  moteur  %r"
-                          % (numero, graine, programmes[numero], attendu, obtenu))
-    print("Comparaison : %d programmes, graine %d, budget %d, %d écart(s)." % (essais, graine, budget, ecarts))
-    print("Répartition :", ", ".join("%s %d" % c for c in sorted(comptes.items())))
-    return ecarts
-
-
 def main():
     options = argparse.ArgumentParser(description="Témoin indépendant de NOVA-2.")
     options.add_argument("--executer", metavar="FICHIER", help="programme NOVA-2 à essayer")
-    options.add_argument("--comparer", metavar="BINAIRE", help="exécutable nova à éprouver")
     options.add_argument("--budget", type=int, help="nombre d'étapes accordées")
     options.add_argument("--essais", type=int, default=2000)
     options.add_argument("--graine", type=int, default=1)
@@ -549,11 +535,8 @@ def main():
         if code != "ok":
             print("%s:%s: erreur[%s]" % (choix.executer, position, code), file=sys.stderr)
         return 0 if code == "ok" else 4 if code[:2] in ("N5", "B3") else 1
-    ecarts = (verifier_corpus() + verifier_bornes() + verifier_compatibilite(choix.essais, choix.graine)
-              + verifier_reprises(choix.essais, choix.graine))
-    if choix.comparer:
-        ecarts += comparer_moteur(choix.comparer, choix.essais, choix.graine, choix.budget or 2000)
-    return 1 if ecarts else 0
+    return 1 if (verifier_corpus() + verifier_bornes() + verifier_compatibilite(choix.essais, choix.graine)
+                 + verifier_reprises(choix.essais, choix.graine)) else 0
 
 
 if __name__ == "__main__":

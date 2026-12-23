@@ -77,12 +77,15 @@ fn panic(info: &PanicInfo) -> ! {
 pub struct Line {
     bytes: [u8; MAX_TEXT_BYTES],
     length: usize,
+    /// Vrai si une valeur attend d'être affichée. Un texte vide en est une.
+    is_ready: bool,
 }
 
 impl Line {
     pub const EMPTY: Line = Line {
         bytes: [0; MAX_TEXT_BYTES],
         length: 0,
+        is_ready: false,
     };
 
     fn send(&self, service: Service, steps: u64) -> u64 {
@@ -112,10 +115,11 @@ impl Output for Line {
 
     fn print(&mut self, value: impl Display) -> Result<(), Infallible> {
         let _ = write!(self, "{value}");
+        self.is_ready = true;
         Ok(())
     }
 
     fn is_full(&self) -> bool {
-        self.length > 0
+        self.is_ready
     }
 }

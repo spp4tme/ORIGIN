@@ -4,7 +4,7 @@ use crate::Failure;
 use crate::program::Fault;
 
 /// Un numéro désigne une variable pour `Load` et `Store`, une arrivée pour les sauts, une
-/// fonction pour `Call`.
+/// fonction pour `Call`. Un texte et un tableau sont représentés dans la pile par leur numéro.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Instruction {
     Halt,
@@ -27,6 +27,22 @@ pub enum Instruction {
     Call(u16),
     /// Continue après l'appel. Le résultat reste au sommet de la pile.
     Return,
+    Text(u16),
+    Array(u16),
+    /// Range le sommet de la pile dans une case, comptée tous tableaux confondus.
+    Cell(u16),
+    /// Range le sommet de la pile dans toutes les cases d'un tableau, puis empile son numéro.
+    Fill(u16),
+    PrintText,
+    /// Lit une case : l'indice est au sommet, le tableau en dessous.
+    Get,
+    /// Change une case : la valeur est au sommet, puis l'indice, puis le tableau.
+    Set,
+    /// Nombre de cases d'un tableau.
+    Length,
+    /// Nombre d'octets, puis de caractères, d'un texte.
+    Bytes,
+    Characters,
 }
 
 /// Calcul à deux opérandes. Une comparaison donne 1 si elle est vraie, sinon 0.
@@ -137,6 +153,16 @@ mod opcode {
     pub const OR: u8 = 0x43;
     pub const CALL: u8 = 0x50;
     pub const RETURN: u8 = 0x51;
+    pub const TEXT: u8 = 0x13;
+    pub const ARRAY: u8 = 0x14;
+    pub const CELL: u8 = 0x15;
+    pub const FILL: u8 = 0x16;
+    pub const PRINT_TEXT: u8 = 0x32;
+    pub const GET: u8 = 0x60;
+    pub const SET: u8 = 0x61;
+    pub const LENGTH: u8 = 0x62;
+    pub const BYTES: u8 = 0x63;
+    pub const CHARACTERS: u8 = 0x64;
 }
 
 /// Taille de `PUSH`, l'instruction la plus longue.
@@ -158,12 +184,24 @@ impl Instruction {
     pub const fn effect(self) -> (usize, usize) {
         match self {
             Instruction::Halt | Instruction::Jump(_) => (0, 0),
-            Instruction::Push(_) | Instruction::Load(_) | Instruction::Call(_) => (0, 1),
-            Instruction::Calculate(_) => (2, 1),
-            Instruction::Negate | Instruction::Not => (1, 1),
+            Instruction::Push(_)
+            | Instruction::Load(_)
+            | Instruction::Call(_)
+            | Instruction::Text(_)
+            | Instruction::Array(_) => (0, 1),
+            Instruction::Calculate(_) | Instruction::Get => (2, 1),
+            Instruction::Set => (3, 0),
+            Instruction::Negate
+            | Instruction::Not
+            | Instruction::Fill(_)
+            | Instruction::Length
+            | Instruction::Bytes
+            | Instruction::Characters => (1, 1),
             Instruction::Store(_)
+            | Instruction::Cell(_)
             | Instruction::Print
             | Instruction::PrintBoolean
+            | Instruction::PrintText
             | Instruction::JumpIfZero(_)
             | Instruction::And(_)
             | Instruction::Or(_)
@@ -213,6 +251,16 @@ impl Instruction {
             opcode::OR => Instruction::Or(number()?),
             opcode::CALL => Instruction::Call(number()?),
             opcode::RETURN => Instruction::Return,
+            opcode::TEXT => Instruction::Text(number()?),
+            opcode::ARRAY => Instruction::Array(number()?),
+            opcode::CELL => Instruction::Cell(number()?),
+            opcode::FILL => Instruction::Fill(number()?),
+            opcode::PRINT_TEXT => Instruction::PrintText,
+            opcode::GET => Instruction::Get,
+            opcode::SET => Instruction::Set,
+            opcode::LENGTH => Instruction::Length,
+            opcode::BYTES => Instruction::Bytes,
+            opcode::CHARACTERS => Instruction::Characters,
             _ => return Err(Fault::UnknownInstruction),
         })
     }
@@ -245,19 +293,38 @@ impl Instruction {
             Instruction::Or(_) => (opcode::OR, "OR"),
             Instruction::Call(_) => (opcode::CALL, "CALL"),
             Instruction::Return => (opcode::RETURN, "RETURN"),
+            Instruction::Text(_) => (opcode::TEXT, "TEXT"),
+            Instruction::Array(_) => (opcode::ARRAY, "ARRAY"),
+            Instruction::Cell(_) => (opcode::CELL, "CELL"),
+            Instruction::Fill(_) => (opcode::FILL, "FILL"),
+            Instruction::PrintText => (opcode::PRINT_TEXT, "PRINTT"),
+            Instruction::Get => (opcode::GET, "GET"),
+            Instruction::Set => (opcode::SET, "SET"),
+            Instruction::Length => (opcode::LENGTH, "LENGTH"),
+            Instruction::Bytes => (opcode::BYTES, "BYTES"),
+            Instruction::Characters => (opcode::CHARACTERS, "CHARS"),
         }
+    }
+
+    /// Version du format où elle apparaît.
+    pub const fn version(self) -> u16 {
+        first_version(self.describe().0)
     }
 
     pub(crate) const fn name(self) -> &'static str {
         self.describe().1
     }
 
-    /// Numéro de variable, d'arrivée ou de fonction.
-    const fn number(self) -> Option<u16> {
+    /// Le numéro qui la suit dans le code.
+    pub(crate) const fn number(self) -> Option<u16> {
         match self {
-            Instruction::Load(number) | Instruction::Store(number) | Instruction::Call(number) => {
-                Some(number)
-            }
+            Instruction::Load(number)
+            | Instruction::Store(number)
+            | Instruction::Call(number)
+            | Instruction::Text(number)
+            | Instruction::Array(number)
+            | Instruction::Cell(number)
+            | Instruction::Fill(number) => Some(number),
             _ => self.target(),
         }
     }
@@ -277,7 +344,7 @@ impl Instruction {
     pub(crate) const fn can_fail(self) -> bool {
         match self {
             Instruction::Calculate(operator) => operator.can_fail(),
-            Instruction::Negate => true,
+            Instruction::Negate | Instruction::Get | Instruction::Set => true,
             _ => false,
         }
     }
@@ -296,6 +363,16 @@ pub(crate) const fn first_version(opcode: u8) -> u16 {
         | opcode::MULTIPLY
         | opcode::PRINT => 1,
         opcode::CALL | opcode::RETURN => 3,
+        opcode::TEXT
+        | opcode::ARRAY
+        | opcode::CELL
+        | opcode::FILL
+        | opcode::PRINT_TEXT
+        | opcode::GET
+        | opcode::SET
+        | opcode::LENGTH
+        | opcode::BYTES
+        | opcode::CHARACTERS => 4,
         _ => 2,
     }
 }

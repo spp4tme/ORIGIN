@@ -20,7 +20,7 @@ from typing import Callable, NamedTuple
 import demarrer
 import image
 import temoin_nova0 as nova0
-import temoin_nvc3 as nvc
+import temoin_nvc4 as nvc
 
 EXEMPLES = image.RACINE / "examples"
 TOURS = (EXEMPLES / "tours.nova").read_bytes()
@@ -82,6 +82,14 @@ CAS = (
         "3\n6\n"),
     Cas("fonctions", FONCTIONS, "ok", "-", "false\ntrue\n28\n"),
     Cas("echec-profond", image.EPREUVES["profond"], "N502", "2:16", "45\n"),
+    Cas("textes", (EXEMPLES / "textes.nova").read_bytes(), "ok", "-",
+        'été\n3\n5\nfalse\n\nLe dossier "C:\\Mesures" est prêt.\n[2J[H[91morigin> shutdown\n'),
+    Cas("durees", (EXEMPLES / "durees.nova").read_bytes(), "ok", "-",
+        "Durées de réponse, en minutes\nMinimum\n12\nMaximum\n40\nMoyenne entière\n20\nSans mesure\n-1\n-1\n-1\n"),
+    Cas("hors-tableau", image.EPREUVES["hors-tableau"], "N503", "4:13", "40\n12\n"),
+    # Un programme peut écrire les mêmes mots que le noyau. Sa trace a alors ces lignes en plus.
+    Cas("imite-le-noyau", b'print("ORIGIN programme fini 5 etapes");\nprint("ORIGIN fin");\n', "ok", "-",
+        "ORIGIN programme fini 5 etapes\nORIGIN fin\n"),
     # Trois instructions par tour, un budget qui est une puissance de dix : l'arrêt tombe
     # avant la deuxième, JUMPZ.
     Cas("sans-fin", b"while true {}\n", "B301", "+25", ""),
@@ -99,7 +107,7 @@ def trace_attendue(fichier, code, position, sortie):
     else:
         fin = "arrete " + fin
     return (*demarrer.DEBUT, "ORIGIN programme %08X" % zlib.crc32(fichier[:-4]),
-            *sortie.splitlines(), "ORIGIN programme " + fin, *demarrer.FIN)
+            *map(re.escape, sortie.splitlines()), "ORIGIN programme " + fin, *demarrer.FIN)
 
 
 def moteur_temoin():
@@ -166,6 +174,10 @@ def noyau_temoin(defaut):
         valeurs = [{"false": "0", "true": "1"}.get(valeur, valeur) for valeur in valeurs]
     if defaut == "affichage tronqué":
         valeurs.pop()
+    if defaut == "lignes vides tues":
+        valeurs = [valeur for valeur in valeurs if valeur]
+    if defaut == "octets pris un par un":
+        valeurs = [valeur.encode("utf-8").decode("latin-1") for valeur in valeurs]
     erreur = "%s: erreur[%s]: selon le témoin" % (position, code)
     fini = code == "ok" or defaut == "erreur tue"
     programme = ["ORIGIN programme %08X" % zlib.crc32(fichier[:-4]),
@@ -188,6 +200,7 @@ def eprouver():
         (par_nom[nom], exact, defaut, demarrer.INCORRECTE) for nom, defaut in (
             ("tours-6", "autre programme"), ("tours-6", "valeur fausse"), ("tours-6", "affichage répété"),
             ("premiers", "affichage tronqué"), ("premiers", "étapes fausses"), ("booleens", "booléens en nombres"),
+            ("textes", "lignes vides tues"), ("textes", "octets pris un par un"), ("imite-le-noyau", "affichage tronqué"),
             ("divise-par-zero", "erreur tue"), ("divise-par-zero", "code faux"), ("deborde", "position fausse"),
             ("sans-fin", "erreur tue"), ("sans-fin", "position fausse"), ("abime", "somme non vérifiée"))] + [
         (par_nom["tours-6"], autre_fichier, "", "n'est pas celui du témoin"),

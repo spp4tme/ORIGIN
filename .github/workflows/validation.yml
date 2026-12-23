@@ -39,7 +39,7 @@ jobs:
 
       - name: Témoins et outils Python
         run: |
-          for outil in temoin_nova0 temoin_nova1 temoin_nova2 temoin_nvc temoin_nvc2 temoin_nvc3 dessin ecran separation session taches image demarrer integration deploiement; do
+          for outil in temoin_nova0 temoin_nova1 temoin_nova2 temoin_nova3 temoin_nvc temoin_nvc2 temoin_nvc3 temoin_nvc4 dessin ecran separation session taches image demarrer integration deploiement; do
             py -3 "outils/$outil.py" 2>&1 | tee -a target/resultats/V-00-outils.txt
           done
           py -3 outils/ouvrir.py --outil 2>&1 | tee -a target/resultats/V-00-outils.txt
@@ -52,13 +52,13 @@ jobs:
       - name: V-01 à V-04, tests Rust
         run: cargo test --no-fail-fast 2>&1 | tee target/resultats/V-01-tests.txt
 
-      - name: V-02, comparaison au témoin NOVA-2
+      - name: V-02, comparaison au témoin NOVA-3
         run: |
           cargo build --release
-          py -3 outils/temoin_nova2.py --comparer target/release/nova.exe 2>&1 | tee target/resultats/V-02-langage.txt
+          py -3 outils/temoin_nova3.py --comparer target/release/nova.exe 2>&1 | tee target/resultats/V-02-langage.txt
 
-      - name: V-03 et V-04, comparaison au témoin NVC-3
-        run: py -3 outils/temoin_nvc3.py --comparer target/release/nova.exe 2>&1 | tee target/resultats/V-04-machine.txt
+      - name: V-03 et V-04, comparaison au témoin NVC-4
+        run: py -3 outils/temoin_nvc4.py --comparer target/release/nova.exe 2>&1 | tee target/resultats/V-04-machine.txt
 
       - name: V-05, correcteur d'EVE
         run: py -3 eve/banc.py --moteur target/release/nova.exe 2>&1 | tee target/resultats/V-05-eve.txt
@@ -87,8 +87,11 @@ jobs:
           $primes = "2 3 5 7 11 13 17 19 23 29 10"
           Assert-Equal "run, nombres premiers" $primes (cargo run -q -p nova -- run examples/premiers.nova)
           Assert-Equal "run, fonctions" "42 true" (cargo run -q -p nova -- run examples/fonctions.nova)
+          $figures = (cargo run -q -p nova -- run examples/durees.nova) -match '^-?[0-9]+$'
+          Assert-Equal "run, durees" "12 40 20 -1 -1 -1" $figures
           $library = "examples/calculs/deploiement.nova"
           Assert-Equal "call" 96 (cargo run -q -p nova -- call $library duree 30 4 12)
+          Assert-Equal "call, tableau" 20 (cargo run -q -p nova -- call examples/calculs/durees.nova moyenne "[12, 19, 17, 40, 12]")
           $answer = cargo run -q -p nova -- call --json $library tient 30 4 12 90 | ConvertFrom-Json
           Assert-Equal "call, JSON" "ok bool False 41" "$($answer.verdict) $($answer.type) $($answer.value) $($answer.steps)"
 

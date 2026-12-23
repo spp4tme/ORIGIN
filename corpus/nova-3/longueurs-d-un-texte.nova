@@ -1,0 +1,3 @@
+let t = "été";
+print(t.bytes);
+print(t.chars);

@@ -1,0 +1,3 @@
+let t = [1];
+let b = [true];
+print(t[0] == b[0]);

@@ -1,12 +1,15 @@
 //! Contrôle complet d'un fichier `.nvc`, avant toute exécution.
 
-use core::fmt;
+use core::fmt::{self, Write};
 use core::iter;
 
 use crate::format::{
-    CHECKSUM_BYTES, COUNT_BYTES, FUNCTION_BYTES, HEADER_BYTES, MAX_CODE_BYTES, MAX_FUNCTIONS,
-    MAX_POSITIONS, MAX_POSITIONS_1, POSITION_BYTES, SIGNATURE, TARGET_BYTES, VERSION, checksum,
+    ARRAY_BYTES, CHECKSUM_BYTES, COUNT_BYTES, FUNCTION_BYTES, HEADER_BYTES, MAX_ARRAYS,
+    MAX_CODE_BYTES, MAX_CODE_BYTES_3, MAX_FUNCTIONS, MAX_POSITIONS, MAX_POSITIONS_1, MAX_TEXTS,
+    MAX_TEXTS_BYTES, POSITION_BYTES, SIGNATURE, TARGET_BYTES, TEXT_BYTES, VERSION, checksum,
+    read_u16, read_u32,
 };
+use crate::tables::{Arrays, Texts};
 use crate::verifier::verify;
 use crate::{Instruction, Position};
 
@@ -31,6 +34,8 @@ pub enum Fault {
     WrongTarget,
     ForbiddenCall,
     WrongFunction,
+    WrongText,
+    WrongArray,
 }
 
 impl Fault {
@@ -68,6 +73,8 @@ impl Fault {
             Fault::WrongTarget => ("B209", "arrivée fausse ou en trop"),
             Fault::ForbiddenCall => ("B210", "appel ou retour impossible ici"),
             Fault::WrongFunction => ("B211", "fonction mal décrite"),
+            Fault::WrongText => ("B212", "texte absent ou mal décrit"),
+            Fault::WrongArray => ("B213", "tableau ou case absents, ou mal décrits"),
         }
     }
 }
@@ -99,6 +106,10 @@ pub struct Program<'b> {
     positions: &'b [u8],
     targets: &'b [u8],
     functions: &'b [u8],
+    /// Octet du fichier où commence cette dernière table.
+    functions_start: usize,
+    pub(crate) texts: Texts<'b>,
+    pub(crate) arrays: Arrays<'b>,
     fingerprint: u32,
 }
 
@@ -142,7 +153,12 @@ impl<'b> Program<'b> {
             return refuse(Fault::ReservedField, 6);
         }
         let code_bytes = read_u32(file, 8) as usize;
-        if code_bytes > MAX_CODE_BYTES {
+        let max_code_bytes = if version < 4 {
+            MAX_CODE_BYTES_3
+        } else {
+            MAX_CODE_BYTES
+        };
+        if code_bytes > max_code_bytes {
             return refuse(Fault::TooLarge, 8);
         }
         let position_count = read_u32(file, 12) as usize;
@@ -158,35 +174,65 @@ impl<'b> Program<'b> {
         let code_end = HEADER_BYTES + code_bytes;
         let positions_end = code_end + position_count * POSITION_BYTES;
         let targets_end = positions_end + target_count * TARGET_BYTES;
-        let (functions_start, functions_end) = if version < 3 {
-            (targets_end, targets_end)
-        } else {
-            let start = targets_end + COUNT_BYTES;
-            if file.len() < start {
-                return refuse(Fault::Truncated, file.len());
-            }
-            let count = usize::from(read_u16(file, targets_end));
-            if count > MAX_FUNCTIONS {
-                return refuse(Fault::TooLarge, targets_end);
-            }
-            (start, start + count * FUNCTION_BYTES)
+        // Fonctions, textes, octets des textes, puis tableaux. Les versions 1 et 2 n'annoncent
+        // rien de tout cela, la version 3 seulement les fonctions.
+        const LIMITS: [usize; 4] = [MAX_FUNCTIONS, MAX_TEXTS, MAX_TEXTS_BYTES, MAX_ARRAYS];
+        let announced = match version {
+            1 | 2 => 0,
+            3 => 1,
+            _ => LIMITS.len(),
         };
-        let file_end = functions_end + CHECKSUM_BYTES;
+        let functions_start = targets_end + announced * COUNT_BYTES;
+        if file.len() < functions_start {
+            return refuse(Fault::Truncated, file.len());
+        }
+        let mut counts = [0; LIMITS.len()];
+        for rank in 0..announced {
+            let offset = targets_end + rank * COUNT_BYTES;
+            counts[rank] = usize::from(read_u16(file, offset));
+            if counts[rank] > LIMITS[rank] {
+                return refuse(Fault::TooLarge, offset);
+            }
+        }
+        let functions_end = functions_start + counts[0] * FUNCTION_BYTES;
+        let texts_end = functions_end + counts[1] * TEXT_BYTES;
+        let text_bytes_end = texts_end + counts[2];
+        let arrays_end = text_bytes_end + counts[3] * ARRAY_BYTES;
+        let file_end = arrays_end + CHECKSUM_BYTES;
         if file.len() < file_end {
             return refuse(Fault::Truncated, file.len());
         }
         if file.len() > file_end {
             return refuse(Fault::TrailingBytes, file_end);
         }
-        let fingerprint = checksum(&file[..functions_end]);
-        if read_u32(file, functions_end) != fingerprint {
-            return refuse(Fault::WrongChecksum, functions_end);
+        let fingerprint = checksum(&file[..arrays_end]);
+        if read_u32(file, arrays_end) != fingerprint {
+            return refuse(Fault::WrongChecksum, arrays_end);
+        }
+        let texts = Texts {
+            entries: &file[functions_end..texts_end],
+            bytes: &file[texts_end..text_bytes_end],
+        };
+        if let Some(number) = texts.first_fault() {
+            return refuse(Fault::WrongText, functions_end + number * TEXT_BYTES);
+        }
+        if !texts.are_complete() {
+            return refuse(Fault::WrongText, targets_end + 2 * COUNT_BYTES);
+        }
+        let arrays = Arrays {
+            entries: &file[text_bytes_end..arrays_end],
+        };
+        if let Some(number) = arrays.first_fault() {
+            return refuse(Fault::WrongArray, text_bytes_end + number * ARRAY_BYTES);
         }
         let program = Program {
             code: &file[HEADER_BYTES..code_end],
             positions: &file[code_end..positions_end],
             targets: &file[positions_end..targets_end],
             functions: &file[functions_start..functions_end],
+            functions_start,
+            texts,
+            arrays,
             fingerprint,
         };
         verify(&program, version)?;
@@ -199,7 +245,7 @@ impl<'b> Program<'b> {
     }
 
     /// Instructions dans l'ordre du fichier, `HALT` compris.
-    pub fn instructions(self) -> impl Iterator<Item = Placed> {
+    pub fn instructions(self) -> impl Iterator<Item = Placed<'b>> {
         let (mut place, mut positions, mut functions) = (0, 0, 0);
         iter::from_fn(move || {
             let instruction = self.instruction(place)?;
@@ -209,6 +255,8 @@ impl<'b> Program<'b> {
                 position: None,
                 target: None,
                 function: None,
+                text: None,
+                cells: None,
             };
             if let Some(function) = self.function(functions).filter(|one| one.start == place) {
                 placed.function = Some((functions, function.parameters));
@@ -222,6 +270,17 @@ impl<'b> Program<'b> {
                 placed.target = self
                     .target(number)
                     .map(|target| HEADER_BYTES + target.place);
+            }
+            match instruction {
+                Instruction::Text(number) => {
+                    let text = self.texts.get(usize::from(number));
+                    placed.text = text.and_then(|text| text.as_str());
+                }
+                Instruction::Array(number) | Instruction::Fill(number) => {
+                    let cells = self.arrays.get(usize::from(number));
+                    placed.cells = cells.map(|cells| cells.len());
+                }
+                _ => {}
             }
             place += instruction.size();
             Some(placed)
@@ -298,28 +357,17 @@ impl<'b> Program<'b> {
     }
 
     pub(crate) fn wrong_function(&self, number: u16) -> Refusal {
-        let tables = self.code.len() + self.positions.len() + self.targets.len();
         Refusal {
             fault: Fault::WrongFunction,
-            offset: HEADER_BYTES + tables + COUNT_BYTES + usize::from(number) * FUNCTION_BYTES,
+            offset: self.functions_start + usize::from(number) * FUNCTION_BYTES,
         }
     }
-}
-
-/// Nombre de 2 octets placé en `at`. L'appelant a déjà contrôlé la taille.
-fn read_u16(bytes: &[u8], at: usize) -> u16 {
-    u16::from_le_bytes([bytes[at], bytes[at + 1]])
-}
-
-/// De même, sur 4 octets.
-fn read_u32(bytes: &[u8], at: usize) -> u32 {
-    u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
 }
 
 /// Instruction située dans le fichier. Son affichage est une ligne de `nova dump`, précédée
 /// d'une autre là où commence une fonction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Placed {
+pub struct Placed<'b> {
     /// Octet du fichier où commence l'instruction.
     pub offset: usize,
     pub instruction: Instruction,
@@ -329,25 +377,39 @@ pub struct Placed {
     pub target: Option<usize>,
     /// Numéro et paramètres de la fonction qui commence ici.
     pub function: Option<(u16, usize)>,
+    /// Texte désigné par l'instruction, ou nombre de cases du tableau qu'elle désigne.
+    pub text: Option<&'b str>,
+    pub cells: Option<usize>,
 }
 
-impl fmt::Display for Placed {
+impl fmt::Display for Placed<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         if let Some((number, parameters)) = self.function {
             writeln!(formatter, "fonction {number}, paramètres : {parameters}")?;
         }
         write!(formatter, "+{}\t{}", self.offset, self.instruction.name())?;
-        match (self.instruction, self.target) {
-            (Instruction::Push(value), _) => write!(formatter, " {value}")?,
-            (
-                Instruction::Load(number) | Instruction::Store(number) | Instruction::Call(number),
-                _,
-            ) => write!(formatter, " {number}")?,
-            (_, Some(offset)) => write!(formatter, " +{offset}")?,
+        match (self.instruction, self.target, self.instruction.number()) {
+            (Instruction::Push(value), ..) => write!(formatter, " {value}")?,
+            (_, Some(offset), _) => write!(formatter, " +{offset}")?,
+            (_, None, Some(number)) => write!(formatter, " {number}")?,
             _ => {}
         }
         if let Some(position) = self.position {
             write!(formatter, "\t{position}")?;
+        }
+        if let Some(cells) = self.cells {
+            write!(formatter, "\tcases : {cells}")?;
+        }
+        if let Some(text) = self.text {
+            // Comme dans un source : ce qui suit ne peut pas passer pour la fin du texte.
+            formatter.write_str("\t\"")?;
+            for c in text.chars() {
+                if matches!(c, '"' | '\\') {
+                    formatter.write_char('\\')?;
+                }
+                formatter.write_char(c)?;
+            }
+            formatter.write_char('"')?;
         }
         Ok(())
     }

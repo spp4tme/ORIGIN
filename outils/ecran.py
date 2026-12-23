@@ -55,6 +55,7 @@ class Grille:
         self.cases = [[VIDE] * self.colonnes for _ in range(self.rangees)]
         self.colonne = self.rangee = 0
         self.passees = []  # lignes quittées, celles sorties de l'écran comprises : rien ne les change plus
+        self.debut = ""  # ce que la ligne en cours a déjà mis dans les rangées du dessus, faute de place
 
     def ecrire(self, texte):
         for couleur, colonne, fin, effacer, signe in re.findall(
@@ -71,12 +72,17 @@ class Grille:
                 self.descendre()
             else:
                 if self.colonne == self.colonnes:
-                    self.descendre()
+                    self.descendre(suite=True)
                 self.cases[self.rangee][self.colonne] = signe, self.encre
                 self.colonne += 1
 
-    def descendre(self):
-        self.passees.append(self.lire(self.rangee))
+    def descendre(self, suite=False):
+        """Passe à la rangée suivante. Une ligne trop longue y continue."""
+        if suite:
+            self.debut += "".join(signe for signe, _ in self.cases[self.rangee]).replace("\0", " ")
+        else:
+            self.passees.append((self.debut + self.lire(self.rangee)).rstrip())
+            self.debut = ""
         self.colonne = 0
         self.rangee += 1
         if self.rangee == self.rangees:
@@ -94,8 +100,11 @@ class Grille:
         return lignes
 
     def tout(self):
-        """Lignes écrites depuis que l'écran a été vidé, y compris celles qui en sont sorties."""
-        return [*self.passees, self.lire(self.rangee)]
+        """Lignes écrites depuis que l'écran a été vidé, y compris celles qui en sont sorties.
+
+        Une ligne trop longue pour l'écran y occupe plusieurs rangées. Elle ne compte ici qu'une fois.
+        """
+        return [*self.passees, (self.debut + self.lire(self.rangee)).rstrip()]
 
     def coin(self):
         """Premier point de la grille, centrée dans l'écran."""
@@ -303,7 +312,8 @@ def eprouver():
     lignes = grille.texte()
     exiger(lignes == ["perdue", "origin> été ☃", "x" * 38, "0123456789" * 3 + "01234567", "89", "erreur"],
            "retours à la ligne ou défilement : %s" % lignes)
-    exiger(grille.tout() == ["perdue"] * 2 + lignes + [""], "lignes sorties de l'écran : %s" % grille.tout())
+    entieres = ["perdue"] * 3 + ["origin> été ☃", "x" * 38, "0123456789" * 4, "erreur", ""]
+    exiger(grille.tout() == entieres, "lignes sorties de l'écran, ou coupées : %s" % grille.tout())
     exiger(grille.cases[1][0] == ("o", ACCENT) and grille.cases[1][8] == ("é", TEXTE), "encres")
     juste = dessiner(grille, police)
     exiger(comparer(ecrire_ppm(juste), grille, police) == [], "une capture juste est refusée")

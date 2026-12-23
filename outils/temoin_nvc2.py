@@ -99,7 +99,7 @@ class Traduction:
             self.code += ins(STORE, self.variables[reste[0]][0])
             return reste[0] if genre == "let" else None
         if genre == "print":
-            self.code += ins(PRINT if type_ == nova1.ENTIER else PRINTB)
+            self.afficher(type_)
         elif genre == "if":
             self.choix(*reste)
         elif genre == "while":
@@ -116,6 +116,9 @@ class Traduction:
             self.sauter(JUMP, self.boucles[-1][genre])
         return None
 
+    def afficher(self, type_):
+        self.code += ins(PRINT if type_ == nova1.ENTIER else PRINTB)
+
     def choix(self, branches, sinon):
         fin = self.etiquette()
         for numero, (_, condition, corps) in enumerate(branches):
@@ -131,8 +134,11 @@ class Traduction:
 
     def calculer(self, calcul, hauteur=0):
         """Traduit un calcul postfixé et renvoie son type. `hauteur` compte les valeurs en attente."""
+        type_ = None
         for genre, valeur, debut, *droite in calcul:
-            if genre == "valeur":
+            if genre in ("tableau", "case", "mesure") or isinstance(valeur, str) and genre == "valeur":  # NVC-4
+                type_, hauteur = self.composer(genre, valeur, debut, droite, type_, hauteur)
+            elif genre == "valeur":
                 type_ = nova1.BOOLEEN if isinstance(valeur, bool) else nova1.ENTIER
                 self.code += ins(PUSH, int(valeur))
                 hauteur += 1

@@ -14,7 +14,7 @@ import clavier
 import ecran
 import image
 import pilote as machine
-import temoin_nvc3 as nvc
+import temoin_nvc4 as nvc
 
 ACCUEIL = (r"ORIGIN OS \d+\.\d+\.\d+", r"\d+,\d Mio de mémoire libre\. Tapez help pour voir les commandes\.", "")
 INVITE = "origin>"
@@ -28,7 +28,7 @@ AIDE = (
     r"Flèches haut et bas : lignes précédentes\. Ctrl\+L : vider l'écran\.",
     r"Ctrl\+C : interrompre un programme lancé avec run, ou abandonner la ligne\. Les tâches continuent\.",
 )
-VERSION = r"ORIGIN OS \d+\.\d+\.\d+, noyau x86-64", "NOVA, bytecode NVC de version 1 à 3"
+VERSION = r"ORIGIN OS \d+\.\d+\.\d+, noyau x86-64", "NOVA, bytecode NVC de version 1 à 4"
 INCONNU = r"Programme inconnu : « %s »\. Tapez programs pour voir les programmes\."
 MEMOIRE = r"Libre    (\d+),(\d) Mio sur (\d+),(\d) Mio", r"Occupée  (\d+),(\d) Mio", r"Tâches   (\d+) Kio"
 AUCUNE_TACHE = r"Aucune tâche en cours\. Pour en lancer une : start, puis le nom d'un programme\."
@@ -36,13 +36,14 @@ SANS_NOM = r"%s attend le nom d'un programme\. Tapez programs pour voir les prog
 DE_TROP = r"« %s » est de trop\. Tapez help pour voir les commandes\."
 CONSEIL = r"Pour en exécuter un : run, puis son nom\. En arrière-plan : start, puis son nom\."
 # Une tâche écrit quand elle veut, sauf ce qui répond à start ou à stop : cette place-là est fixe.
-SPONTANEE = re.compile(r"\[\d+ [^\]]+\] (?!Lancé\.$|Interrompu\. ).+")
+# Une ligne sans texte perd l'espace qui suit le nom.
+SPONTANEE = re.compile(r"\[\d+ [^\]]+\](?! Lancé\.$| Interrompu\. ).*")
 CATALOGUE = 64  # programmes que le noyau garde, sans rapport avec le nombre de ceux qu'il exécute
 
 
 @functools.lru_cache(maxsize=None)  # les mêmes programmes reviennent souvent
 def temoigner(fichier, *budget):
-    """Résultat, position, lignes et étapes d'un programme selon le témoin NVC-3, et l'étape de chaque ligne."""
+    """Résultat, position, lignes et étapes d'un programme selon le témoin NVC-4, et l'étape de chaque ligne."""
     instants = []
     code, position, sortie, etapes = nvc.executer(fichier, *(budget or (nvc.nova1.BUDGET,)), instants)
     return code, position, tuple(sortie.splitlines()), etapes, tuple(instants)
@@ -109,11 +110,11 @@ class Session:
 
     @staticmethod
     def prevoir(fichier):
-        """Lignes d'un programme qui finit, sous forme de motifs. Le témoin NVC-3 donne le résultat attendu."""
+        """Lignes d'un programme qui finit, sous forme de motifs. Le témoin NVC-4 donne le résultat attendu."""
         code, position, lignes, etapes, _ = temoigner(fichier)
         fin = (r"Terminé\. Étapes : %s\." % grouper(etapes) if code == "ok"
                else r"%s: erreur\[%s\]: .+" % (re.escape(position), code))
-        return [*lignes, fin]
+        return [*map(re.escape, lignes), fin]
 
     def executer(self, nom, fichier):
         self.dire("run " + nom, *self.prevoir(fichier))
@@ -207,7 +208,7 @@ def grouper(nombre):
 
 
 def verifier_programmes(pilote):
-    """La liste des programmes, puis leur exécution, comparée à celle du témoin NVC-3."""
+    """La liste des programmes, puis leur exécution, comparée à celle du témoin NVC-4."""
     session, fichiers = Session(pilote), image.programmes()
     session.demarrer(abreger=True)
     session.lister(fichiers)

@@ -10,9 +10,7 @@ use common::engines::{NO_LIMIT, compile, execute, execute_in_slices, interpret, 
 use common::{
     assert_no_gap, cases, nova, program, project, shown, stderr, table, temporary, write_temporary,
 };
-use nova_vm::format::{
-    CHECKSUM_BYTES, HEADER_BYTES, MAX_STACK, MAX_VARIABLES, SIGNATURE, VERSION_WITHOUT_FUNCTIONS,
-};
+use nova_vm::format::{CHECKSUM_BYTES, HEADER_BYTES, MAX_STACK, MAX_VARIABLES, SIGNATURE};
 use nova_vm::{Fault, Instruction, Machine, Output, Program, Progress, Refusal, Stop};
 
 /// Fichier fabriqué instruction par instruction, sans calcul donc sans position.
@@ -22,7 +20,7 @@ fn assemble(instructions: &[Instruction]) -> Vec<u8> {
         code.extend_from_slice(&instruction.encode()[..instruction.size()]);
     }
     let mut file = SIGNATURE.to_vec();
-    file.extend_from_slice(&VERSION_WITHOUT_FUNCTIONS.to_le_bytes());
+    file.extend_from_slice(&2_u16.to_le_bytes());
     file.extend_from_slice(&[0; 2]);
     file.extend_from_slice(&(code.len() as u32).to_le_bytes());
     file.extend_from_slice(&[0; 4]);
@@ -63,6 +61,27 @@ while n >= 0 {
     n = n - 1;
 }
 ";
+/// Exemple du contrat NVC-4.
+const MEASURES: &str = "\
+let t = [12, 40];
+print(\"Max\");
+print(t[1]);
+";
+/// Des instructions de plusieurs étapes, puis une case absente au fond d'une fonction.
+const LONG_STEPS: &str = "\
+fn name(names: [text], i: int) -> text {
+    return names[i];
+}
+
+let mut t = [7; 40];
+let mut i = 0;
+while i < 3 {
+    t[i] = t.length + i;
+    print(name([\"une phrase d'au moins trois tranches\", \"été\"], i));
+    print(t[i]);
+    i = i + 1;
+}
+";
 const COUNTDOWN: &str = "examples/compte-a-rebours.nova";
 /// Une seule valeur, affichée à la dernière de ses 130 010 étapes.
 const SUM: &str = "examples/somme.nova";
@@ -77,7 +96,7 @@ fn countdown() -> String {
 
 /// Fichiers valides de toutes les versions.
 fn valid_files() -> Vec<[String; 4]> {
-    (1..=3).flat_map(common::valid_files).collect()
+    (1..=4).flat_map(common::valid_files).collect()
 }
 
 #[test]
@@ -133,6 +152,7 @@ fn the_interpreter_counts_the_same_steps() {
 fn handmade_files_run_as_described() {
     let mut rows = table::<7>("corpus/nvc-2/fabriques.tsv");
     rows.extend(table("corpus/nvc-3/fabriques.tsv"));
+    rows.extend(table("corpus/nvc-4/fabriques.tsv"));
     let mut machine = Machine::new();
     let mut gaps = Vec::new();
     for [name, result, position, output, steps, bytes, _] in rows.iter().chain(&rows) {
@@ -154,16 +174,19 @@ fn handmade_files_run_as_described() {
 fn damaged_files_are_refused_as_described() {
     let mut rows = table::<5>("corpus/nvc-1/invalides.tsv");
     rows.extend(table("corpus/nvc-2/invalides.tsv"));
-    // Ces deux versions existent maintenant. Le premier fichier a une somme de contrôle
-    // fausse, le second un nombre de fonctions impossible.
-    for (version, other_code, other_offset) in
-        [("version-2", "B107", "55"), ("version-3", "B106", "92")]
-    {
+    rows.extend(table("corpus/nvc-3/invalides.tsv"));
+    // Ces versions existent maintenant. Le premier fichier a une somme de contrôle fausse, le
+    // second un nombre de fonctions impossible, le dernier est trop court.
+    for (version, other_code, other_offset) in [
+        ("version-2", "B107", "55"),
+        ("version-3", "B106", "92"),
+        ("version-4", "B104", "75"),
+    ] {
         let row = rows.iter_mut().find(|[name, ..]| name == version);
         let [_, code, offset, ..] = row.expect("cas d'une version future");
         (*code, *offset) = (other_code.into(), other_offset.into());
     }
-    rows.extend(table("corpus/nvc-3/invalides.tsv"));
+    rows.extend(table("corpus/nvc-4/invalides.tsv"));
     let mut gaps = Vec::new();
     for [name, code, offset, bytes, _] in &rows {
         let observed = match Program::load(&from_hexadecimal(bytes)) {
@@ -181,7 +204,8 @@ fn damaged_files_are_refused_as_described() {
 
 #[test]
 fn every_prefix_and_every_flipped_bit_is_refused() {
-    for file in [compile(&countdown()), compile(NESTED)] {
+    for source in [&countdown(), NESTED, LONG_STEPS] {
+        let file = compile(source);
         assert!(Program::load(&file).is_ok());
         for length in 0..file.len() {
             assert!(
@@ -204,6 +228,7 @@ fn every_prefix_and_every_flipped_bit_is_refused() {
 fn budget_stops_before_the_next_instruction() {
     let (straight, loops) = (compile("print(1);\nprint(2);\n"), compile(&countdown()));
     let (long, call) = (compile(&example(SUM)), compile(DOUBLE));
+    let text = compile(&format!("print(\"{}\");\n", "a".repeat(33)));
     let mut machine = Machine::new();
     for (file, budget, result, position, output) in [
         (&straight, 0, "B301", "+16", ""),
@@ -223,6 +248,10 @@ fn budget_stops_before_the_next_instruction() {
         (&call, 5, "B301", "+43", ""),
         (&call, 6, "B301", "+28", ""),
         (&call, 7, "ok", "-", "42\n"),
+        // Trois tranches de 16 octets, ou rien.
+        (&text, 1, "B301", "+19", ""),
+        (&text, 3, "B301", "+19", ""),
+        (&text, 4, "ok", "-", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"),
     ] {
         let program = Program::load(file).expect("fichier accepté");
         let observed = execute(&mut machine, &program, budget);
@@ -474,6 +503,13 @@ fn a_machine_paused_in_a_function_resumes_where_it_stopped() {
     resumes_where_it_stopped(NESTED, "N502", "3\n2\n1\n");
 }
 
+/// Y compris au milieu d'un remplissage et d'un affichage, qui durent plusieurs étapes.
+#[test]
+fn a_machine_paused_in_a_long_instruction_resumes_where_it_stopped() {
+    let output = "une phrase d'au moins trois tranches\n40\nété\n41\n";
+    resumes_where_it_stopped(LONG_STEPS, "N503", output);
+}
+
 fn resumes_where_it_stopped(source: &str, result: &str, output: &str) {
     let file = compile(source);
     let program = Program::load(&file).expect("fichier accepté");
@@ -662,6 +698,16 @@ fn dump_shows_the_example_of_each_contract() {
     assert_eq!(dump(&file), shown_by("docs/NVC-2.md", "+16\tPUSH 3"));
     let file = compiled_by_command("vm-dump-3", DOUBLE);
     assert_eq!(dump(&file), shown_by("docs/NVC-3.md", "+16\tPUSH 21"));
+    let file = compiled_by_command("vm-dump-4", MEASURES);
+    assert_eq!(dump(&file), shown_by("docs/NVC-4.md", "+16\tPUSH 12"));
+}
+
+/// Un texte ne peut pas faire croire, dans cette vue, qu'il est fini.
+#[test]
+fn dump_shows_a_text_as_it_is_written() {
+    let file = compiled_by_command("vm-dump-texte", "print(\"a\\\"\\\\ \u{e9}\");\n");
+    let expected = "+16\tTEXT 0\t\"a\\\"\\\\ é\"\n+19\tPRINTT\n+20\tHALT\n";
+    assert_eq!(dump(&file), expected);
 }
 
 fn dump(file: &Path) -> String {

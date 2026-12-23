@@ -1,0 +1,5 @@
+fn ecart(a: [int], b: [int]) -> int {
+    return a[0] - b[0];
+}
+
+print(ecart([9], [4]));

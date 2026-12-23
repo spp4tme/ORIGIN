@@ -77,7 +77,7 @@ Un moteur en panne n'est jamais compté contre le candidat : la correction s'arr
 
 Le banc utilise au choix les témoins Python ou l'exécutable `nova` avec sa machine virtuelle. Les verdicts doivent être identiques.
 
-Un programme NOVA-1 ne sait qu'afficher des entiers et des booléens. Il n'a aucune instruction pour lire un fichier, l'heure ou le réseau, et la machine virtuelle borne ses étapes. C'est la seule isolation de ce banc. Elle ne suffira plus le jour où NOVA saura faire davantage.
+Un programme NOVA ne sait qu'afficher des entiers, des booléens et des textes sans aucun ordre pour le terminal. Il n'a aucune instruction pour lire un fichier, l'heure ou le réseau, et la machine virtuelle borne ses étapes. C'est la seule isolation de ce banc. Elle ne suffira plus le jour où NOVA saura faire davantage.
 
 ## Candidats de contrôle
 

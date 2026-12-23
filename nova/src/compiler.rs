@@ -1,5 +1,6 @@
-//! Traduit un programme en fichier `.nvc`, selon `docs/NVC-3.md` s'il contient une fonction,
-//! sinon selon `docs/NVC-2.md`.
+//! Traduit un programme en fichier `.nvc`, dans la plus ancienne version qui connaît toutes ses
+//! instructions : `docs/NVC-4.md` pour un texte ou un tableau, `docs/NVC-3.md` pour une
+//! fonction, sinon `docs/NVC-2.md`.
 //!
 //! La traduction n'a aucun choix à faire et ne simplifie rien : le même source
 //! donne toujours les mêmes octets, et une erreur d'exécution reste à sa place.
@@ -7,10 +8,16 @@
 use std::cmp::Reverse;
 use std::mem;
 
-use nova_vm::format::{SIGNATURE, VERSION, VERSION_WITHOUT_FUNCTIONS, checksum};
+use nova_vm::format::{SIGNATURE, checksum};
 use nova_vm::{Instruction, Position};
 
-use crate::ast::{Binary, Expression, Guarded, Name, Operation, Program, Sign, Statement};
+use crate::ast::{
+    Access, Binary, Content, Expression, Guarded, Measure, Name, Operation, Program, Sign, Simple,
+    Statement,
+};
+
+/// La version 1 se lit toujours, mais ne s'écrit plus.
+const OLDEST_VERSION: u16 = 2;
 
 /// Les bornes du langage garantissent que le fichier produit respecte celles du format.
 pub fn compile(program: &Program) -> Vec<u8> {
@@ -19,6 +26,7 @@ pub fn compile(program: &Program) -> Vec<u8> {
     order.sort_by_key(|&index| Reverse(program.functions[index].need.calls));
     let mut compiler = Compiler {
         numbers: vec![0; order.len()],
+        version: OLDEST_VERSION,
         ..Compiler::default()
     };
     for (number, &index) in order.iter().enumerate() {
@@ -38,7 +46,7 @@ pub fn compile(program: &Program) -> Vec<u8> {
         });
         compiler.chunk(&function.body, function.variables);
     }
-    compiler.into_file()
+    compiler.into_file(&program.texts)
 }
 
 /// Entrée de la table des fonctions : place de la première instruction, puis première
@@ -70,6 +78,10 @@ struct Compiler {
     /// Numéro de chaque fonction dans le fichier, dans l'ordre du source.
     numbers: Vec<u16>,
     functions: Vec<Entry>,
+    /// Fin de chaque tableau, comptée en cases depuis le début du premier.
+    arrays: Vec<u16>,
+    /// Plus ancienne version qui connaît toutes les instructions écrites.
+    version: u16,
 }
 
 impl Compiler {
@@ -87,6 +99,7 @@ impl Compiler {
     fn emit(&mut self, instruction: Instruction) {
         let (popped, pushed) = instruction.effect();
         self.depth = self.depth - popped + pushed;
+        self.version = self.version.max(instruction.version());
         self.code
             .extend_from_slice(&instruction.encode()[..instruction.size()]);
     }
@@ -125,12 +138,18 @@ impl Compiler {
                 self.expression(value);
                 self.emit(Instruction::Store(self.variable(name)));
             }
-            Statement::Print { value, is_boolean } => {
+            Statement::Store { name, index, value } => {
+                self.emit(Instruction::Load(self.variable(name)));
+                self.expression(&index.value);
                 self.expression(value);
-                self.emit(if *is_boolean {
-                    Instruction::PrintBoolean
-                } else {
-                    Instruction::Print
+                self.emit_at(index.position, Instruction::Set);
+            }
+            Statement::Print { value, kind, .. } => {
+                self.expression(value);
+                self.emit(match kind {
+                    Simple::Integer => Instruction::Print,
+                    Simple::Boolean => Instruction::PrintBoolean,
+                    Simple::Text => Instruction::PrintText,
                 });
             }
             Statement::If {
@@ -175,7 +194,10 @@ impl Compiler {
 
     fn expression(&mut self, expression: &Expression) {
         match expression {
-            Expression::Constant { value, .. } => self.emit(Instruction::Push(*value)),
+            Expression::Constant { value, kind, .. } => self.emit(match kind {
+                Simple::Integer | Simple::Boolean => Instruction::Push(*value),
+                Simple::Text => Instruction::Text(*value as u16),
+            }),
             Expression::Variable(name) => self.emit(Instruction::Load(self.variable(name))),
             Expression::Call {
                 function,
@@ -204,6 +226,43 @@ impl Compiler {
                 for operation in rest {
                     self.operation(operation);
                 }
+            }
+            Expression::Array { content, .. } => self.array(content),
+            Expression::Access { base, accesses } => {
+                self.expression(base);
+                for access in accesses {
+                    match access {
+                        Access::Cell { index, .. } => {
+                            self.expression(&index.value);
+                            self.emit_at(index.position, Instruction::Get);
+                        }
+                        Access::Measure { measure, .. } => self.emit(match measure {
+                            Measure::Length => Instruction::Length,
+                            Measure::Bytes => Instruction::Bytes,
+                            Measure::Characters => Instruction::Characters,
+                        }),
+                    }
+                }
+            }
+        }
+    }
+
+    /// Un tableau prend son numéro et ses cases avant ceux que contiennent ses valeurs.
+    fn array(&mut self, content: &Content) {
+        let number = self.arrays.len() as u16;
+        let first = self.arrays.last().copied().unwrap_or_default();
+        self.arrays.push(first + content.length() as u16);
+        match content {
+            Content::Each(values) => {
+                for (cell, value) in (first..).zip(values) {
+                    self.expression(&value.value);
+                    self.emit(Instruction::Cell(cell));
+                }
+                self.emit(Instruction::Array(number));
+            }
+            Content::Same { value, .. } => {
+                self.expression(&value.value);
+                self.emit(Instruction::Fill(number));
             }
         }
     }
@@ -235,7 +294,8 @@ impl Compiler {
         self.place(end);
     }
 
-    fn into_file(mut self) -> Vec<u8> {
+    /// `texts` contient tous ceux du source, dans l'ordre de leurs octets.
+    fn into_file(mut self, texts: &[String]) -> Vec<u8> {
         let destination = |label: Label| self.labels[label.0];
         let mut targets: Vec<_> = self.jumps.iter().map(|jump| destination(jump.1)).collect();
         targets.sort_unstable();
@@ -245,14 +305,21 @@ impl Compiler {
             self.code[operand..operand + 2].copy_from_slice(&number.to_le_bytes());
         }
 
-        let version = if self.functions.is_empty() {
-            VERSION_WITHOUT_FUNCTIONS
-        } else {
-            VERSION
+        let text_bytes: usize = texts.iter().map(String::len).sum();
+        let counts = [
+            self.functions.len(),
+            texts.len(),
+            text_bytes,
+            self.arrays.len(),
+        ];
+        let counts = match self.version {
+            ..3 => &[],
+            3 => &counts[..1],
+            _ => &counts[..],
         };
         let mut file = Vec::new();
         file.extend_from_slice(&SIGNATURE);
-        file.extend_from_slice(&version.to_le_bytes());
+        file.extend_from_slice(&self.version.to_le_bytes());
         file.extend_from_slice(&(targets.len() as u16).to_le_bytes());
         file.extend_from_slice(&(self.code.len() as u32).to_le_bytes());
         file.extend_from_slice(&(self.positions.len() as u32).to_le_bytes());
@@ -266,14 +333,28 @@ impl Compiler {
             file.extend_from_slice(&place.to_le_bytes());
             file.extend_from_slice(&depth.to_le_bytes());
         }
-        if version == VERSION {
-            file.extend_from_slice(&(self.functions.len() as u16).to_le_bytes());
+        for &count in counts {
+            file.extend_from_slice(&(count as u16).to_le_bytes());
         }
         for Entry { place, numbers } in self.functions {
             file.extend_from_slice(&place.to_le_bytes());
             for number in numbers {
                 file.extend_from_slice(&number.to_le_bytes());
             }
+        }
+        // Sans texte ni tableau, rien ne s'ajoute.
+        let mut end = 0;
+        for text in texts {
+            end += text.len();
+            for number in [end, text.chars().count()] {
+                file.extend_from_slice(&(number as u16).to_le_bytes());
+            }
+        }
+        for text in texts {
+            file.extend_from_slice(text.as_bytes());
+        }
+        for end in self.arrays {
+            file.extend_from_slice(&end.to_le_bytes());
         }
         let checksum = checksum(&file);
         file.extend_from_slice(&checksum.to_le_bytes());

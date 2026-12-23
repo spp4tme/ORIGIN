@@ -1,0 +1,5 @@
+fn lettres(mot: text) -> int {
+    return mot.chars;
+}
+
+print(lettres("noël"));

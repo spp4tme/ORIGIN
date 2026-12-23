@@ -19,8 +19,21 @@ pub enum Failure {
         left: i64,
         operator: Operator,
     },
+    /// `length` est le nombre de cases du tableau.
+    MissingCell {
+        index: i64,
+        length: usize,
+    },
     BudgetExhausted {
         budget: u64,
+    },
+    /// Dans un fichier fabriqué, une valeur prise pour un texte ou pour un tableau n'en
+    /// désigne aucun.
+    UnknownText {
+        value: i64,
+    },
+    UnknownArray {
+        value: i64,
     },
 }
 
@@ -29,7 +42,9 @@ impl Failure {
         match self {
             Failure::Overflow { .. } | Failure::NegationOverflow => "N501",
             Failure::DivisionByZero { .. } => "N502",
+            Failure::MissingCell { .. } => "N503",
             Failure::BudgetExhausted { .. } => "B301",
+            Failure::UnknownText { .. } | Failure::UnknownArray { .. } => "B302",
         }
     }
 }
@@ -62,8 +77,20 @@ impl fmt::Display for Failure {
                     operator.symbol()
                 )
             }
+            Failure::MissingCell { index, length: 0 } => {
+                write!(formatter, "case {index} absente, ce tableau est vide")
+            }
+            Failure::MissingCell { index, length } => {
+                write!(formatter, "case {index} absente, ce tableau en a {length}")
+            }
             Failure::BudgetExhausted { budget } => {
                 write!(formatter, "budget de {budget} étapes épuisé")
+            }
+            Failure::UnknownText { value } => {
+                write!(formatter, "la valeur {value} ne désigne aucun texte")
+            }
+            Failure::UnknownArray { value } => {
+                write!(formatter, "la valeur {value} ne désigne aucun tableau")
             }
         }
     }

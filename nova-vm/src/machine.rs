@@ -3,13 +3,14 @@
 use core::fmt;
 
 use crate::format::{HEADER_BYTES, MAX_CALLS, MAX_STACK, MAX_VARIABLES};
+use crate::tables::print_steps;
 use crate::{Failure, Instruction, Position, Program, negate};
 
 /// Destination des affichages : le terminal sur le PC, le port série dans le noyau.
 pub trait Output {
     type Error;
 
-    /// Affiche un entier ou un booléen, puis passe à la ligne.
+    /// Affiche un entier, un booléen ou un texte, puis passe à la ligne.
     fn print(&mut self, value: impl fmt::Display) -> Result<(), Self::Error>;
 
     /// Vrai si la machine doit rendre la main après cet affichage. Une sortie lente freine
@@ -49,7 +50,7 @@ impl<E> fmt::Display for Stop<E> {
 /// Endroit signalé par un échec.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
-    /// Opérateur qui n'a pas de résultat.
+    /// Opérateur qui n'a pas de résultat, ou indice d'une case qui n'existe pas.
     Source(Position),
     /// Octet du fichier où commence l'instruction qui n'a pas pu s'exécuter.
     File(usize),
@@ -80,12 +81,15 @@ pub enum Progress {
 pub struct Machine {
     stack: [i64; MAX_STACK],
     depth: usize,
+    /// Les variables au début, les cases des tableaux à la fin.
     variables: [i64; MAX_VARIABLES],
     /// Place où revenir, pour chaque fonction en cours.
     returns: [u32; MAX_CALLS],
     calls: usize,
     /// Prochaine instruction, comptée depuis le début du code.
     place: usize,
+    /// Étapes qu'elle n'a plus à compter, si une tranche a fini pendant une instruction longue.
+    paid: u64,
     steps: u64,
 }
 
@@ -98,6 +102,7 @@ impl Machine {
             returns: [0; MAX_CALLS],
             calls: 0,
             place: 0,
+            paid: 0,
             steps: 0,
         }
     }
@@ -138,6 +143,7 @@ impl Machine {
         self.variables.fill(0);
         self.calls = 0;
         self.place = 0;
+        self.paid = 0;
         self.steps = 0;
     }
 
@@ -167,12 +173,14 @@ impl Machine {
                 Some(target) => Ok(target.place),
                 None => Err(Stop::Broken),
             };
-            let fail = |failure| match program.position(place) {
-                Some(position) => Stop::Failed {
-                    place: Place::Source(position),
-                    failure,
-                },
-                None => Stop::Broken,
+            let fail = |failure| {
+                let place = match failure {
+                    Failure::UnknownText { .. } | Failure::UnknownArray { .. } => {
+                        Some(Place::File(HEADER_BYTES + place))
+                    }
+                    _ => program.position(place).map(Place::Source),
+                };
+                place.map_or(Stop::Broken, |place| Stop::Failed { place, failure })
             };
             match instruction {
                 Instruction::Halt => return Ok(Progress::Finished),
@@ -200,11 +208,20 @@ impl Machine {
                     let value = self.pop()?;
                     self.push(i64::from(value == 0))?;
                 }
-                Instruction::Print | Instruction::PrintBoolean => {
+                Instruction::Print | Instruction::PrintBoolean | Instruction::PrintText => {
                     let value = self.pop()?;
                     let printed = match instruction {
                         Instruction::Print => output.print(value),
-                        _ => output.print(value != 0),
+                        Instruction::PrintBoolean => output.print(value != 0),
+                        _ => {
+                            let text = program.texts.find(value);
+                            let text = text.ok_or_else(|| fail(Failure::UnknownText { value }))?;
+                            if !self.pay(print_steps(text.bytes.len()), end) {
+                                self.push(value)?;
+                                return Ok(Progress::Paused);
+                            }
+                            output.print(text.as_str().ok_or(Stop::Broken)?)
+                        }
                     };
                     printed.map_err(Stop::Output)?;
                     if output.is_full() {
@@ -241,9 +258,75 @@ impl Machine {
                     self.calls = self.calls.checked_sub(1).ok_or(Stop::Broken)?;
                     next = *self.returns.get(self.calls).ok_or(Stop::Broken)? as usize;
                 }
+                Instruction::Text(number) | Instruction::Array(number) => {
+                    self.push(i64::from(number))?;
+                }
+                Instruction::Cell(number) => {
+                    let value = self.pop()?;
+                    let cell = first_cell(program) + usize::from(number);
+                    *self.variables.get_mut(cell).ok_or(Stop::Broken)? = value;
+                }
+                Instruction::Fill(number) => {
+                    let cells = program.arrays.get(usize::from(number));
+                    let cells = cells.ok_or(Stop::Broken)?;
+                    if !self.pay(1 + cells.len() as u64, end) {
+                        return Ok(Progress::Paused);
+                    }
+                    let value = self.pop()?;
+                    let first = first_cell(program);
+                    let cells = self
+                        .variables
+                        .get_mut(first + cells.start..first + cells.end);
+                    cells.ok_or(Stop::Broken)?.fill(value);
+                    self.push(i64::from(number))?;
+                }
+                Instruction::Get => {
+                    let index = self.pop()?;
+                    let array = self.pop()?;
+                    let cell = find_cell(program, array, index).map_err(fail)?;
+                    let value = *self.variables.get(cell).ok_or(Stop::Broken)?;
+                    self.push(value)?;
+                }
+                Instruction::Set => {
+                    let value = self.pop()?;
+                    let index = self.pop()?;
+                    let array = self.pop()?;
+                    let cell = find_cell(program, array, index).map_err(fail)?;
+                    *self.variables.get_mut(cell).ok_or(Stop::Broken)? = value;
+                }
+                Instruction::Length => {
+                    let value = self.pop()?;
+                    let cells = program.arrays.find(value);
+                    let cells = cells.ok_or_else(|| fail(Failure::UnknownArray { value }))?;
+                    self.push(cells.len() as i64)?;
+                }
+                Instruction::Bytes | Instruction::Characters => {
+                    let value = self.pop()?;
+                    let text = program.texts.find(value);
+                    let text = text.ok_or_else(|| fail(Failure::UnknownText { value }))?;
+                    self.push(match instruction {
+                        Instruction::Bytes => text.bytes.len(),
+                        _ => text.characters,
+                    } as i64)?;
+                }
             }
             self.place = next;
         }
+    }
+
+    /// Compte les `cost` étapes d'une instruction longue avant qu'elle agisse. La première l'est
+    /// déjà. S'il en manque, renvoie faux : à la prochaine tranche, l'instruction recommence, et
+    /// cette tranche compte encore une étape avant de venir ici.
+    fn pay(&mut self, cost: u64, end: u64) -> bool {
+        let missing = cost - 1 - self.paid;
+        let granted = missing.min(end - self.steps);
+        self.steps += granted;
+        if granted < missing {
+            self.paid += granted + 1;
+            return false;
+        }
+        self.paid = 0;
+        true
     }
 
     fn push<E>(&mut self, value: i64) -> Result<(), Stop<E>> {
@@ -256,6 +339,22 @@ impl Machine {
         self.depth = self.depth.checked_sub(1).ok_or(Stop::Broken)?;
         self.stack.get(self.depth).copied().ok_or(Stop::Broken)
     }
+}
+
+/// Place de la première case dans la mémoire.
+fn first_cell(program: &Program) -> usize {
+    MAX_VARIABLES - program.arrays.cells()
+}
+
+/// Place d'une case dans la mémoire. Rien n'est encore sûr des deux valeurs : la première doit
+/// désigner un tableau, la seconde une de ses cases.
+fn find_cell(program: &Program, array: i64, index: i64) -> Result<usize, Failure> {
+    let cells = program.arrays.find(array);
+    let cells = cells.ok_or(Failure::UnknownArray { value: array })?;
+    let length = cells.len();
+    let rank = usize::try_from(index).ok().filter(|rank| *rank < length);
+    let rank = rank.ok_or(Failure::MissingCell { index, length })?;
+    Ok(first_cell(program) + cells.start + rank)
 }
 
 impl Default for Machine {

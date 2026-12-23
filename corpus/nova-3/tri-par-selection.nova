@@ -1,0 +1,17 @@
+let mut t = [5, 3, 9, 1];
+let mut i = 0;
+while i < t.length {
+    let mut petit = i;
+    let mut j = i + 1;
+    while j < t.length {
+        if t[j] < t[petit] {
+            petit = j;
+        }
+        j = j + 1;
+    }
+    let garde = t[i];
+    t[i] = t[petit];
+    t[petit] = garde;
+    print(t[i]);
+    i = i + 1;
+}

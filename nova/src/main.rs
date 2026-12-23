@@ -13,7 +13,7 @@ use std::{panic, thread};
 
 use answer::{Answer, Fault};
 use nova::diagnostic::Diagnostic;
-use nova::{MAX_SOURCE_BYTES, Refusal, RunError, Value};
+use nova::{MAX_SOURCE_BYTES, Refusal, RunError};
 use nova_vm::format::MAX_FILE_BYTES;
 use nova_vm::{DEFAULT_BUDGET, Machine, Program, Stop};
 
@@ -148,7 +148,7 @@ fn call(mut request: &[OsString]) -> Result<(), Failed> {
     print_text(&format!("{value}\n"))
 }
 
-/// Un texte qui n'est pas en Unicode devient un nom inconnu ou une valeur mal écrite.
+/// Un nom de fonction qui n'est pas en Unicode devient un nom inconnu.
 fn compute(path: &Path, function: &OsStr, values: &[OsString], budget: u64) -> Answer {
     let source = open(path, MAX_SOURCE_BYTES).map_err(unreadable)?;
     let in_source = |exit, steps, diagnostic: Diagnostic| Fault {
@@ -165,10 +165,7 @@ fn compute(path: &Path, function: &OsStr, values: &[OsString], budget: u64) -> A
         .map_err(|diagnostic| in_source(exit::REFUSED, 0, diagnostic))?;
     let function = program.function(&function.to_string_lossy());
     let function = function.map_err(misused)?;
-    let values = values
-        .iter()
-        .map(|text| Value::parse(&text.to_string_lossy()));
-    let values: Vec<_> = values.collect::<Result<_, _>>().map_err(misused)?;
+    let values = function.read(values).map_err(misused)?;
     let outcome = function.call(&values, budget).map_err(misused)?;
     match outcome.result {
         Ok(value) => Ok((value, outcome.steps)),

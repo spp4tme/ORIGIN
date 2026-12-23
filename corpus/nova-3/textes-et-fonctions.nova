@@ -1,0 +1,9 @@
+fn reponse(oui: bool) -> text {
+    if oui {
+        return "oui";
+    }
+    return "non";
+}
+
+print(reponse(1 < 2));
+print(reponse(false));

@@ -1,0 +1,5 @@
+let text = 1;
+let bytes = 2;
+let chars = 3;
+let length = 4;
+print(text + bytes + chars + length);

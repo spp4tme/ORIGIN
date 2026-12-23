@@ -2,6 +2,7 @@
 //! l'étape des noms et des types la complète.
 
 use std::fmt;
+use std::ops::Range;
 
 use nova_vm::Operator;
 
@@ -17,19 +18,34 @@ pub struct Program {
     pub(crate) start: Option<Position>,
     /// Complété avec les noms : déclarations hors des fonctions, tous blocs confondus.
     pub(crate) variables: usize,
+    /// Textes du source, une seule fois chacun, dans l'ordre de leurs octets.
+    pub(crate) texts: Vec<String>,
+    /// Complété avec les types : cases de chaque tableau, parmi celles de tout le programme.
+    pub(crate) arrays: Vec<Range<usize>>,
+    /// Complété avec les types : places réservées, variables et cases, fonctions comprises.
+    pub(crate) places: usize,
+}
+
+/// Type d'une valeur qui se copie : celle d'une case, ou celle que rend une fonction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Simple {
+    Integer,
+    Boolean,
+    Text,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Type {
-    Integer,
-    Boolean,
+    Simple(Simple),
+    /// Tableau, avec le type de ses cases.
+    Array(Simple),
 }
 
 #[derive(Clone, Debug)]
 pub(crate) struct Function {
     pub name: Name,
     pub parameters: Vec<Parameter>,
-    pub result: Type,
+    pub result: Simple,
     pub body: Vec<Statement>,
     /// Accolade qui ferme le corps.
     pub end: Position,
@@ -65,10 +81,18 @@ pub(crate) enum Statement {
         name: Name,
         value: Expression,
     },
-    Print {
+    /// Change une case d'un tableau.
+    Store {
+        name: Name,
+        index: Located,
         value: Expression,
-        /// Complété avec les types : vrai pour afficher `true` ou `false`.
-        is_boolean: bool,
+    },
+    Print {
+        /// Emplacement du mot `print`.
+        position: Position,
+        value: Expression,
+        /// Complété avec les types.
+        kind: Simple,
     },
     If {
         /// Le `if`, puis chaque `else if`.
@@ -107,15 +131,30 @@ pub(crate) struct Name {
 #[derive(Clone, Debug)]
 pub(crate) enum Expression {
     Constant {
-        /// `false` vaut 0 et `true` vaut 1, comme dans la machine virtuelle.
+        /// `false` vaut 0 et `true` vaut 1, comme dans la machine virtuelle. Un texte vaut son
+        /// rang parmi ceux du programme.
         value: i64,
-        kind: Type,
+        kind: Simple,
         position: Position,
     },
     Variable(Name),
     Call {
         function: Name,
-        arguments: Vec<Argument>,
+        arguments: Vec<Located>,
+    },
+    /// Tableau écrit entre crochets.
+    Array {
+        /// Emplacement du crochet ouvrant.
+        position: Position,
+        content: Content,
+        /// Complété avec les types : rang parmi les tableaux du programme.
+        number: u16,
+    },
+    /// Valeur suivie de crochets ou de points, lus de gauche à droite. Comme une somme, elle
+    /// reste une liste et ne creuse pas l'arbre.
+    Access {
+        base: Box<Expression>,
+        accesses: Vec<Access>,
     },
     Signed {
         sign: Sign,
@@ -133,12 +172,42 @@ pub(crate) enum Expression {
     },
 }
 
+/// Argument, indice ou valeur d'une case.
 #[derive(Clone, Debug)]
-pub(crate) struct Argument {
+pub(crate) struct Located {
     /// Emplacement et largeur de son premier jeton, pour signaler une erreur.
     pub position: Position,
     pub width: u32,
     pub value: Expression,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum Content {
+    /// Une valeur par case.
+    Each(Vec<Located>),
+    /// La même valeur dans toutes les cases, calculée une seule fois.
+    Same { value: Box<Located>, length: usize },
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum Access {
+    Cell {
+        /// Emplacement du crochet ouvrant.
+        bracket: Position,
+        index: Located,
+    },
+    Measure {
+        measure: Measure,
+        /// Emplacement du mot qui suit le point.
+        position: Position,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Measure {
+    Length,
+    Bytes,
+    Characters,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -168,18 +237,53 @@ pub(crate) enum Binary {
 impl fmt::Display for Type {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
-            Type::Integer => "un entier",
-            Type::Boolean => "un booléen",
+            Type::Simple(Simple::Integer) => "un entier",
+            Type::Simple(Simple::Boolean) => "un booléen",
+            Type::Simple(Simple::Text) => "un texte",
+            Type::Array(Simple::Integer) => "un tableau d'entiers",
+            Type::Array(Simple::Boolean) => "un tableau de booléens",
+            Type::Array(Simple::Text) => "un tableau de textes",
         })
     }
 }
 
 impl Type {
-    /// Mot qui le désigne dans une signature.
+    pub(crate) const INTEGER: Type = Type::Simple(Simple::Integer);
+    pub(crate) const BOOLEAN: Type = Type::Simple(Simple::Boolean);
+    pub(crate) const TEXT: Type = Type::Simple(Simple::Text);
+
+    /// Écriture dans une signature.
     pub(crate) const fn word(self) -> &'static str {
         match self {
-            Type::Integer => "int",
-            Type::Boolean => "bool",
+            Type::Simple(Simple::Integer) => "int",
+            Type::Simple(Simple::Boolean) => "bool",
+            Type::Simple(Simple::Text) => "text",
+            Type::Array(Simple::Integer) => "[int]",
+            Type::Array(Simple::Boolean) => "[bool]",
+            Type::Array(Simple::Text) => "[text]",
+        }
+    }
+}
+
+impl Content {
+    /// Nombre de cases.
+    pub(crate) fn length(&self) -> usize {
+        match self {
+            Content::Each(values) => values.len(),
+            Content::Same { length, .. } => *length,
+        }
+    }
+}
+
+impl Measure {
+    pub(crate) const ALL: [Measure; 3] = [Measure::Length, Measure::Bytes, Measure::Characters];
+
+    /// Mot qui la désigne après un point.
+    pub(crate) const fn word(self) -> &'static str {
+        match self {
+            Measure::Length => "length",
+            Measure::Bytes => "bytes",
+            Measure::Characters => "chars",
         }
     }
 }

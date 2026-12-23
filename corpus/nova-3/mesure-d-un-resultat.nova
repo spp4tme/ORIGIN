@@ -1,0 +1,5 @@
+fn mot() -> text {
+    return "abcd";
+}
+
+print(mot().bytes);

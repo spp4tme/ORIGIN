@@ -3,12 +3,15 @@
 
 use std::io::{self, Write};
 use std::mem;
+use std::ops::Range;
 
-use nova_vm::{Failure, negate};
+use nova_vm::{Failure, negate, print_steps};
 
 use crate::ast::{
-    Argument, Binary, Expression, Function, Guarded, Name, Operation, Program, Sign, Statement,
+    Access, Binary, Content, Expression, Function, Guarded, Located, Measure, Name, Operation,
+    Program, Sign, Simple, Statement,
 };
+use crate::call::Value;
 use crate::diagnostic::{Diagnostic, Position};
 
 #[derive(Debug)]
@@ -23,24 +26,34 @@ type Run<T> = Result<T, RunError>;
 
 /// Exécute un programme en `budget` étapes au plus.
 pub fn interpret(program: &Program, output: &mut impl Write, budget: u64) -> Run<()> {
-    let variables = vec![0; program.variables];
-    Interpreter::new(&program.functions, variables, output, budget).block(&program.statements)?;
+    let mut interpreter = Interpreter::new(program, output, budget);
+    interpreter.variables = vec![0; program.variables];
+    interpreter.block(&program.statements)?;
     Ok(())
 }
 
 /// Appelle une fonction avec des valeurs qui lui conviennent déjà. Renvoie aussi les étapes
 /// faites, même en cas d'échec.
 pub(crate) fn call(
-    functions: &[Function],
+    program: &Program,
     function: &Function,
-    values: Vec<i64>,
+    values: &[Value],
     budget: u64,
-) -> (Result<i64, Diagnostic>, u64) {
+) -> (Result<Value, Diagnostic>, u64) {
     let mut output = io::sink();
-    let mut interpreter = Interpreter::new(functions, values, &mut output, budget);
+    let mut interpreter = Interpreter::new(program, &mut output, budget);
+    for value in values {
+        let value = interpreter.receive(value);
+        interpreter.variables.push(value);
+    }
     let result = interpreter.enter(function, 0).map_err(|error| match error {
         RunError::Language(diagnostic) => diagnostic,
         RunError::Output(_) => unreachable!("une fonction n'affiche rien"),
+    });
+    let result = result.map(|value| match function.result {
+        Simple::Integer => Value::Integer(value),
+        Simple::Boolean => Value::Boolean(value != 0),
+        Simple::Text => Value::Text(interpreter.texts[value as usize].to_string()),
     });
     (result, interpreter.steps)
 }
@@ -48,10 +61,17 @@ pub(crate) fn call(
 struct Interpreter<'p, 'o, W> {
     functions: &'p [Function],
     /// Variables du programme, puis de chaque appel en cours. `false` vaut 0 et `true` vaut 1,
-    /// comme dans la machine virtuelle : les types ont déjà été contrôlés.
+    /// un texte et un tableau valent leur rang dans les listes qui suivent : les types ont déjà
+    /// été contrôlés.
     variables: Vec<i64>,
     /// Où commencent celles de l'appel en cours, les seules qu'il puisse atteindre.
     first_variable: usize,
+    /// Aucun texte n'y est deux fois.
+    texts: Vec<&'p str>,
+    /// Cases de chaque tableau, parmi toutes celles qui suivent. Une fonction n'est jamais deux
+    /// fois en cours : les mêmes cases servent à chaque passage.
+    arrays: Vec<Range<usize>>,
+    cells: Vec<i64>,
     output: &'o mut W,
     budget: u64,
     steps: u64,
@@ -70,11 +90,14 @@ enum Flow {
 }
 
 impl<'p, 'o, W: Write> Interpreter<'p, 'o, W> {
-    fn new(functions: &'p [Function], variables: Vec<i64>, output: &'o mut W, budget: u64) -> Self {
+    fn new(program: &'p Program, output: &'o mut W, budget: u64) -> Self {
         Interpreter {
-            functions,
-            variables,
+            functions: &program.functions,
+            variables: Vec::new(),
             first_variable: 0,
+            texts: program.texts.iter().map(String::as_str).collect(),
+            arrays: program.arrays.clone(),
+            cells: vec![0; program.arrays.last().map_or(0, |cells| cells.end)],
             output,
             budget,
             steps: 0,
@@ -82,15 +105,45 @@ impl<'p, 'o, W: Write> Interpreter<'p, 'o, W> {
         }
     }
 
+    /// Valeur venue du PC, sous la forme qu'emploie le programme.
+    fn receive(&mut self, value: &'p Value) -> i64 {
+        let rank = match value {
+            Value::Integer(value) => return *value,
+            Value::Boolean(value) => return i64::from(*value),
+            Value::Text(text) => {
+                let known = self.texts.iter().position(|known| known == text);
+                known.unwrap_or_else(|| {
+                    self.texts.push(text);
+                    self.texts.len() - 1
+                })
+            }
+            Value::Array(values) => {
+                let start = self.cells.len();
+                for value in values {
+                    let value = self.receive(value);
+                    self.cells.push(value);
+                }
+                self.arrays.push(start..self.cells.len());
+                self.arrays.len() - 1
+            }
+        };
+        rank as i64
+    }
+
     /// Compte une étape, avant de faire ce qu'elle représente.
     fn step(&mut self) -> Run<()> {
-        if self.steps == self.budget {
+        self.count(1)
+    }
+
+    fn count(&mut self, steps: u64) -> Run<()> {
+        if steps > self.budget - self.steps {
+            self.steps = self.budget;
             let failure = Failure::BudgetExhausted {
                 budget: self.budget,
             };
             return Err(failed(failure, self.current_loop));
         }
-        self.steps += 1;
+        self.steps += steps;
         Ok(())
     }
 
@@ -111,15 +164,18 @@ impl<'p, 'o, W: Write> Interpreter<'p, 'o, W> {
                 self.step()?;
                 *self.variable(name) = value;
             }
-            Statement::Print { value, is_boolean } => {
+            Statement::Store { name, index, value } => {
+                self.step()?;
+                let array = *self.variable(name);
+                let rank = self.evaluate(&index.value)?;
                 let value = self.evaluate(value)?;
                 self.step()?;
-                let written = if *is_boolean {
-                    writeln!(self.output, "{}", value != 0)
-                } else {
-                    writeln!(self.output, "{value}")
-                };
-                written.map_err(RunError::Output)?;
+                let cell = self.find_cell(array, rank, index.position)?;
+                self.cells[cell] = value;
+            }
+            Statement::Print { value, kind, .. } => {
+                let value = self.evaluate(value)?;
+                self.print(value, *kind)?;
             }
             Statement::If {
                 branches,
@@ -141,6 +197,24 @@ impl<'p, 'o, W: Write> Interpreter<'p, 'o, W> {
             }
         }
         Ok(Flow::Normal)
+    }
+
+    fn print(&mut self, value: i64, kind: Simple) -> Run<()> {
+        let written = match kind {
+            Simple::Integer | Simple::Boolean => {
+                self.step()?;
+                match kind {
+                    Simple::Integer => writeln!(self.output, "{value}"),
+                    _ => writeln!(self.output, "{}", value != 0),
+                }
+            }
+            Simple::Text => {
+                let text = self.texts[value as usize];
+                self.count(print_steps(text.len()))?;
+                writeln!(self.output, "{text}")
+            }
+        };
+        written.map_err(RunError::Output)
     }
 
     fn variable(&mut self, name: &Name) -> &mut i64 {
@@ -182,7 +256,7 @@ impl<'p, 'o, W: Write> Interpreter<'p, 'o, W> {
 
     /// Les variables d'un appel suivent celles de l'appelant, paramètres d'abord. Un argument
     /// y prend sa place dès qu'il est calculé, même si le suivant contient d'autres appels.
-    fn call(&mut self, name: &Name, arguments: &[Argument]) -> Run<i64> {
+    fn call(&mut self, name: &Name, arguments: &[Located]) -> Run<i64> {
         let first_variable = self.variables.len();
         for argument in arguments {
             let value = self.evaluate(&argument.value)?;
@@ -245,7 +319,70 @@ impl<'p, 'o, W: Write> Interpreter<'p, 'o, W> {
                 }
                 Ok(total)
             }
+            Expression::Array {
+                content, number, ..
+            } => {
+                self.fill(self.arrays[usize::from(*number)].clone(), content)?;
+                self.step()?;
+                Ok(i64::from(*number))
+            }
+            Expression::Access { base, accesses } => {
+                let mut value = self.evaluate(base)?;
+                for access in accesses {
+                    value = self.access(value, access)?;
+                }
+                Ok(value)
+            }
         }
+    }
+
+    /// Calcule le contenu d'un tableau et le range dans ses cases, de gauche à droite.
+    fn fill(&mut self, cells: Range<usize>, content: &Content) -> Run<()> {
+        match content {
+            Content::Each(values) => {
+                for (cell, value) in cells.zip(values) {
+                    let value = self.evaluate(&value.value)?;
+                    self.step()?;
+                    self.cells[cell] = value;
+                }
+            }
+            Content::Same { value, .. } => {
+                let value = self.evaluate(&value.value)?;
+                self.count(cells.len() as u64)?;
+                self.cells[cells].fill(value);
+            }
+        }
+        Ok(())
+    }
+
+    /// Ce que donne un crochet ou un point, après une valeur déjà calculée.
+    fn access(&mut self, value: i64, access: &Access) -> Run<i64> {
+        match access {
+            Access::Cell { index, .. } => {
+                let rank = self.evaluate(&index.value)?;
+                self.step()?;
+                let cell = self.find_cell(value, rank, index.position)?;
+                Ok(self.cells[cell])
+            }
+            Access::Measure { measure, .. } => {
+                self.step()?;
+                let length = match measure {
+                    Measure::Length => self.arrays[value as usize].len(),
+                    Measure::Bytes => self.texts[value as usize].len(),
+                    Measure::Characters => self.texts[value as usize].chars().count(),
+                };
+                Ok(length as i64)
+            }
+        }
+    }
+
+    /// Rang d'une case parmi toutes, si le tableau en a bien une à cet indice.
+    fn find_cell(&self, array: i64, index: i64, position: Position) -> Run<usize> {
+        let cells = &self.arrays[array as usize];
+        let length = cells.len();
+        let rank = usize::try_from(index).ok().filter(|rank| *rank < length);
+        let missing = || failed(Failure::MissingCell { index, length }, position);
+        Ok(cells.start + rank.ok_or_else(missing)?)
     }
 
     fn operate(&mut self, left: i64, operation: &Operation) -> Run<i64> {

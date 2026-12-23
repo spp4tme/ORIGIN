@@ -1,0 +1,60 @@
+// Durées de réponse : la plus courte, la plus longue et la moyenne entière.
+// Sans aucune mesure, chaque réponse vaut -1 : une durée n'est jamais négative.
+
+fn minimum(durees: [int]) -> int {
+    if durees.length == 0 {
+        return -1;
+    }
+    let mut trouvee = durees[0];
+    let mut i = 1;
+    while i < durees.length {
+        if durees[i] < trouvee {
+            trouvee = durees[i];
+        }
+        i = i + 1;
+    }
+    return trouvee;
+}
+
+fn maximum(durees: [int]) -> int {
+    if durees.length == 0 {
+        return -1;
+    }
+    let mut trouvee = durees[0];
+    let mut i = 1;
+    while i < durees.length {
+        if durees[i] > trouvee {
+            trouvee = durees[i];
+        }
+        i = i + 1;
+    }
+    return trouvee;
+}
+
+fn moyenne(durees: [int]) -> int {
+    if durees.length == 0 {
+        return -1;
+    }
+    let mut total = 0;
+    let mut i = 0;
+    while i < durees.length {
+        total = total + durees[i];
+        i = i + 1;
+    }
+    return total / durees.length;
+}
+
+let durees = [12, 19, 17, 40, 12];
+print("Durées de réponse, en minutes");
+print("Minimum");
+print(minimum(durees));
+print("Maximum");
+print(maximum(durees));
+print("Moyenne entière");
+print(moyenne(durees));
+
+let aucune = [0; 0];
+print("Sans mesure");
+print(minimum(aucune));
+print(maximum(aucune));
+print(moyenne(aucune));

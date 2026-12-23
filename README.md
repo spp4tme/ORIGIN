@@ -16,10 +16,12 @@ Sous Windows, double-cliquer sur `ORIGIN.cmd`. ORIGIN OS s'ouvre dans une fenêt
 ```text
 origin> programs
   compte-a-rebours       96 octets
+  durees                886 octets
   fonctions             125 octets
   jumeaux               329 octets
   premiers              298 octets
   somme                 130 octets
+  textes                156 octets
   tours                  59 octets
   vagues                802 octets
 Pour en exécuter un : run, puis son nom. En arrière-plan : start, puis son nom.
@@ -109,7 +111,7 @@ while n < 10 {
 print(somme);
 ```
 
-Ce programme affiche `18`. NOVA a deux types, l'entier de 64 bits et le booléen. Une variable ne change que si elle est déclarée avec `mut`. Un calcul qui déborde ou divise par zéro est une erreur, jamais un résultat faux, et une boucle sans fin s'arrête au bout de dix millions d'étapes.
+Ce programme affiche `18`. NOVA calcule sur des entiers de 64 bits et des booléens. Une variable ne change que si elle est déclarée avec `mut`. Un calcul qui déborde ou divise par zéro est une erreur, jamais un résultat faux, et une boucle sans fin s'arrête au bout de dix millions d'étapes.
 
 Une fonction donne un nom à un calcul, pour le réutiliser avec d'autres valeurs :
 
@@ -124,18 +126,35 @@ fn maximum(a: int, b: int) -> int {
 print(maximum(42, 17));
 ```
 
-Elle ne voit que ses paramètres, rend toujours une valeur et ne peut pas s'appeler elle-même. Un exemple plus long, `examples/jumeaux.nova`, cherche des nombres premiers avec deux fonctions. Les règles complètes sont dans [le contrat NOVA-0](docs/NOVA-0.md), complété par [NOVA-1](docs/NOVA-1.md) et [NOVA-2](docs/NOVA-2.md).
+Elle ne voit que ses paramètres, rend toujours une valeur et ne peut pas s'appeler elle-même. Un exemple plus long, `examples/jumeaux.nova`, cherche des nombres premiers avec deux fonctions.
+Un programme peut parler, et ranger une série de valeurs dans un tableau :
+
+```nova
+let durees = [12, 19, 17, 40, 12];
+let mut total = 0;
+let mut i = 0;
+while i < durees.length {
+    total = total + durees[i];
+    i = i + 1;
+}
+print("Durée moyenne, en minutes :");
+print(total / durees.length);
+```
+
+Il affiche `Durée moyenne, en minutes :`, puis `20`. Lire une case qui n'existe pas est une erreur, jamais une valeur au hasard. Un texte ne contient aucun ordre pour le terminal. Toute la mémoire est réservée avant de commencer : un programme trop gros est refusé, il ne s'arrête pas en chemin.
+
+Les règles complètes sont dans [le contrat NOVA-0](docs/NOVA-0.md), complété par [NOVA-1](docs/NOVA-1.md), [NOVA-2](docs/NOVA-2.md) et [NOVA-3](docs/NOVA-3.md).
 
 ## État
 
 | Composant | Développé | Compilé | Vérifié statiquement | Testé | Situation |
 | --- | --- | --- | --- | --- | --- |
-| Contrats NOVA-0 à NOVA-2, corpus et témoins Python | oui | sans objet | oui | oui | Acquis |
-| Interpréteur NOVA et commande `nova` | oui | oui | oui | oui | Acquis pour NOVA-2 |
-| Calcul d'une fonction depuis le PC, `nova call` | oui | oui | oui | oui | Acquis pour des entiers et des booléens |
-| Format `.nvc`, compilateur et machine virtuelle | oui | oui | oui | oui | Acquis pour NOVA-2 |
+| Contrats NOVA-0 à NOVA-3, corpus et témoins Python | oui | sans objet | oui | oui | Acquis |
+| Interpréteur NOVA et commande `nova` | oui | oui | oui | oui | Acquis pour NOVA-3 |
+| Calcul d'une fonction depuis le PC, `nova call` | oui | oui | oui | oui | Acquis pour NOVA-3, tableaux compris |
+| Format `.nvc`, compilateur et machine virtuelle | oui | oui | oui | oui | Acquis pour NOVA-3 |
 | Noyau ORIGIN OS, démarré dans QEMU | oui | oui | oui | oui | Acquis : terminal interactif, plusieurs programmes NOVA à la fois et lanceur Windows |
-| Programme NOVA dans le noyau | oui | oui | oui | oui | Acquis pour NOVA-2 |
+| Programme NOVA dans le noyau | oui | oui | oui | oui | Acquis pour NOVA-3 |
 | Correcteur EVE, treize exercices | oui | sans objet | oui | oui | Acquis, aucune IA branchée |
 
 Les tests s'exécutent sur les machines de GitHub à chaque envoi de code. Le détail par lot est dans [le registre](docs/TACHES.md). Pour les rejouer chez soi, suivre [la validation](docs/VALIDATION_MAISON.md).
@@ -146,7 +165,7 @@ Les tests s'exécutent sur les machines de GitHub à chaque envoi de code. Le d�
 | --- | --- |
 | `nova` | Analyse du langage, interpréteur de référence, commande `nova` |
 | `nova-vm` | Format `.nvc` et machine virtuelle, sans bibliothèque standard |
-| `corpus` | Programmes et résultats attendus : 79 pour NOVA-0, 194 de plus pour NOVA-1, 111 pour NOVA-2, 353 fichiers `.nvc` valides ou non |
+| `corpus` | Programmes et résultats attendus : 79 pour NOVA-0, 194 de plus pour NOVA-1, 111 pour NOVA-2, 165 pour NOVA-3, 493 fichiers `.nvc` valides ou non |
 | `system` | Ce que le noyau décide sans toucher au matériel, testé sur le PC |
 | `eve` | Exercices, candidats de contrôle et correcteur |
 | `examples` | Programmes de démonstration, dont ceux de `--demo` dans `examples/demo`, et fonctions à appeler dans `examples/calculs` |

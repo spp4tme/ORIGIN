@@ -19,10 +19,10 @@ fn compiled(name: &str) -> Vec<u8> {
     nova::compile(&nova::analyze(&source).expect("programme valide"))
 }
 
-/// Un source sans fonction donne la version 2, sinon la version 3.
+/// La version 4 est réservée aux textes et aux tableaux, la version 3 aux fonctions.
 #[test]
 fn compiled_programs_have_exactly_the_expected_bytes() {
-    let rows = [valid_files(2), valid_files(3)].concat();
+    let rows = [valid_files(2), valid_files(3), valid_files(4)].concat();
     let mut gaps = Vec::new();
     for [name, _, _, expected] in &rows {
         let file = hexadecimal(&compiled(name));

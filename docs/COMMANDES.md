@@ -37,21 +37,23 @@ Prérequis : Python 3.8 ou plus. Chaque outil est une seconde implémentation d'
 | `py -3 outils/temoin_nova0.py` | `Corpus NOVA-0 : 79 cas` |
 | `py -3 outils/temoin_nova1.py` | `Corpus NOVA-1 : 198 cas`, `Bornes NOVA-1 : 8 cas`, `Compatibilité NOVA-0 : 75 cas inchangés, 4 refus modifiés, 2000 programmes au hasard dont 705 valides` |
 | `py -3 outils/temoin_nova2.py` | `Corpus NOVA-2 : 113 cas`, `Bornes NOVA-2 : 22 cas`, `Compatibilité NOVA-1 : 271 cas inchangés, 2 refus modifiés, 2000 programmes au hasard dont 1424 valides`, `Programmes au hasard : 2000` |
+| `py -3 outils/temoin_nova3.py` | `Corpus NOVA-3 : 165 cas`, `Bornes NOVA-3 : 12 cas`, `Compatibilité NOVA-2 : 384 cas inchangés`, `Programmes au hasard : 2000` |
 | `py -3 outils/temoin_nvc.py` | `Format NVC-1 : 36 programmes valides, 38 fichiers invalides` |
 | `py -3 outils/temoin_nvc2.py` | `Format NVC-2 : 121 programmes valides, 52 fichiers invalides, 19 fabriqués, 1067 programmes au hasard` |
 | `py -3 outils/temoin_nvc3.py` | `Format NVC-3 : 33 programmes valides, 45 fichiers invalides, 9 fabriqués, 930 programmes au hasard` |
+| `py -3 outils/temoin_nvc4.py` | `Format NVC-4 : 65 programmes valides, 56 fichiers invalides, 19 fabriqués, 989 programmes au hasard` |
 
 En cas d'écart, l'outil affiche le cas, l'attente et ce qu'il a obtenu. L'erreur est alors dans la table du corpus, dans le contrat ou dans le témoin. Après un changement voulu d'un format, `--ecrire-corpus` recrée ses tables : relire le différentiel Git avant de l'accepter.
 
 Sur une machine qui ne peut pas lancer `nova`, le témoin exécute aussi un programme :
 
 ```powershell
-py -3 outils/temoin_nova2.py --executer examples/jumeaux.nova
+py -3 outils/temoin_nova3.py --executer examples/durees.nova
 ```
 
 `py -3 outils/deploiement.py` vérifie de la même façon le calcul de [déploiement](APPEL.md) : `Déploiement : 19 cas fixes et 600 au hasard, 2419 appels, graine 1, moteur témoin, 0 écart(s).` Le premier écart serait conservé dans `target/deploiement`.
 
-Avec `--comparer target/release/nova.exe`, `temoin_nova2.py` et `temoin_nvc3.py`, les plus récents, confrontent le vrai moteur à leurs propres résultats, sur des programmes tirés au hasard. Voir [la validation](VALIDATION_MAISON.md), V-02 et V-04.
+Avec `--comparer target/release/nova.exe`, `temoin_nova3.py` et `temoin_nvc4.py`, les plus récents, confrontent le vrai moteur à leurs propres résultats, sur des programmes tirés au hasard. Voir [la validation](VALIDATION_MAISON.md), V-02 et V-04.
 
 ### Éprouver le correcteur d'EVE
 
@@ -113,7 +115,7 @@ Résultat de référence : `Témoin de séparation : 10 mémoires de papier, 0 �
 py -3 outils/integration.py
 ```
 
-Résultat de référence : `Enchaînement INT-01 : 23 essais, 0 écart(s).`, code 0. Un noyau témoin en Python lit le programme dans l'image et l'exécute, d'abord correctement, puis avec un défaut connu. Un écart signifie qu'un défaut passerait inaperçu.
+Résultat de référence : `Enchaînement INT-01 : 32 essais, 0 écart(s).`, code 0. Un noyau témoin en Python lit le programme dans l'image et l'exécute, d'abord correctement, puis avec un défaut connu. Un écart signifie qu'un défaut passerait inaperçu.
 
 ### Ouvrir ORIGIN OS
 
@@ -125,7 +127,7 @@ Double-cliquer sur `ORIGIN.cmd`, ou depuis un terminal :
 | `.\ORIGIN.cmd mon-programme.nova` | De même, avec ce programme en plus |
 | `.\ORIGIN.cmd --demo` | De même, avec vos copies des programmes de [la démonstration](DEMOS.md), jamais remplacées. Essayé sur PC-B |
 | `.\ORIGIN.cmd --origine` | La démonstration d'origine, sans toucher à vos copies |
-| `py -3 outils/ouvrir.py --essai` | `Ouverture : image de 7 programmes démarrée`, `Démonstration : image de 11 programmes démarrée`, puis `Lanceur : 0 écart(s).`, sans fenêtre |
+| `py -3 outils/ouvrir.py --essai` | `Ouverture : image de 9 programmes démarrée`, `Démonstration : image de 13 programmes démarrée`, puis `Lanceur : 0 écart(s).`, sans fenêtre |
 | `py -3 outils/ouvrir.py --outil` | `Lanceur de fenêtre : 0 écart(s).`, sans Rust ni QEMU |
 
 Le mode d'emploi est dans [ORIGIN-OS](ORIGIN-OS.md).
@@ -138,7 +140,7 @@ Le mode d'emploi est dans [ORIGIN-OS](ORIGIN-OS.md).
 | `py -3 outils/demarrer.py --demarrer taches etroit` | Les deux essais des tâches seulement, avec la vitesse mesurée |
 | `py -3 outils/demarrer.py --demarrer separation voisines` | Ce qu'un programme tente contre le noyau et ses voisins, refusé. Essayé sur PC-B |
 | `py -3 outils/demarrer.py --demarrer horloge` | `ORIGIN horloge 100 tops par seconde`, à 10 près |
-| `py -3 outils/integration.py --moteur temoin` | `Intégration : 11 programmes, hôte témoin Python, 0 écart(s).` |
+| `py -3 outils/integration.py --moteur temoin` | `Intégration : 15 programmes, hôte témoin Python, 0 écart(s).` |
 
 Chaque démarrage laisse un dossier dans `target`, avec sa trace. Les captures d'écran d'un essai réussi sont effacées, sauf avec `--garder`.
 
@@ -172,16 +174,18 @@ Sur une machine qui en a le droit, donc pas PC-A. Les commandes complètes sont 
 
 | Commande | Résultat de référence sur GitHub |
 | --- | --- |
-| `cargo test` | 127 tests réussis, sous Windows et sous Linux |
+| `cargo test` | 136 tests réussis, sous Windows et sous Linux |
 | `cargo run -q -p nova -- run examples/tours.nova` | `42` |
 | `cargo run -q -p nova -- run examples/premiers.nova` | Les nombres premiers de `2` à `29`, puis `10` |
 | `cargo run -q -p nova -- run examples/fonctions.nova` | `42`, puis `true` |
+| `cargo run -q -p nova -- run examples/durees.nova` | `12`, `40` et `20`, chacun sous son titre, puis trois fois `-1` sans mesure |
 | `cargo run -q -p nova -- call examples/calculs/deploiement.nova duree 30 4 12` | `96` |
+| `cargo run -q -p nova -- call examples/calculs/durees.nova moyenne "[12, 19, 17, 40, 12]"` | `20` |
 | `py -3 outils/deploiement.py --moteur target/release/nova.exe` | Les mêmes 619 cas avec `nova call --json`, 31 demandes, puis les 6 commandes de [la démonstration](DEMOS.md), 0 écart |
 | `cargo run -q -p nova -- run --budget 38 examples/compte-a-rebours.nova` | `3`, `2`, `1`, puis `erreur[B301]` en `2:1`, code 4. Avec 39 étapes, aucune erreur |
 | `py -3 outils/image.py --construire` | `deux constructions comparées, 0 écart(s)` |
 | `python3 outils/demarrer.py --demarrer` (Linux) | `origin : RÉUSSI`, `panique : PANIQUE`, `vide : DÉLAI DÉPASSÉ`, 0 écart |
-| `python3 outils/integration.py --moteur target/release/nova` (Linux) | 11 programmes, 0 écart |
+| `python3 outils/integration.py --moteur target/release/nova` (Linux) | 15 programmes, 0 écart |
 
 ### Lire la validation automatique
 

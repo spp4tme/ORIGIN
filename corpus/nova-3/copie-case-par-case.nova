@@ -1,0 +1,10 @@
+let source = [4, 5];
+let mut copie = [0; 2];
+let mut i = 0;
+while i < source.length {
+    copie[i] = source[i];
+    i = i + 1;
+}
+copie[0] = 9;
+print(source[0]);
+print(copie[0] + copie[1]);
