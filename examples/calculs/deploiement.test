@@ -1,0 +1,44 @@
+// Vérifie deploiement.nova depuis le PC.
+//
+//   nova test examples/calculs/deploiement.test
+//
+// Une réponse attendue ne change que si la règle change.
+source "deploiement.nova";
+
+// 30 postes, 12 minutes par vague, un créneau de 90 minutes. La dernière vague est incomplète.
+vagues(30, 4) == 8;
+duree(30, 4, 12) == 96;
+tient(30, 4, 12, 90) == false;
+minimum(30, 12, 90) == 5;
+duree(30, 5, 12) == 72;
+tient(30, 5, 12, 90) == true;
+
+// Finir à la dernière minute convient, une minute trop tard non.
+tient(30, 5, 12, 72) == true;
+tient(30, 5, 12, 71) == false;
+
+// Un seul poste, un de plus que des vagues pleines, tous à la fois.
+vagues(1, 10) == 1;
+vagues(31, 5) == 7;
+minimum(30, 12, 12) == 30;
+
+// Aucune taille ne convient si une seule vague dépasse le créneau.
+minimum(30, 12, 11) == -1;
+
+// Valeurs impossibles.
+vagues(0, 4) == -1;
+vagues(30, 0) == -1;
+duree(30, 4, -12) == -1;
+tient(30, 4, 12, 0) == false;
+
+// Au-delà de 64 bits, la durée est une erreur. La comparaison au créneau reste juste.
+duree(9223372036854775807, 1, 1) == 9223372036854775807;
+duree(9223372036854775807, 1, 2) == error N501;
+tient(9223372036854775807, 1, 2, 9223372036854775807) == false;
+minimum(1, -9223372036854775808, 9223372036854775807) == -1;
+
+// Aucune boucle : le coût ne dépend pas des valeurs.
+budget 50;
+vagues(9223372036854775807, 9223372036854775806) == 2;
+minimum(9223372036854775807, 1, 9223372036854775807) == 1;
+tient(9223372036854775807, 1, 1, 9223372036854775807) == true;

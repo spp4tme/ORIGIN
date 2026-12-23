@@ -14,7 +14,7 @@ use std::{panic, thread};
 
 use answer::{Answer, Fault};
 use nova::diagnostic::{Diagnostic, Position};
-use nova::{MAX_SOURCE_BYTES, Project, Refusal, RunError};
+use nova::{MAX_SOURCE_BYTES, Project, Refusal, RunError, Suite};
 use nova_vm::format::MAX_FILE_BYTES;
 use nova_vm::{DEFAULT_BUDGET, Machine, Program, Stop};
 
@@ -28,18 +28,19 @@ Utilisation :
   nova dump <fichier.nvc>                        montre les instructions d'un bytecode
   nova call [options] <fichier.nova> <fonction> [valeur ...]
                                                  calcule une fonction avec ces valeurs
+  nova test [options] <suite.test>               compare les réponses des fonctions à celles attendues
   nova --help                                    affiche cette aide
   nova --version                                 affiche la version
 
 Options, toujours avant le fichier :
   --budget <étapes>    run, exec, call           étapes accordées au programme
-  --root <dossier>     run, check, compile, call
+  --root <dossier>     run, check, compile, call, test
                                                  où chercher les modules, sinon le dossier du source
   --json               check, call               répond par un objet JSON
 ";
 
-/// Codes de retour, fixés par `docs/NOVA-0.md`, `docs/NVC-1.md`, `docs/APPEL.md` et
-/// `docs/VERIFIER.md`.
+/// Codes de retour, fixés par `docs/NOVA-0.md`, `docs/NVC-1.md`, `docs/APPEL.md`,
+/// `docs/VERIFIER.md` et `docs/TESTER.md`.
 mod exit {
     pub const SUCCESS: u8 = 0;
     pub const REFUSED: u8 = 1;
@@ -47,6 +48,7 @@ mod exit {
     pub const INPUT_OUTPUT: u8 = 3;
     pub const RUNTIME: u8 = 4;
     pub const BYTECODE: u8 = 5;
+    pub const TEST: u8 = 6;
 }
 
 /// Code de retour d'un échec déjà expliqué sur la sortie d'erreur.
@@ -74,7 +76,7 @@ fn work() -> Result<(), Failed> {
         match command {
             "run" => &["--budget", "--root"],
             "check" => &["--root", "--json"],
-            "compile" => &["--root"],
+            "compile" | "test" => &["--root"],
             "exec" => &["--budget"],
             "call" => &["--budget", "--root", "--json"],
             _ => &[],
@@ -91,6 +93,7 @@ fn work() -> Result<(), Failed> {
         ("call", [file, function, values @ ..]) => {
             call(Path::new(file), function, values, &options)
         }
+        ("test", [suite]) => test(Path::new(suite), &options),
         _ => Err(misuse()),
     }
 }
@@ -300,11 +303,59 @@ fn compute(path: &Path, function: &OsStr, values: &[OsString], options: &Options
     let function = program.function(&function.to_string_lossy());
     let function = function.map_err(misused)?;
     let values = function.read(values).map_err(misused)?;
-    let outcome = function.call(&values, options.budget).map_err(misused)?;
+    let call = function.prepare(&values).map_err(misused)?;
+    let outcome = call.run(options.budget);
     match outcome.result {
         Ok(value) => Ok((value, outcome.steps)),
         Err(diagnostic) => Err(sources.fault(exit::RUNTIME, outcome.steps, diagnostic)),
     }
+}
+
+/// Exécute tous les cas dans l'ordre, puis détaille le premier échec.
+fn test(path: &Path, options: &Options) -> Result<(), Failed> {
+    let content = disk::read(path, MAX_SOURCE_BYTES)
+        .map_err(|message| fail(exit::INPUT_OUTPUT, &format!("nova: {message}\n")))?;
+    let render = |error: &Diagnostic| error.render(&path.display().to_string(), &content);
+    let refuse = |error: Diagnostic| fail(exit::USAGE, &render(&error));
+    let suite = Suite::read(&content).map_err(refuse)?;
+    let source = disk::find(path.parent().unwrap_or(path), suite.source())
+        .map_err(|reason| refuse(suite.unreadable_source(reason)))?;
+    let (program, sources) = analyze(&source, options)?;
+    program
+        .check_definitions_only()
+        .map_err(|error| fail(exit::REFUSED, &sources.render(&error)))?;
+    let checks = suite.prepare(&program).map_err(refuse)?;
+
+    let (mut steps, mut passed, mut first_failure) = (0, 0, None);
+    for check in &checks {
+        let verdict = check.run();
+        steps += verdict.steps;
+        let Some(mismatch) = verdict.mismatch else {
+            passed += 1;
+            print_text(&format!("réussi  {check}\n"))?;
+            continue;
+        };
+        print_text(&format!(
+            "ÉCHEC   {check}, réponse obtenue : {}\n",
+            verdict.reply
+        ))?;
+        first_failure.get_or_insert_with(|| {
+            let stop = verdict.stop.map(|mut stop| {
+                if verdict.reply == nova::Reply::Failure("B301") {
+                    stop.help = Some("accordez plus d'étapes aux cas avec « budget »".to_string());
+                }
+                sources.render(&stop)
+            });
+            render(&mismatch) + &stop.unwrap_or_default()
+        });
+    }
+    let plural = if passed > 1 { "s" } else { "" };
+    let Some(failure) = first_failure else {
+        return print_text(&format!("{passed} cas réussi{plural} en {steps} étapes.\n"));
+    };
+    let count = checks.len();
+    print_text(&format!("{passed} cas réussi{plural} sur {count}.\n"))?;
+    Err(fail(exit::TEST, &failure))
 }
 
 fn unreadable(message: String) -> Box<Fault> {

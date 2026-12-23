@@ -1,9 +1,10 @@
 """Vérifie le calcul de déploiement écrit en NOVA, sans reprendre sa formule.
 
 La référence compte les vagues une par une et essaie chaque taille, de la plus petite à la plus
-grande. Le témoin NOVA-2 exécute ensuite examples/calculs/deploiement.nova. Avec --moteur, les
-mêmes appels passent par « nova call --json », et sa réponse par le lecteur JSON de Python. La
-démonstration de docs/DEMOS.md est alors rejouée. Contrat : docs/APPEL.md. Python 3.8+,
+grande. Elle contrôle aussi les réponses attendues par la suite deploiement.test. Le témoin NOVA-2
+exécute ensuite examples/calculs/deploiement.nova. Avec --moteur, les mêmes appels passent par
+« nova call --json », et sa réponse par le lecteur JSON de Python. La suite et la démonstration de
+docs/DEMOS.md sont alors jouées. Contrats : docs/APPEL.md et docs/TESTER.md. Python 3.8+,
 bibliothèque standard.
 
   py -3 outils/deploiement.py
@@ -25,6 +26,7 @@ import temoin_nova4 as nova4
 
 RACINE = Path(__file__).resolve().parents[1]
 SOURCE = RACINE / "examples" / "calculs" / "deploiement.nova"
+SUITE = SOURCE.with_suffix(".test")
 ECART = RACINE / "target" / "deploiement" / "premier-ecart.txt"
 MAX, MIN = 2 ** 63 - 1, -2 ** 63
 ERREUR = ["code", "file", "line", "column", "end_line", "end_column", "message", "help"]  # clés d'une erreur en JSON
@@ -62,6 +64,16 @@ def attendre(postes, simultanes, minutes, creneau):
         ("minimum", (postes, minutes, creneau),
          next((taille for taille in tailles if compter(postes, taille) * minutes <= creneau), -1)),
     ]
+
+
+def repondre(nom, valeurs):
+    """Réponse à un seul appel : écrite à la main, ou calculée par la référence."""
+    for autre, connues, reponse in FIXES:
+        if (autre, connues) == (nom, valeurs):
+            return reponse
+    postes, minutes, creneau = valeurs if nom == "minimum" else (valeurs[0], *(*valeurs[2:], 1, 1)[:2])
+    simultanes = 1 if nom == "minimum" else valeurs[1]
+    return next(reponse for autre, _, reponse in attendre(postes, simultanes, minutes, creneau) if autre == nom)
 
 
 def tirer(alea, genre):
@@ -233,6 +245,31 @@ def verifier_demonstration(moteur):
     return ecarts
 
 
+def verifier_suite(binaire):
+    """Chaque attente de la suite est juste, et nova la voit passer."""
+    source, *cas = [ligne for ligne in SUITE.read_text("utf-8").splitlines() if ligne and not ligne.startswith("//")]
+    ecarts, nombre = [] if source == 'source "%s";' % SOURCE.name else ["source inattendu : " + source], 0
+    for ligne in cas:
+        trouve = re.fullmatch(r"(\w+)\((-?\d+(?:, -?\d+)*)\) == (?:error )?(.+);", ligne)
+        if not trouve:
+            ecarts += [] if re.fullmatch(r"budget \d+;", ligne) else ["ligne non comprise : " + ligne]
+            continue
+        nom, valeurs, attendu = trouve.groups()
+        juste = ecrire(repondre(nom, tuple(map(int, valeurs.split(", ")))))
+        ecarts += [] if attendu == juste else ["%s, la référence donne %s" % (ligne, juste)]
+        nombre += 1
+    if binaire:
+        proc = subprocess.run([binaire, "test", str(SUITE)], capture_output=True, timeout=30, check=False)
+        rapport = proc.stdout.decode("utf-8").splitlines() or [""]
+        if proc.returncode or not rapport[-1].startswith("%d cas réussis" % nombre) or len(rapport) != nombre + 1:
+            ecarts.append("nova test, code %d : %s" % (proc.returncode, proc.stderr.decode("utf-8")))
+    for ecart in ecarts:
+        print("ÉCART", ecart)
+    print("Suite : %d attentes recalculées%s, %d écart(s)." % (nombre, ", puis jouées par nova" if binaire else "",
+                                                                 len(ecarts)))
+    return len(ecarts)
+
+
 def verifier_exemples(binaire):
     """Le programme d'un seul fichier et celui qui importe la bibliothèque font la même chose, en autant d'étapes."""
     seul, reparti = (RACINE / "examples" / nom for nom in ("vagues.nova", "planning.nova"))
@@ -262,7 +299,8 @@ def main():
     options.add_argument("--graine", type=int, default=1)
     choix = options.parse_args()
     moteur = Nova(choix.moteur) if choix.moteur else Temoin()
-    ecarts = verifier_exemples(choix.moteur) + verifier_calculs(moteur, choix.essais, choix.graine)
+    ecarts = verifier_exemples(choix.moteur) + verifier_suite(choix.moteur and moteur.binaire)
+    ecarts += verifier_calculs(moteur, choix.essais, choix.graine)
     if choix.moteur:
         ecarts += verifier_demandes(moteur) + verifier_demonstration(moteur)
     return 1 if ecarts else 0

@@ -20,8 +20,9 @@ fn main() {
     measure("analyse", || nova::analyze(&source));
     measure("compilation, inutile ici", || nova::compile(&program));
     measure("calcul de duree(30, 4, 12)", || {
-        let function = program.function("duree");
-        function.and_then(|function| function.call(&values, DEFAULT_BUDGET))
+        let function = program.function("duree").expect("fonction connue");
+        let call = function.prepare(&values).expect("valeurs acceptées");
+        call.run(DEFAULT_BUDGET)
     });
 }
 

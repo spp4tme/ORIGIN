@@ -136,6 +136,16 @@ fn without_bom(text: &str) -> &str {
 /// Étape 2. La liste se termine toujours par [`TokenKind::EndOfFile`], placé
 /// juste après le dernier jeton.
 pub(crate) fn tokenize(text: &str, file: u16) -> Result<Vec<Token<'_>>, Diagnostic> {
+    read_tokens(text, file, false)
+}
+
+/// Jetons d'une suite de cas. Elle ne calcule rien : `-5` y est un seul entier, ce qui permet
+/// d'écrire le plus petit.
+pub(crate) fn tokenize_suite(text: &str) -> Result<Vec<Token<'_>>, Diagnostic> {
+    read_tokens(text, 0, true)
+}
+
+fn read_tokens(text: &str, file: u16, signed: bool) -> Result<Vec<Token<'_>>, Diagnostic> {
     let start = Position::start_of(file);
     let mut lexer = Lexer {
         rest: text,
@@ -150,6 +160,9 @@ pub(crate) fn tokenize(text: &str, file: u16) -> Result<Vec<Token<'_>>, Diagnost
         };
         let kind = match first {
             '0'..='9' => lexer.integer()?,
+            '-' if signed && lexer.rest[1..].starts_with(|c: char| c.is_ascii_digit()) => {
+                lexer.integer()?
+            }
             'A'..='Z' | 'a'..='z' | '_' => lexer.word()?,
             '"' => TokenKind::Text(lexer.text()?),
             _ => lexer.symbol()?,
@@ -228,11 +241,13 @@ impl<'s> Lexer<'s> {
         self.take(self.rest.bytes().take_while(is_word).count())
     }
 
+    /// Un entier, avec son signe s'il en a un.
     fn integer(&mut self) -> Result<TokenKind<'s>, Diagnostic> {
-        let position = self.position;
+        let (position, written) = (self.position, self.rest);
+        self.take(usize::from(written.starts_with('-')));
         let literal = self.take_word();
-        let error =
-            |code, message: String| Diagnostic::new(code, position, literal.len() as u32, message);
+        let width = self.position.column - position.column;
+        let error = |code, message: String| Diagnostic::new(code, position, width, message);
         if !literal.bytes().all(|byte| byte.is_ascii_digit()) {
             return Err(error(Code::MalformedInteger, "entier mal écrit".into())
                 .with_help("séparez le nombre du mot qui le suit"));
@@ -241,11 +256,14 @@ impl<'s> Lexer<'s> {
             return Err(error(Code::MalformedInteger, "entier mal écrit".into())
                 .with_help("retirez les zéros en tête"));
         }
-        literal.parse().map(TokenKind::Integer).map_err(|_| {
-            error(
-                Code::IntegerOutOfRange,
-                format!("entier supérieur au maximum {}", i64::MAX),
-            )
+        let integer = written[..width as usize].parse();
+        integer.map(TokenKind::Integer).map_err(|_| {
+            let message = if written.starts_with('-') {
+                format!("entier inférieur au minimum {}", i64::MIN)
+            } else {
+                format!("entier supérieur au maximum {}", i64::MAX)
+            };
+            error(Code::IntegerOutOfRange, message)
         })
     }
 

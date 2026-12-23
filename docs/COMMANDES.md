@@ -55,7 +55,7 @@ Sur une machine qui ne peut pas lancer `nova`, le témoin exécute aussi un prog
 py -3 outils/temoin_nova4.py --executer examples/planning.nova
 ```
 
-`py -3 outils/deploiement.py` vérifie de la même façon le calcul de [déploiement](APPEL.md) : `Exemples : un fichier ou plusieurs, mêmes affichages en 275 étapes, 0 écart(s).`, puis `Déploiement : 19 cas fixes et 600 au hasard, 2419 appels, graine 1, moteur témoin, 0 écart(s).` Le premier écart serait conservé dans `target/deploiement`.
+`py -3 outils/deploiement.py` vérifie de la même façon le calcul de [déploiement](APPEL.md) : `Exemples : un fichier ou plusieurs, mêmes affichages en 275 étapes, 0 écart(s).`, `Suite : 23 attentes recalculées, 0 écart(s).`, puis `Déploiement : 19 cas fixes et 600 au hasard, 2419 appels, graine 1, moteur témoin, 0 écart(s).` Le premier écart serait conservé dans `target/deploiement`.
 
 Avec `--comparer target/release/nova.exe`, `temoin_nova4.py` et `temoin_nvc5.py`, les plus récents, confrontent le vrai moteur à leurs propres résultats, sur des programmes tirés au hasard. Voir [la validation](VALIDATION_MAISON.md), V-02 et V-04.
 
@@ -178,7 +178,7 @@ Sur une machine qui en a le droit, donc pas PC-A. Les commandes complètes sont 
 
 | Commande | Résultat de référence sur GitHub |
 | --- | --- |
-| `cargo test` | 146 tests réussis, sous Windows et sous Linux |
+| `cargo test` | 154 tests réussis, sous Windows et sous Linux |
 | `cargo run -q -p nova -- run examples/tours.nova` | `42` |
 | `cargo run -q -p nova -- check examples/planning.nova` | `Aucune erreur dans examples/planning.nova et son module.` Rien n'est exécuté |
 | `py -3 outils/diagnostics.py --moteur target/release/nova.exe` | 622 programmes vérifiés avec `nova check --json`, 8 situations d'éditeur, 0 écart |
@@ -187,6 +187,8 @@ Sur une machine qui en a le droit, donc pas PC-A. Les commandes complètes sont 
 | `cargo run -q -p nova -- run examples/durees.nova` | `12`, `40` et `20`, chacun sous son titre, puis trois fois `-1` sans mesure |
 | `cargo run -q -p nova -- call examples/calculs/deploiement.nova duree 30 4 12` | `96` |
 | `cargo run -q -p nova -- call examples/calculs/durees.nova moyenne "[12, 19, 17, 40, 12]"` | `20` |
+| `cargo run -q -p nova -- test examples/calculs/deploiement.test` | Une ligne par cas, puis `23 cas réussis en 643 étapes.` |
+| `cargo run -q -p nova -- test examples/calculs/durees.test` | Une ligne par cas, puis `11 cas réussis en 587 étapes.` |
 | `py -3 outils/deploiement.py --moteur target/release/nova.exe` | Les mêmes 619 cas avec `nova call --json`, 31 demandes, puis les 6 commandes de [la démonstration](DEMOS.md), 0 écart |
 | `cargo run -q -p nova -- run --budget 38 examples/compte-a-rebours.nova` | `3`, `2`, `1`, puis `erreur[B301]` en `2:1`, code 4. Avec 39 étapes, aucune erreur |
 | `py -3 outils/image.py --construire` | `deux constructions comparées, 0 écart(s)` |

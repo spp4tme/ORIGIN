@@ -4,7 +4,7 @@ GitHub exécute ces fiches à chaque envoi de code (D-018), sauf le vrai clavier
 
 | Validation | GitHub, Windows | GitHub, Linux | PC-A | PC-B |
 | --- | --- | --- | --- | --- |
-| V-01 à V-04, V-10 et V-11, langage, machine virtuelle et commandes | Réussi | Réussi, tests Rust seulement | Bloqué | Réussi |
+| V-01 à V-04, V-10 à V-12, langage, machine virtuelle et commandes | Réussi | Réussi, tests Rust seulement | Bloqué | Réussi |
 | V-05, correcteur d'EVE | Réussi | - | Réussi avec les témoins | Réussi |
 | V-06, image du noyau | Réussi | Réussi | Réussi | Réussi |
 | V-07, démarrages et essais du noyau | - | Réussi, QEMU 8.2.2 | Réussi, QEMU 11.2.0 | Réussi, QEMU 11.2.0 |
@@ -51,7 +51,7 @@ py -3 outils/temoin_nvc5.py --comparer target/release/nova.exe
 py -3 eve/banc.py --moteur target/release/nova.exe
 ```
 
-**Attendu.** 146 tests réussis en tout, aucun `FAILED`, puis `0 écart(s)` à la fin de chacune des trois autres commandes. Il reste alors les démonstrations à la main de V-02, V-03 et V-04. En cas d'échec, reprendre les fiches une par une, elles vont du plus simple au plus complexe.
+**Attendu.** 154 tests réussis en tout, aucun `FAILED`, puis `0 écart(s)` à la fin de chacune des trois autres commandes. Il reste alors les démonstrations à la main de V-02, V-03 et V-04. En cas d'échec, reprendre les fiches une par une, elles vont du plus simple au plus complexe.
 
 Le noyau demande deux installations de plus, voir plus bas. Ensuite, trois commandes couvrent V-06, V-07 et V-08 :
 
@@ -524,6 +524,7 @@ py -3 outils/deploiement.py --moteur target/release/nova.exe
 - `96`, puis `72`.
 - `erreur[B301]: budget de 10 étapes épuisé`, code de retour 4, aucune valeur.
 - `Exemples : un fichier ou plusieurs, mêmes affichages en 275 étapes, 0 écart(s).`
+- `Suite : 23 attentes recalculées, puis jouées par nova, 0 écart(s).`
 - `Déploiement : 19 cas fixes et 600 au hasard, 2419 appels, graine 1, moteur nova, 0 écart(s).`, puis `Demandes : 31 cas lus par un lecteur JSON, 0 écart(s).` et `Démonstration : 6 commandes du document rejouées, 0 écart(s).`
 
 **En dépendent.** L'usage de NOVA dans un script.
@@ -551,6 +552,27 @@ py -3 outils/diagnostics.py --moteur target/release/nova.exe
 **En dépendent.** Un éditeur de code NOVA.
 
 **Si ça échoue.** L'écart nomme le programme. Le relancer avec `nova check --json` et comparer à la table de son corpus. Le contrat est [VERIFIER](VERIFIER.md).
+
+### V-12 | Lancer une suite de cas (NOVA-16)
+
+**Prérequis.** Les mêmes que V-10. La seconde commande copie la bibliothèque et sa suite dans `target`, puis change une attente dans la copie.
+
+```powershell
+target\release\nova.exe test examples/calculs/deploiement.test
+```
+
+```powershell
+New-Item -ItemType Directory -Force target\essai-suite | Out-Null; Copy-Item examples\calculs\deploiement.nova target\essai-suite; (Get-Content -Encoding UTF8 examples\calculs\deploiement.test) -replace '== 96;', '== 97;' | Set-Content -Encoding UTF8 target\essai-suite\deploiement.test; target\release\nova.exe test target\essai-suite\deploiement.test
+```
+
+**Attendu.**
+
+- 23 lignes `réussi`, puis `23 cas réussis en 643 étapes.`, code 0.
+- `ÉCHEC   duree(30, 4, 12) == 97, réponse obtenue : 96`, puis `22 cas réussis sur 23.`, la place de l'attente et le code 6.
+
+**En dépendent.** Toute bibliothèque NOVA que l'on modifie.
+
+**Si ça échoue.** Un `ÉCHEC` désigne la fonction. Une erreur N2xx à N8xx désigne la suite. Le contrat est [TESTER](TESTER.md).
 
 ## Diagnostic
 

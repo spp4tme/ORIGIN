@@ -52,13 +52,8 @@ pub(crate) fn parse(tokens: &[Token]) -> Parsed<File> {
         })
         .collect();
     let mut parser = Parser {
-        tokens,
         texts: texts.into_iter().collect(),
-        index: 0,
-        parentheses: 0,
-        blocks: 0,
-        loops: 0,
-        in_function: false,
+        ..Parser::new(tokens)
     };
     let mut imports = Vec::new();
     while parser.accept("import") {
@@ -82,7 +77,7 @@ pub(crate) fn parse(tokens: &[Token]) -> Parsed<File> {
     })
 }
 
-struct Parser<'t> {
+pub(crate) struct Parser<'t> {
     tokens: &'t [Token<'t>],
     /// Valeurs de tous les textes, dans l'ordre de leurs octets.
     texts: Vec<String>,
@@ -95,12 +90,30 @@ struct Parser<'t> {
 }
 
 impl<'t> Parser<'t> {
-    fn peek(&self) -> Token<'t> {
+    /// Prêt à lire le premier de ces jetons, sans connaître la valeur d'aucun texte.
+    pub(crate) fn new(tokens: &'t [Token<'t>]) -> Self {
+        Parser {
+            tokens,
+            texts: Vec::new(),
+            index: 0,
+            parentheses: 0,
+            blocks: 0,
+            loops: 0,
+            in_function: false,
+        }
+    }
+
+    pub(crate) fn peek(&self) -> Token<'t> {
         self.tokens[self.index]
     }
 
+    /// Dernier jeton lu, s'il y en a un.
+    pub(crate) fn previous(&self) -> Token<'t> {
+        self.tokens[self.index.saturating_sub(1)]
+    }
+
     /// Consomme le jeton courant, sauf la fin du fichier qui reste en place.
-    fn advance(&mut self) -> Token<'t> {
+    pub(crate) fn advance(&mut self) -> Token<'t> {
         let token = self.peek();
         if token.kind != EndOfFile {
             self.index += 1;
@@ -118,7 +131,7 @@ impl<'t> Parser<'t> {
     }
 
     /// Exige ce symbole et renvoie son emplacement.
-    fn expect(&mut self, symbol: &'static str) -> Parsed<Position> {
+    pub(crate) fn expect(&mut self, symbol: &'static str) -> Parsed<Position> {
         let position = self.peek().position;
         if self.accept(symbol) {
             Ok(position)
@@ -131,7 +144,7 @@ impl<'t> Parser<'t> {
     fn missing(&self, symbol: &str) -> Diagnostic {
         let next = self.peek().kind;
         // Un symbole n'est jamais exigé avant d'avoir lu au moins un jeton.
-        let insertion = self.tokens[self.index.saturating_sub(1)].end();
+        let insertion = self.previous().end();
         let message = format!("« {symbol} » attendu avant {next}");
         let error = Diagnostic::new(Code::MissingSymbol, insertion, 0, message);
         if next == Fixed("=") {
@@ -173,7 +186,7 @@ impl<'t> Parser<'t> {
     fn function(&mut self) -> Parsed<Function> {
         let name = self.name()?;
         let opening = self.expect("(")?;
-        let parameters = self.list(opening, "une virgule", Self::parameter)?;
+        let parameters = self.list(opening, ")", "une virgule", Self::parameter)?;
         self.expect("->").map_err(|error| {
             error.with_help("une fonction annonce le type de son résultat, par exemple -> int")
         })?;
@@ -192,22 +205,23 @@ impl<'t> Parser<'t> {
         })
     }
 
-    /// Éléments séparés par des virgules, jusqu'à la parenthèse qui referme `opening`.
-    /// `forgotten` nomme ce qui manque sans doute si elle n'y est pas.
-    fn list<T>(
+    /// Éléments séparés par des virgules, jusqu'au symbole `end` qui referme `opening`.
+    /// `forgotten` nomme ce qui manque sans doute s'il n'y est pas.
+    pub(crate) fn list<T>(
         &mut self,
         opening: Position,
+        end: &'static str,
         forgotten: &str,
         element: impl Fn(&mut Self) -> Parsed<T>,
     ) -> Parsed<Vec<T>> {
         let mut elements = Vec::new();
-        if self.peek().kind != Fixed(")") {
+        if self.peek().kind != Fixed(end) {
             elements.push(element(self)?);
             while self.accept(",") {
                 elements.push(element(self)?);
             }
         }
-        self.close(")", opening, forgotten)?;
+        self.close(end, opening, forgotten)?;
         Ok(elements)
     }
 
@@ -575,7 +589,7 @@ impl<'t> Parser<'t> {
 
     fn call(&mut self, module: Option<Box<Name>>, function: Name) -> Parsed<Expression> {
         let opening = self.open()?;
-        let arguments = self.list(opening, "une virgule ou un opérateur", Self::located)?;
+        let arguments = self.list(opening, ")", "une virgule ou un opérateur", Self::located)?;
         self.parentheses -= 1;
         Ok(Expression::Call {
             module,
@@ -684,7 +698,7 @@ fn operator_among(operators: &[Binary], kind: TokenKind) -> Option<Binary> {
     operators.iter().find(matches).copied()
 }
 
-fn unexpected(code: Code, expected: &str, token: Token) -> Diagnostic {
+pub(crate) fn unexpected(code: Code, expected: &str, token: Token) -> Diagnostic {
     let message = format!("{expected} avant {}", token.kind);
     Diagnostic::new(code, token.position, token.width, message)
 }

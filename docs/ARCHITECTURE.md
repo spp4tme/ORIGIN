@@ -40,7 +40,8 @@ Trois façons d'exécuter, à ne pas confondre :
 | Commande `nova` | Arguments et fichiers. Elle seule lit le disque | Sorties, diagnostics, code de retour | `nova/src/main.rs`, `nova/src/disk.rs` | Testée (NOVA-03, NOVA-13) |
 | Vérification sans exécution | Source et ses modules | Première erreur, en texte ou en JSON | `nova/src/main.rs`, [contrat](VERIFIER.md) | Testée (NOVA-15) |
 | Appel d'une fonction | Source sans instruction, nom, valeurs typées | Valeur ou erreur, en texte ou en JSON | `nova/src/call.rs`, [contrat](APPEL.md) | Testé (NOVA-14) |
-| Calcul de référence du déploiement | Postes, taille des vagues, minutes, créneau | Écarts avec les fonctions NOVA | `outils/deploiement.py` | Testé (NOVA-14) |
+| Suites de cas | Suite `.test`, source sans instruction | Une ligne par cas, bilan, premier échec situé | `nova/src/suite.rs`, [contrat](TESTER.md) | Testées (NOVA-16) |
+| Calcul de référence du déploiement | Postes, taille des vagues, minutes, créneau, attentes de la suite | Écarts avec les fonctions NOVA | `outils/deploiement.py` | Testé (NOVA-14, NOVA-16) |
 | Lecteur des diagnostics | Corpus, réponses de `nova check` | Écarts de code, de position ou de forme | `outils/diagnostics.py` | Testé (NOVA-15) |
 | Témoins du langage | Corpus ou programmes au hasard | Écarts avec les attentes, d'une version de NOVA à la suivante, ou avec `nova` | `outils/temoin_nova0.py` à `outils/temoin_nova4.py` | Testés (NOVA-01, NOVA-08, NOVA-10, NOVA-12, NOVA-13) |
 | Témoins du format | Corpus, programmes au hasard ou fichiers abîmés | Écarts avec le format ou avec `nova` | `outils/temoin_nvc.py`, puis `outils/temoin_nvc2.py` à `outils/temoin_nvc5.py` | Testés (NOVA-04, NOVA-09, NOVA-11, NOVA-12, NOVA-13) |
@@ -58,7 +59,7 @@ Trois façons d'exécuter, à ne pas confondre :
 | Ouverture dans une fenêtre | Programmes `.nova`, Rust, QEMU | ORIGIN OS dans une fenêtre, ou le nom des outils absents | `ORIGIN.cmd`, `outils/ouvrir.py` | Testée (SYS-14) |
 | Lanceur du noyau | Images, QEMU et son micrologiciel | Verdict et trace série | `outils/demarrer.py` | Testé avec QEMU sous Linux et sous Windows (OS-02) |
 | Épreuve d'intégration | Programmes, `nova`, noyau et QEMU | Écarts entre hôte et noyau | `outils/integration.py` | Testée avec le vrai noyau (INT-01) |
-| Validation automatique | Chaque envoi de code | Résultat des validations V-01 à V-11 | `.github/workflows/validation.yml`, lue par `outils/validation.py` | En service (CI-01) |
+| Validation automatique | Chaque envoi de code | Résultat des validations V-01 à V-12 | `.github/workflows/validation.yml`, lue par `outils/validation.py` | En service (CI-01) |
 | Laboratoire EVOLUTION | Référence et variante | Rapport comparatif | À définir | Prévu, EVO-01 |
 
 ## Dépendances interdites

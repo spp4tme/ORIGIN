@@ -600,3 +600,13 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - Écart corrigé en route : l'exemple du contrat citait un conseil abrégé. L'outil compare maintenant cet exemple à la vraie réponse.
 - `nova call --json` gagne `end_line` et `end_column` dans son erreur. Sa version reste `1`, une clé s'ajoute.
 - `cargo test` : 146 réussis, 0 échec. Clippy et `cargo fmt --check` : rien. Les autres outils Python et `outils/deploiement.py --moteur` : 0 écart. Le noyau n'est pas modifié, QEMU n'a pas été relancé.
+
+### 2026-12-23 08:15 UTC | S02 | NOVA-15 validé, NOVA-16 développé et testé sur PC-B
+
+- [Exécution n°31](https://github.com/spp4tme/ORIGIN/actions/runs/51282784697) du commit `e096b46` : RÉUSSIE sur Windows et Linux, V-11 comprise. NOVA-15 passe à `VALIDE`.
+- `nova test` compare les réponses d'une bibliothèque à celles d'une suite, écrites comme des appels NOVA. Contrat dans [TESTER](TESTER.md), choix dans D-036, lecture dans `nova/src/suite.rs`.
+- Deux suites livrées : `examples/calculs/deploiement.test`, 23 cas en 643 étapes, et `examples/calculs/durees.test`, 11 cas en 587 étapes. Code 0.
+- Dans une copie, `duree(30, 4, 12) == 97` donne `ÉCHEC … réponse obtenue : 96`, la ligne 10 de la suite et le code 6. 16 suites mal écrites et 7 sources mal désignés : code 2, aucun cas joué.
+- `py -3 outils/deploiement.py --moteur target/release/nova.exe` : 23 attentes recalculées sans la formule de la bibliothèque, 0 écart.
+- 1 500 suites abîmées au hasard, une seule fois, hors du dépôt : codes 0, 2 ou 6, jamais d'arrêt brutal.
+- `cargo test` : 154 réussis, 0 échec. Clippy et `cargo fmt --check` : rien. Le langage, le bytecode et le noyau ne changent pas, QEMU n'a pas été relancé.

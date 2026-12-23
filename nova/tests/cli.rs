@@ -4,10 +4,10 @@ mod common;
 
 use std::ffi::OsStr;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
 
-use common::{nova, project, stderr, temporary, write_temporary};
+use common::{folder, nova, project, stderr, temporary, write_temporary};
 
 fn run_source(name: &str, source: &[u8]) -> Output {
     let path = write_temporary(name, source);
@@ -281,17 +281,6 @@ fn nombre(postes: int, simultanes: int) -> int {
     return (postes - 1) / simultanes + 1;
 }
 ";
-
-/// Écrit ces fichiers dans un dossier de test et rend son chemin.
-fn folder(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    let folder = temporary(name);
-    for (path, content) in files {
-        let path = folder.join(path);
-        fs::create_dir_all(path.parent().expect("dossier")).expect("dossier de test");
-        fs::write(path, content).expect("écriture d'un fichier de test");
-    }
-    folder
-}
 
 /// Le dossier, ses espaces et ses accents ne laissent aucune trace dans le bytecode.
 #[test]
@@ -577,6 +566,8 @@ fn wrong_usage_is_explained_on_stderr() {
         &["check"],
         &["check", "--budget", "5", "a.nova"],
         &["check", "a.nova", "--json"],
+        &["test"],
+        &["test", "--budget", "5", "a.test"],
         &["compile", "--budget", "5", "a.nova", "a.nvc"],
         &["exec", "--root", ".", "a.nvc"],
         &["run", "a.nova", "--root", "."],

@@ -47,6 +47,14 @@ pub struct Callable<'p> {
     function: &'p Function,
 }
 
+/// Appel accepté : ces valeurs conviennent à cette fonction.
+#[derive(Clone, Copy, Debug)]
+pub struct Call<'p> {
+    program: &'p Program,
+    function: &'p Function,
+    values: &'p [Value],
+}
+
 /// Au-delà, une valeur mal écrite n'est montrée qu'en partie.
 const MAX_SHOWN_CHARS: usize = 40;
 
@@ -77,7 +85,7 @@ impl Value {
             ));
         }
         text.parse().map(Value::Integer).map_err(|_| {
-            let message = format!("« {} » dépasse 64 bits", shown(text));
+            let message = format!("« {} » dépasse 64 bits", excerpt(text));
             let help = format!("les entiers vont de {} à {}", i64::MIN, i64::MAX);
             refuse(Code::ValueOutOfRange, message, help)
         })
@@ -90,7 +98,7 @@ impl Value {
             return Err(malformed(text, help));
         }
         if text.len() > MAX_TEXT_BYTES {
-            let message = format!("« {} » occupe {} octets", shown(text), text.len());
+            let message = format!("« {} » occupe {} octets", excerpt(text), text.len());
             let help = format!("un texte en a {MAX_TEXT_BYTES} au plus");
             return Err(refuse(Code::ValueOutOfRange, message, help));
         }
@@ -181,6 +189,20 @@ impl Value {
         }
     }
 
+    /// Écriture de cette valeur dans un source.
+    pub(crate) fn literal(&self) -> String {
+        match self {
+            Value::Text(text) => {
+                format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+            }
+            Value::Array(values) => {
+                let values: Vec<_> = values.iter().map(Value::literal).collect();
+                format!("[{}]", values.join(", "))
+            }
+            _ => self.to_string(),
+        }
+    }
+
     /// Cases qu'elle occupe.
     fn cells(&self) -> usize {
         match self {
@@ -227,7 +249,7 @@ impl Program {
                 function,
             });
         }
-        let message = format!("aucune fonction « {} » dans ce fichier", shown(name));
+        let message = format!("aucune fonction « {} » dans ce fichier", excerpt(name));
         let known: Vec<_> = functions.map(|one| &*one.name.text).collect();
         let help = match known.as_slice() {
             [] => "il n'en contient aucune, elles commencent par fn".to_string(),
@@ -241,7 +263,7 @@ impl Program {
     }
 }
 
-impl Callable<'_> {
+impl<'p> Callable<'p> {
     /// Lit des valeurs tapées dans un terminal, sans encore contrôler leur nombre ni leur type.
     /// Une valeur en trop se lit comme la dernière attendue.
     pub fn read(&self, texts: &[impl AsRef<OsStr>]) -> Result<Vec<Value>, Refusal> {
@@ -260,8 +282,8 @@ impl Callable<'_> {
         texts.iter().enumerate().map(read).collect()
     }
 
-    /// Calcule la fonction avec ces valeurs, en `budget` étapes au plus.
-    pub fn call(&self, values: &[Value], budget: u64) -> Result<Outcome, Refusal> {
+    /// Refuse des valeurs qui ne conviennent pas : leur nombre, leurs types, puis leur place.
+    pub fn prepare(&self, values: &'p [Value]) -> Result<Call<'p>, Refusal> {
         let Function {
             name, parameters, ..
         } = self.function;
@@ -294,8 +316,22 @@ impl Callable<'_> {
             let help = format!("un programme a {MAX_VARIABLES} places, variables comprises");
             return Err(refuse(Code::ValueOutOfRange, message, help));
         }
-        let (result, steps) = interpreter::call(self.program, self.function, values, budget);
-        Ok(Outcome { result, steps })
+        Ok(Call {
+            program: self.program,
+            function: self.function,
+            values,
+        })
+    }
+
+    /// Refuse une réponse attendue que la fonction ne pourrait jamais rendre.
+    pub(crate) fn check_result(&self, value: &Value) -> Result<(), Refusal> {
+        let result = Type::Simple(self.function.result);
+        if value.misfit(result).is_none() {
+            return Ok(());
+        }
+        let (name, found) = (&self.function.name.text, value.description());
+        let message = format!("« {name} » rend {result}, pas {found}");
+        Err(refuse(Code::WrongValueType, message, self.signature()))
     }
 
     /// La première ligne de sa définition, comme `duree(postes: int) -> int`.
@@ -313,8 +349,16 @@ impl Callable<'_> {
     }
 }
 
+impl Call<'_> {
+    /// Calcule la fonction, en `budget` étapes au plus.
+    pub fn run(&self, budget: u64) -> Outcome {
+        let (result, steps) = interpreter::call(self.program, self.function, self.values, budget);
+        Outcome { result, steps }
+    }
+}
+
 fn malformed(text: &str, help: &str) -> Refusal {
-    let message = format!("« {} » n'est pas une valeur", shown(text));
+    let message = format!("« {} » n'est pas une valeur", excerpt(text));
     refuse(Code::MalformedValue, message, help)
 }
 
@@ -326,12 +370,16 @@ fn refuse(code: Code, message: String, help: impl Into<String>) -> Refusal {
     }
 }
 
-/// Texte reçu, raccourci et sans les caractères qui pourraient dérégler un terminal.
-fn shown(text: &str) -> String {
+fn excerpt(text: &str) -> String {
+    shown(text, MAX_SHOWN_CHARS)
+}
+
+/// Les `max` premiers caractères, sans ceux qui pourraient dérégler un terminal.
+pub(crate) fn shown(text: &str, max: usize) -> String {
     let mut characters = text.chars();
     let mut shown: String = characters
         .by_ref()
-        .take(MAX_SHOWN_CHARS)
+        .take(max)
         .map(|c| if is_misleading(c) { '·' } else { c })
         .collect();
     if characters.next().is_some() {

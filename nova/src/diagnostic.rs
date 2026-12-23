@@ -76,6 +76,10 @@ pub enum Code {
     CyclicImport,
     StatementInModule,
     TooManySources,
+    MisplacedSource,
+    WrongCaseCount,
+    WrongSetting,
+    UnexpectedReply,
     /// Erreur survenue pendant l'exécution.
     Execution(Failure),
 }
@@ -122,6 +126,10 @@ impl Code {
             Code::CyclicImport => "N702",
             Code::StatementInModule => "N703",
             Code::TooManySources => "N704",
+            Code::MisplacedSource => "N801",
+            Code::WrongCaseCount => "N802",
+            Code::WrongSetting => "N803",
+            Code::UnexpectedReply => "N804",
             Code::Execution(failure) => failure.code(),
         }
     }

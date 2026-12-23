@@ -362,3 +362,15 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
   5. La liste des modules lus, pour qu'un éditeur sache quand vérifier à nouveau.
 - **Écarté.** Des positions en octets ou en unités UTF-16 : l'une ou l'autre conviendrait à certains éditeurs et tromperait les autres. Le protocole LSP : un serveur qui reste ouvert, sans besoin démontré pour des fichiers de 65 536 octets.
 - **À revoir** si l'analyseur sait continuer après une erreur, ou si un éditeur a besoin d'un serveur.
+
+## D-036 | Adopté le 2026-12-23 | Des suites de cas pour une bibliothèque
+
+- **Problème.** `nova call` vérifie une réponse à la fois, et c'est à la personne de la relire. Rien ne dit si une bibliothèque modifiée donne encore les bonnes réponses.
+- **Choix.** `nova test`, contrat dans [TESTER](TESTER.md) :
+  1. Une suite est un fichier à part, avec l'écriture d'un appel NOVA : `duree(30, 4, 12) == 96;`. Un développeur NOVA la lit sans rien apprendre, et l'analyseur existant donne déjà la place des fautes.
+  2. Elle ne contient aucune commande, aucun chemin qui remonte, aucun calcul. L'ouvrir ne peut rien lancer d'autre que le source nommé.
+  3. Tout est contrôlé avant le premier cas, types des réponses compris. Attendre `0` d'une fonction qui rend un booléen est une faute de la suite, pas un échec.
+  4. Le code de retour 6 est réservé à un cas qui échoue. Un script distingue ainsi un calcul faux d'une suite mal écrite.
+  5. Tous les cas sont joués, un par un, chacun avec son budget. Seul le premier échec est détaillé.
+- **Écarté.** Des blocs `test` dans le langage : ils changeraient NOVA et le bytecode pour un besoin de l'hôte. Un fichier JSON : pénible à écrire à la main, et sa lecture demanderait un analyseur de plus. Un outil Python au-dessus de `nova call` : un lancement par cas, et Python à installer.
+- **À revoir** si un éditeur a besoin du rapport en JSON, ou si une bibliothèque demande plus de 1 000 cas.

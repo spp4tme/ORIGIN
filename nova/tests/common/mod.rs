@@ -27,6 +27,17 @@ pub fn write_temporary(name: &str, content: &[u8]) -> PathBuf {
     path
 }
 
+/// Écrit ces fichiers dans un dossier de test et rend son chemin.
+pub fn folder(name: &str, files: &[(&str, &str)]) -> PathBuf {
+    let folder = temporary(name);
+    for (path, content) in files {
+        let path = folder.join(path);
+        fs::create_dir_all(path.parent().expect("dossier")).expect("dossier de test");
+        fs::write(path, content).expect("écriture d'un fichier de test");
+    }
+    folder
+}
+
 /// Lance le vrai exécutable.
 pub fn nova<A: AsRef<OsStr>>(arguments: &[A]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_nova"))

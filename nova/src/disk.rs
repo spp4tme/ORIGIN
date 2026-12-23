@@ -34,10 +34,18 @@ pub fn path_in_root(root: &Path, main: &Path) -> Option<String> {
 
 /// Lit un module, désigné par son chemin dans la racine.
 pub fn read_module(root: &Path, module: &str) -> Result<Vec<u8>, Unreadable> {
+    read(&find(root, module)?, MAX_SOURCE_BYTES).map_err(|message| Unreadable {
+        message,
+        help: None,
+    })
+}
+
+/// Emplacement d'un fichier ordinaire, atteint sans suivre de lien.
+pub fn find(root: &Path, file: &str) -> Result<PathBuf, Unreadable> {
     let mut place = folder(root).to_path_buf();
-    let mut names = module.split('/').peekable();
+    let mut names = file.split('/').peekable();
     while let Some(name) = names.next() {
-        check_spelling(&place, name, module, root)?;
+        check_spelling(&place, name, file, root)?;
         place.push(name);
         let kind = fs::symlink_metadata(&place).map_err(|error| unreadable(&place, error))?;
         let is_last = names.peek().is_none();
@@ -52,18 +60,15 @@ pub fn read_module(root: &Path, module: &str) -> Result<Vec<u8>, Unreadable> {
         };
         return Err(Unreadable {
             message: format!("« {name} » {problem}"),
-            help: Some("un module est un fichier ordinaire, rangé dans la racine".to_string()),
+            help: Some("il faut un fichier ordinaire, les liens ne sont pas suivis".to_string()),
         });
     }
-    read(&place, MAX_SOURCE_BYTES).map_err(|message| Unreadable {
-        message,
-        help: None,
-    })
+    Ok(self::place(root, file))
 }
 
 /// Le dossier doit contenir exactement ce nom. Windows ouvrirait aussi le fichier avec
 /// d'autres majuscules.
-fn check_spelling(folder: &Path, name: &str, module: &str, root: &Path) -> Result<(), Unreadable> {
+fn check_spelling(folder: &Path, name: &str, file: &str, root: &Path) -> Result<(), Unreadable> {
     let mut other = None;
     for entry in fs::read_dir(folder).map_err(|error| unreadable(folder, error))? {
         let found = entry
@@ -85,7 +90,7 @@ fn check_spelling(folder: &Path, name: &str, module: &str, root: &Path) -> Resul
         None => format!("cherché dans « {} »", root.display()),
     };
     Err(Unreadable {
-        message: format!("aucun fichier {module}"),
+        message: format!("aucun fichier {file}"),
         help: Some(help),
     })
 }

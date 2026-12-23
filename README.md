@@ -90,6 +90,12 @@ cargo run -q -p nova -- call examples/calculs/deploiement.nova duree 30 4 12
 
 La réponse est `96`. Le détail est dans [APPEL](docs/APPEL.md).
 
+Une suite de cas dit si une bibliothèque donne toujours les bonnes réponses, et montre le premier cas qui échoue. Le détail est dans [TESTER](docs/TESTER.md).
+
+```powershell
+cargo run -q -p nova -- test examples/calculs/deploiement.test
+```
+
 Dans le noyau d'ORIGIN OS, démarré par QEMU, le même programme donne cette trace :
 
 ```text
@@ -171,6 +177,7 @@ Les règles complètes sont dans [le contrat NOVA-0](docs/NOVA-0.md), complété
 | Interpréteur NOVA et commande `nova` | oui | oui | oui | oui | Acquis pour NOVA-4 |
 | Vérification sans exécution, `nova check` | oui | oui | oui | oui | Acquise pour NOVA-4, avec une réponse JSON |
 | Calcul d'une fonction depuis le PC, `nova call` | oui | oui | oui | oui | Acquis pour NOVA-4, tableaux et modules compris |
+| Suites de cas, `nova test` | oui | oui | oui | oui | Acquises, avec deux suites d'exemple |
 | Format `.nvc`, compilateur et machine virtuelle | oui | oui | oui | oui | Acquis pour NOVA-4 |
 | Noyau ORIGIN OS, démarré dans QEMU | oui | oui | oui | oui | Acquis : terminal interactif, plusieurs programmes NOVA à la fois et lanceur Windows |
 | Programme NOVA dans le noyau | oui | oui | oui | oui | Acquis pour NOVA-4 |

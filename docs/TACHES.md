@@ -26,8 +26,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | NOVA-14 | VALIDE | NOVA-11 | Fonction NOVA calculée depuis le terminal du PC, avec des valeurs au choix | oui | oui | oui | oui |
 | NOVA-12 | VALIDE | NOVA-11 | Textes et tableaux, avec leur mémoire | oui | oui | oui | oui |
 | NOVA-13 | VALIDE | NOVA-12 | Programme en plusieurs fichiers | oui | oui | oui | oui |
-| NOVA-15 | A_VALIDER | NOVA-11 | Programme vérifié sans être exécuté, `nova check` | oui | oui | oui | oui |
-| NOVA-16 | EN_COURS | NOVA-14 | Suite de tests d'une bibliothèque NOVA, avec le cas qui échoue | non | non | non | non |
+| NOVA-15 | VALIDE | NOVA-11 | Programme vérifié sans être exécuté, `nova check` | oui | oui | oui | oui |
+| NOVA-16 | A_VALIDER | NOVA-14 | Suite de tests d'une bibliothèque NOVA, avec le cas qui échoue | oui | oui | oui | oui |
 | NOVA-17 | PRET | NOVA-13 | Source NOVA mis en forme sans rien perdre, `nova fmt` | non | non | non | non |
 | NOVA-18 | PRET | NOVA-11 | Interpréteur et machine virtuelle comparés sur un fichier au choix | non | non | non | non |
 | NOVA-06 | VALIDE | NOVA-13 | Fonctions, types composés, modules et mémoire : réunit NOVA-10 à NOVA-13 | oui | oui | oui | oui |
@@ -47,7 +47,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | SYS-02 | ATTENTE | SYS-01, SYS-13 | Fichiers modifiables, shell complet et programmes utilisateurs | non | non | non | non |
 | SYS-03 | ATTENTE | SYS-02, NOVA-07 | Migration vérifiée d’un premier composant en NOVA | non | non | non | non |
 | DEMO-01 | VALIDE | SYS-07, NOVA-14 | Deux démonstrations de cinq minutes, rejouables sans rien perdre | oui | - | oui | oui |
-| APP-01 | PRET | NOVA-14 | Fenêtre de maintenance de sites fictifs, calculée en NOVA | non | non | non | non |
+| APP-01 | EN_COURS | NOVA-14 | Fenêtre de maintenance de sites fictifs, calculée en NOVA | non | non | non | non |
 | DEMO-02 | ATTENTE | DEMO-01, APP-01 | Dossier de démonstration Windows, sans connexion | non | non | non | non |
 | EVO-01 | ATTENTE | INT-02 | Comparaison reproductible d’une variante à la référence | non | non | non | non |
 
@@ -352,7 +352,32 @@ Demande d'Anthony. Dans cet ordre, chaque lot utilisable seul. Un lot qui attend
 
 **Fichiers.** `docs/VERIFIER.md`, `nova/src/main.rs`, `nova/src/answer.rs`, `nova/src/project.rs`, `nova/tests/cli.rs`, `outils/diagnostics.py`.
 
-**État.** Développé et testé le 23 décembre 2026 sur PC-B : 146 tests Rust, 622 programmes du corpus et 393 positions relues, 0 écart. Reste l'exécution de GitHub pour passer à `VALIDE`.
+**État.** Validé le 23 décembre 2026 sur PC-B et par l'[exécution n°31](https://github.com/spp4tme/ORIGIN/actions/runs/51282784697) : 146 tests Rust, 622 programmes du corpus et 393 positions relues, 0 écart.
+
+## NOVA-16 | Tester une bibliothèque NOVA
+
+**But.** Savoir en une commande si une bibliothèque donne toujours les bonnes réponses, et quel cas échoue.
+
+1. **Contrat.** [TESTER](TESTER.md) et D-036 : suite, cas, réponses, budget, bornes et codes de retour.
+2. **Lecture.** `nova/src/suite.rs`, avec les jetons et l'analyseur de NOVA. Tout est contrôlé avant le premier cas.
+3. **Commande.** `nova test`, une ligne par cas, le bilan, puis le premier échec situé dans la suite et dans le source.
+4. **Suites.** `examples/calculs/deploiement.test` et `examples/calculs/durees.test`.
+
+**Preuve.** Les deux suites passent. Une attente changée dans une copie donne un échec situé et le code 6. Une suite invalide n'exécute rien et donne le code 2. Les attentes du déploiement sont recalculées sans la formule de la bibliothèque.
+
+**État.** Développé et testé le 23 décembre 2026 sur PC-B : 154 tests Rust, 34 cas dans les deux suites, 1 500 suites abîmées au hasard sans arrêt brutal. Reste l'exécution de GitHub pour passer à `VALIDE`.
+
+## APP-01 | Simulateur de fenêtre de maintenance
+
+**But.** Savoir, pour plusieurs sites fictifs, si une mise à jour par vagues tient dans son créneau, et combien de postes traiter à la fois.
+
+1. **Règles.** Fonctions NOVA de `examples/calculs/`, qui réutilisent `deploiement.nova`. Aucune règle dans l'hôte.
+2. **Hôte.** Petit script Python : lire un CSV local, appeler `nova call --json`, présenter un tableau, exporter un JSON sur demande.
+3. **Données.** Trois sites fictifs. Aucun annuaire, aucun réseau, aucun outil d'administration.
+
+**Preuve.** Site de 30 postes, 4 à la fois, 12 minutes par vague, créneau de 90 : 8 vagues, 96 minutes, dépassement de 6, 5 à la fois conseillés. Avec 5 : 72 minutes, marge de 18. Un créneau impossible se distingue d'une ligne mal écrite. Aucun export n'en remplace un autre. Le tout depuis un dossier avec espaces et accents.
+
+**État.** En cours.
 
 ## NOVA-06 | Bilan du langage
 
