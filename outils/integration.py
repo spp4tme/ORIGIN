@@ -20,10 +20,13 @@ from typing import Callable, NamedTuple
 import demarrer
 import image
 import temoin_nova0 as nova0
-import temoin_nvc4 as nvc
+import temoin_nova4 as nova4
+import temoin_nvc5 as nvc
 
 EXEMPLES = image.RACINE / "examples"
 TOURS = (EXEMPLES / "tours.nova").read_bytes()
+PLANNING = {nvc.PRINCIPAL: (EXEMPLES / "planning.nova").read_bytes(),
+            "calculs/deploiement.nova": (EXEMPLES / "calculs" / "deploiement.nova").read_bytes()}
 # Même affichage et même nombre d'étapes que « tours-6 » : seule l'empreinte change.
 SOSIE = b"let tours = 7;\nprint(tours * 6);\n"
 # Le même nom dans trois fonctions, un appel dans un appel, une division par zéro évitée par &&.
@@ -60,9 +63,9 @@ BUDGET = 10_000  # étapes accordées par les témoins, assez pour tous les prog
 
 
 class Cas(NamedTuple):
-    """Programme, puis code, position et affichages calculés à la main."""
+    """Programme, puis code, position et affichages calculés à la main. Ses fichiers, s'il en a plusieurs."""
     nom: str
-    source: bytes
+    source: object
     code: str
     position: str
     sortie: str
@@ -87,6 +90,8 @@ CAS = (
     Cas("durees", (EXEMPLES / "durees.nova").read_bytes(), "ok", "-",
         "Durées de réponse, en minutes\nMinimum\n12\nMaximum\n40\nMoyenne entière\n20\nSans mesure\n-1\n-1\n-1\n"),
     Cas("hors-tableau", image.EPREUVES["hors-tableau"], "N503", "4:13", "40\n12\n"),
+    Cas("planning", PLANNING, "ok", "-", "96\nfalse\n5\n72\ntrue\ntrue\n-1\n"),
+    Cas("module-fautif", image.EPREUVES["module-fautif"], "N502", "calculs/vagues.nova:3:25", "8\n"),
     # Un programme peut écrire les mêmes mots que le noyau. Sa trace a alors ces lignes en plus.
     Cas("imite-le-noyau", b'print("ORIGIN programme fini 5 etapes");\nprint("ORIGIN fin");\n', "ok", "-",
         "ORIGIN programme fini 5 etapes\nORIGIN fin\n"),
@@ -110,23 +115,29 @@ def trace_attendue(fichier, code, position, sortie):
             *map(re.escape, sortie.splitlines()), "ORIGIN programme " + fin, *demarrer.FIN)
 
 
+def lister(source):
+    """Fichiers d'un programme, d'après leur chemin."""
+    return source if isinstance(source, dict) else {nvc.PRINCIPAL: source}
+
+
 def moteur_temoin():
     """Compilation et exécution par le témoin Python."""
-    return lambda nom, source: nvc.compiler(source), lambda nom, fichier: nvc.executer(fichier, BUDGET)[:3]
+    return (lambda nom, source: nvc.compiler_projet(lister(source)),
+            lambda nom, fichier: nvc.executer(fichier, BUDGET)[:3])
 
 
 def moteur_nova(binaire, dossier):
     """Compilation et exécution par la commande `nova`, à travers de vrais fichiers."""
     def compiler(nom, source):
-        entree, sortie = dossier / (nom + ".nova"), dossier / (nom + ".nvc")
-        entree.write_bytes(source)
-        code = nova0.lancer(binaire, "compile", entree, sortie)[0]
+        sortie = dossier / (nom + ".nvc")
+        nova4.ecrire(lister(source), dossier / "sources" / nom)
+        code = nova0.lancer(binaire, "compile", dossier / "sources" / nom / nvc.PRINCIPAL, sortie)[0]
         return sortie.read_bytes() if code == "ok" else b""
 
     def executer(nom, fichier):
         chemin = dossier / (nom + "-execute.nvc")
         chemin.write_bytes(fichier)
-        return nova0.lancer(binaire, "exec", chemin)[:3]
+        return nvc.lancer(binaire, chemin, "exec")[:3]
     return compiler, executer
 
 
@@ -135,7 +146,7 @@ def suivre(cas, moteur, systeme, machine, dossier, delai):
     nom, attendu = cas.nom, (cas.code, cas.position, cas.sortie)
     compiler, executer = moteur
     ecarts, fichier = [], compiler(nom, cas.source)
-    if fichier != nvc.compiler(cas.source):
+    if fichier != nvc.compiler_projet(lister(cas.source)):
         return ["%s : le fichier compilé n'est pas celui du témoin" % nom], None, 0.0
     fichier = cas.modifier(fichier)
     hote = executer(nom, fichier)
@@ -167,6 +178,7 @@ def noyau_temoin(defaut):
     etapes += defaut == "étapes fausses"
     code = "N501" if defaut == "code faux" else code
     position = "1:1" if defaut == "position fausse" else position
+    position = position.rpartition("nova:")[2] if defaut == "module tu" else position
     valeurs = sortie.splitlines()
     if defaut == "valeur fausse":
         valeurs[-1] = "43"
@@ -202,7 +214,7 @@ def eprouver():
             ("premiers", "affichage tronqué"), ("premiers", "étapes fausses"), ("booleens", "booléens en nombres"),
             ("textes", "lignes vides tues"), ("textes", "octets pris un par un"), ("imite-le-noyau", "affichage tronqué"),
             ("divise-par-zero", "erreur tue"), ("divise-par-zero", "code faux"), ("deborde", "position fausse"),
-            ("sans-fin", "erreur tue"), ("sans-fin", "position fausse"), ("abime", "somme non vérifiée"))] + [
+            ("module-fautif", "module tu"), ("sans-fin", "erreur tue"), ("sans-fin", "position fausse"), ("abime", "somme non vérifiée"))] + [
         (par_nom["tours-6"], autre_fichier, "", "n'est pas celui du témoin"),
         (par_nom["tours-6"], hote_faux, "valeur fausse", "l'hôte donne")]
     with tempfile.TemporaryDirectory() as temporaire:

@@ -1,6 +1,6 @@
-//! Traduit un programme en fichier `.nvc`, dans la plus ancienne version qui connaît toutes ses
-//! instructions : `docs/NVC-4.md` pour un texte ou un tableau, `docs/NVC-3.md` pour une
-//! fonction, sinon `docs/NVC-2.md`.
+//! Traduit un programme en fichier `.nvc`, dans la plus ancienne version qui suffit :
+//! `docs/NVC-5.md` pour une fonction d'un module, `docs/NVC-4.md` pour un texte ou un tableau,
+//! `docs/NVC-3.md` pour une fonction, sinon `docs/NVC-2.md`.
 //!
 //! La traduction n'a aucun choix à faire et ne simplifie rien : le même source
 //! donne toujours les mêmes octets, et une erreur d'exécution reste à sa place.
@@ -8,13 +8,14 @@
 use std::cmp::Reverse;
 use std::mem;
 
+use nova_vm::Instruction;
 use nova_vm::format::{SIGNATURE, checksum};
-use nova_vm::{Instruction, Position};
 
 use crate::ast::{
     Access, Binary, Content, Expression, Guarded, Measure, Name, Operation, Program, Sign, Simple,
     Statement,
 };
+use crate::diagnostic::Position;
 
 /// La version 1 se lit toujours, mais ne s'écrit plus.
 const OLDEST_VERSION: u16 = 2;
@@ -31,6 +32,15 @@ pub fn compile(program: &Program) -> Vec<u8> {
     };
     for (number, &index) in order.iter().enumerate() {
         compiler.numbers[index] = number as u16;
+        let file = usize::from(program.functions[index].name.position.file);
+        compiler.origins.push(if file == 0 {
+            0
+        } else {
+            // Le chemin d'un module qui a une fonction est parmi les textes du programme.
+            compiler.version = compiler.version.max(5);
+            let rank = program.texts.binary_search(&program.files[file].path);
+            rank.unwrap_or_default() as u16 + 1
+        });
     }
     compiler.chunk(&program.statements, program.variables);
     for index in order {
@@ -78,6 +88,9 @@ struct Compiler {
     /// Numéro de chaque fonction dans le fichier, dans l'ordre du source.
     numbers: Vec<u16>,
     functions: Vec<Entry>,
+    /// Pour chaque fonction, dans l'ordre du fichier : 0, ou le rang du texte qui nomme son
+    /// module, plus un.
+    origins: Vec<u16>,
     /// Fin de chaque tableau, comptée en cases depuis le début du premier.
     arrays: Vec<u16>,
     /// Plus ancienne version qui connaît toutes les instructions écrites.
@@ -202,6 +215,7 @@ impl Compiler {
             Expression::Call {
                 function,
                 arguments,
+                ..
             } => {
                 for argument in arguments {
                     self.expression(&argument.value);
@@ -294,7 +308,7 @@ impl Compiler {
         self.place(end);
     }
 
-    /// `texts` contient tous ceux du source, dans l'ordre de leurs octets.
+    /// `texts` contient tous ceux du programme, dans l'ordre de leurs octets.
     fn into_file(mut self, texts: &[String]) -> Vec<u8> {
         let destination = |label: Label| self.labels[label.0];
         let mut targets: Vec<_> = self.jumps.iter().map(|jump| destination(jump.1)).collect();
@@ -324,7 +338,7 @@ impl Compiler {
         file.extend_from_slice(&(self.code.len() as u32).to_le_bytes());
         file.extend_from_slice(&(self.positions.len() as u32).to_le_bytes());
         file.extend_from_slice(&self.code);
-        for (place, Position { line, column }) in self.positions {
+        for (place, Position { line, column, .. }) in self.positions {
             for value in [place, line, column] {
                 file.extend_from_slice(&value.to_le_bytes());
             }
@@ -355,6 +369,11 @@ impl Compiler {
         }
         for end in self.arrays {
             file.extend_from_slice(&end.to_le_bytes());
+        }
+        if self.version == 5 {
+            for origin in self.origins {
+                file.extend_from_slice(&origin.to_le_bytes());
+            }
         }
         let checksum = checksum(&file);
         file.extend_from_slice(&checksum.to_le_bytes());

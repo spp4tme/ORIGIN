@@ -79,8 +79,11 @@ class Traduction:
         self.code += ins(nom, 0)
 
     def situer(self, nom, debut):
-        self.positions.append((len(self.code), *map(int, nova0.situer(self.texte, debut).split(":"))))
+        self.positions.append((len(self.code), *map(int, self.lieu(debut).split(":")[-2:])))
         self.code += ins(nom)
+
+    def lieu(self, debut):
+        return nova0.situer(self.texte, debut)
 
     def bloc(self, instructions):
         locales = [self.instruction(*instruction) for instruction in instructions]

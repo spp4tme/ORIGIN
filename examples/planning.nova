@@ -1,0 +1,12 @@
+// Les mêmes calculs que examples/vagues.nova, sans recopier les fonctions : elles viennent du
+// module examples/calculs/deploiement.nova.
+import calculs.deploiement;
+
+// 30 postes, 12 minutes par vague, un créneau de 90 minutes : 4 à la fois, puis 5.
+print(deploiement.duree(30, 4, 12));
+print(deploiement.tient(30, 4, 12, 90));
+print(deploiement.minimum(30, 12, 90));
+print(deploiement.duree(30, 5, 12));
+print(deploiement.tient(30, 5, 12, 90));
+print(deploiement.tient(30, 5, 12, 72));
+print(deploiement.minimum(30, 12, 11));

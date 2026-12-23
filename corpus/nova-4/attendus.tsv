@@ -1,0 +1,74 @@
+cas	resultat	position	sortie	etapes	intention
+exemple-du-contrat	ok	-	8\n	12	Exemple du contrat, 12 étapes
+module-a-la-racine	ok	-	144\n	7	Module dans le dossier du programme
+dossiers-imbriques	ok	-	3\n	4	Seul le dernier nom du chemin sert ensuite
+import-partage	ok	-	9\n27\n	28	Module importé par deux autres, lu une seule fois
+memes-noms-de-fonctions	ok	-	1\n2\n3\n	12	Trois fonctions f, une par fichier
+chemins-depuis-la-racine	ok	-	18\n	12	Un module écrit ses chemins comme le fichier principal
+module-vide	ok	-	1\n	2	Un module sans fonction est permis
+module-sans-appel	ok	-	1\n	2	Importer ne coûte aucune étape
+mots-du-langage-comme-modules	ok	-	6\n3\n	16	bytes, text, length et chars restent des noms
+textes-et-tableaux	ok	-	12\n40\nmin\n	31	Un module reçoit un tableau et rend un texte
+appels-imbriques	ok	-	8\n	20	Appels de modules dans les arguments d'un autre
+espaces-et-commentaires	ok	-	8\n	12	Un import et un appel s'écrivent aussi librement que le reste
+fins-de-ligne-et-marque-d-ordre	N502	a.nova:2:32	-	5	CRLF partout, marque d'ordre en tête du module
+division-dans-un-module	N502	calculs/vagues.nova:3:25	8\n	20	Le premier affichage est conservé
+debordement-apres-un-module	N501	4:27	1\n	11	Erreur dans le fichier principal, après un appel
+division-deux-modules-plus-loin	N502	outils/b.nova:2:16	-	7	Erreur dans un module importé par un module
+module-absent	N701	1:8	-	-	Aucun fichier de ce nom
+dossier-absent	N701	1:8	-	-	Aucun dossier de ce nom
+majuscules-du-fichier	N701	1:8	-	-	Le fichier s'appelle Vagues.nova, même sous Windows
+majuscules-du-dossier	N701	1:8	-	-	Le dossier s'appelle Calculs, même sous Windows
+dossier-a-la-place-du-fichier	N701	1:8	-	-	vagues.nova est un dossier
+fichier-a-la-place-du-dossier	N701	1:8	-	-	calculs est un fichier
+module-absent-dans-un-module	N701	a.nova:2:8	-	-	L'import en faute est dans le module
+premier-absent-en-profondeur	N701	a.nova:1:8	-	-	Les imports de a sont suivis avant le second import
+cycle-direct	N702	a.nova:1:8	-	-	Un module s'importe lui-même
+cycle-a-deux	N702	b.nova:1:8	-	-	a importe b, qui importe a
+cycle-avec-le-principal	N702	a.nova:1:8	-	-	Un module importe le fichier principal
+principal-qui-s-importe	N702	1:8	-	-	Le fichier principal s'importe lui-même
+module-avec-une-variable	N703	a.nova:2:1	-	-	Un module ne contient que des fonctions
+module-avec-un-affichage	N703	a.nova:1:1	-	-	Importer n'affiche jamais rien
+instruction-avant-un-import-absent	N703	a.nova:2:1	-	-	Le module est contrôlé avant ses imports
+encodage-d-un-module	N102	a.nova:1:4	-	-	Octet FF dans un module
+signe-interdit-dans-un-module	N201	a.nova:1:29	-	-	Caractère hors du langage
+faute-d-ecriture-dans-un-module	N302	a.nova:1:25	-	-	Point-virgule absent
+import-sans-nom	N304	1:8	-	-	Nom attendu après import
+import-d-un-mot-reserve	N304	1:8	-	-	if n'est pas un nom
+import-fini-par-un-point	N304	1:10	-	-	Nom attendu après un point
+import-entre-guillemets	N304	1:8	-	-	Un chemin s'écrit avec des noms
+import-du-dossier-parent	N304	1:8	-	-	Aucune écriture ne remonte d'un dossier
+import-avec-une-barre	N302	1:9	-	-	Les dossiers se séparent par un point
+import-sans-point-virgule	N302	1:9	-	-	Point-virgule absent
+import-apres-une-fonction	N307	2:1	-	-	Les imports viennent en premier
+import-apres-une-instruction	N307	2:1	-	-	Les imports viennent en premier
+import-dans-un-bloc	N307	2:5	-	-	Un import n'est pas une instruction
+import-repete	N402	2:8	-	-	Le second import reprend le même nom
+modules-de-meme-nom	N402	2:10	-	-	Deux chemins, un même dernier nom
+import-repete-dans-un-module	N402	a.nova:2:8	-	-	Même règle dans un module
+module-et-fonction-de-meme-nom	N402	2:4	-	-	Un nom désigne une seule chose
+module-et-variable-de-meme-nom	N402	2:5	-	-	De même pour une variable
+module-et-parametre-de-meme-nom	N402	2:6	-	-	De même pour un paramètre
+variable-d-un-module	N402	a.nova:2:21	-	-	Même règle dans un module
+module-isole	N401	a.nova:1:24	-	-	Un module ne voit pas les fonctions du programme
+import-non-transmis	N401	2:7	-	-	b n'est importé que par a
+fonction-absente-du-module	N401	2:9	-	-	Le module existe, pas la fonction
+module-jamais-importe	N401	1:7	-	-	Le fichier existe, mais rien ne l'importe
+chemin-entier-dans-un-appel	N309	2:15	-	-	Un appel ne reprend que le dernier nom
+module-comme-valeur	N406	2:7	-	-	Un module n'est pas une valeur
+module-appele	N406	2:7	-	-	Un module n'est pas une fonction
+module-modifie	N406	2:1	-	-	Un module n'est pas une variable
+case-d-un-module	N406	2:1	-	-	Un module n'est pas un tableau
+mesure-d-un-module	N406	2:7	-	-	Un module n'est pas un texte
+variable-comme-module	N406	2:7	-	-	Une variable n'a pas de fonctions
+fonction-comme-module	N406	2:7	-	-	Une fonction non plus
+mesure-avec-parentheses	N406	2:7	-	-	bytes se lit sans parenthèses
+appel-comme-instruction	N302	2:2	-	-	Un appel est une valeur
+argument-du-mauvais-type	N405	2:11	-	-	Même contrôle que dans un seul fichier
+argument-en-trop	N407	2:9	-	-	Le nom de la fonction est signalé, pas celui du module
+type-dans-un-module	N405	a.nova:1:23	-	-	Un module inutilisé est contrôlé aussi
+recursion-dans-un-module	N409	a.nova:1:30	-	-	Un module ne permet pas la récursion
+faute-avant-un-import-absent	N302	2:8	-	-	Un fichier est analysé en entier avant ses imports
+module-avant-les-noms	N304	a.nova:1:3	-	-	Tous les fichiers sont lus avant le contrôle des noms
+fonctions-du-principal-d-abord	N401	2:24	-	-	Une faute dans chaque fichier
+modules-avant-les-instructions	N401	a.nova:1:24	-	-	Les instructions viennent en dernier

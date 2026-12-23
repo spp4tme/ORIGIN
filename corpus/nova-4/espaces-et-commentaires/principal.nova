@@ -1,0 +1,5 @@
+// Le nombre de vagues.
+import // le dossier
+    calculs . // puis le fichier
+    vagues ;
+print(vagues . nombre (30, 4));

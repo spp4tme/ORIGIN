@@ -8,7 +8,7 @@ use nova::diagnostic::Position;
 use crate::exit;
 
 /// La valeur rendue et les étapes faites, ou ce qui l'a empêché.
-pub type Answer = Result<(Value, u64), Fault>;
+pub type Answer = Result<(Value, u64), Box<Fault>>;
 
 pub struct Fault {
     /// Code de retour de la commande.
@@ -16,6 +16,8 @@ pub struct Fault {
     /// Étapes faites avant l'échec.
     pub steps: u64,
     pub code: Option<&'static str>,
+    /// Module en faute, si ce n'est pas le fichier donné.
+    pub module: Option<String>,
     pub position: Option<Position>,
     pub message: String,
     pub help: Option<String>,
@@ -51,8 +53,9 @@ pub fn to_json(answer: &Answer) -> String {
 
 fn error(fault: &Fault) -> String {
     format!(
-        "{{\"code\":{},\"line\":{},\"column\":{},\"message\":{},\"help\":{}}}",
+        "{{\"code\":{},\"file\":{},\"line\":{},\"column\":{},\"message\":{},\"help\":{}}}",
         fault.code.map_or_else(null, quoted),
+        fault.module.as_deref().map_or_else(null, quoted),
         or_null(fault.position.map(|position| position.line)),
         or_null(fault.position.map(|position| position.column)),
         quoted(&fault.message),

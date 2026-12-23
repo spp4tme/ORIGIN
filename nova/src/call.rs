@@ -217,16 +217,18 @@ impl Program {
         Err(error.with_help("pour tout exécuter, employez nova run"))
     }
 
+    /// Fonction du fichier principal. Celles de ses modules s'appellent en donnant leur fichier.
     pub fn function(&self, name: &str) -> Result<Callable<'_>, Refusal> {
-        let named = |function: &&Function| function.name.text == name;
-        if let Some(function) = self.functions.iter().find(named) {
+        let is_here = |function: &&Function| function.name.position.file == 0;
+        let functions = self.functions.iter().take_while(is_here);
+        if let Some(function) = functions.clone().find(|one| one.name.text == name) {
             return Ok(Callable {
                 program: self,
                 function,
             });
         }
         let message = format!("aucune fonction « {} » dans ce fichier", shown(name));
-        let known: Vec<_> = self.functions.iter().map(|one| &*one.name.text).collect();
+        let known: Vec<_> = functions.map(|one| &*one.name.text).collect();
         let help = match known.as_slice() {
             [] => "il n'en contient aucune, elles commencent par fn".to_string(),
             [only] => format!("il contient seulement {only}"),

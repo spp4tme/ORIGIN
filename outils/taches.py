@@ -1,7 +1,7 @@
 """Témoin des tâches d'ORIGIN OS : plusieurs programmes NOVA à la fois.
 
 Une tâche écrit quand elle veut, entre les lignes de l'utilisateur. Ce témoin range ces lignes
-par numéro de tâche, puis les compare à ce que le témoin NVC-4 affiche en autant d'étapes :
+par numéro de tâche, puis les compare à ce que le témoin NVC-5 affiche en autant d'étapes :
 l'ordre entre deux tâches est libre, celui de chacune ne l'est pas. Python 3.8+, bibliothèque
 standard. Utilisé par outils/demarrer.py.
 
@@ -381,7 +381,7 @@ def clair(motif):
 
 
 class Tache:
-    """Programme du témoin NVC-4, qui avance par tranches."""
+    """Programme du témoin NVC-5, qui avance par tranches."""
 
     def __init__(self, nom, fichier):
         self.nom, self.etapes, self.montrees, self.attend = nom, 0, 0, False
@@ -544,7 +544,7 @@ class Papier(terminal.Papier):
             self.temps += 1500 * (self.defaut == "une invite lente")
             self.texte += "Démarré depuis %d s\n" % self.heure()
         elif commande == "version":
-            self.texte += "ORIGIN OS 0.1.0, noyau x86-64\nNOVA, bytecode NVC de version 1 à 4\n"
+            self.texte += "ORIGIN OS 0.1.0, noyau x86-64\nNOVA, bytecode NVC de version 1 à 5\n"
         elif commande == "programs":
             largeur = max(map(len, self.fichiers))
             self.texte += "".join("  %s\x1b[%dG%9d octets\n" % (nom, 3 + largeur, len(fichier))

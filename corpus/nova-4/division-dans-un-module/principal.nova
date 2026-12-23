@@ -1,0 +1,4 @@
+import calculs.vagues;
+
+print(vagues.nombre(30, 4));
+print(vagues.nombre(30, 0));

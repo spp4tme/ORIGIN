@@ -1,0 +1,2 @@
+import calculs.outils.ecart;
+fn de(creneau: int, duree: int) -> int { return ecart.entre(creneau, duree); }

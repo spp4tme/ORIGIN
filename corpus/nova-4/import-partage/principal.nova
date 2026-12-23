@@ -1,0 +1,5 @@
+import surface;
+import volume;
+
+print(surface.du_carre(3));
+print(volume.du_cube(3));

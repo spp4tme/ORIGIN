@@ -6,9 +6,10 @@ mod common;
 
 use std::collections::BTreeSet;
 use std::fs;
+use std::path::PathBuf;
 
-use common::engines::interpret;
-use common::{CORPORA, Case, assert_no_gap, cases, nova, project};
+use common::engines::Sources;
+use common::{CORPORA, Case, MAIN, assert_no_gap, cases, nova, project};
 use nova_vm::DEFAULT_BUDGET;
 
 fn exit_code(case: &Case) -> i32 {
@@ -19,6 +20,17 @@ fn exit_code(case: &Case) -> i32 {
     }
 }
 
+/// Position précédée du fichier, qui s'écrit à partir de celui donné à la commande.
+fn shown_position(case: &Case) -> String {
+    let main = case.path();
+    let Some((module, position)) = case.position.split_once(".nova:") else {
+        return format!("{}:{}", main.display(), case.position);
+    };
+    let module: PathBuf = format!("{module}.nova").split('/').collect();
+    let path = main.with_file_name(module);
+    format!("{}:{position}", path.display())
+}
+
 #[test]
 fn every_program_is_described_and_every_description_has_a_program() {
     let described: BTreeSet<String> = cases().into_iter().map(|case| case.name).collect();
@@ -27,10 +39,8 @@ fn every_program_is_described_and_every_description_has_a_program() {
         for entry in fs::read_dir(project(&format!("corpus/{corpus}"))).expect("dossier du corpus")
         {
             let path = entry.expect("entrée lisible").path();
-            if path
-                .extension()
-                .is_some_and(|extension| extension == "nova")
-            {
+            let is_program = path.extension().is_some_and(|one| one == "nova");
+            if is_program || path.join(MAIN).is_file() {
                 let stem = path.file_stem().unwrap_or_default().to_string_lossy();
                 present.insert(format!("{corpus}/{stem}"));
             }
@@ -44,8 +54,7 @@ fn library_matches_the_reference_corpus() {
     let cases = cases();
     let mut gaps = Vec::new();
     for case in &cases {
-        let source = fs::read(case.path()).expect("programme du corpus");
-        let observed = interpret(&source, DEFAULT_BUDGET);
+        let observed = Sources::read(&case.path()).interpret(DEFAULT_BUDGET);
         let same = (&observed.result, &observed.position, &observed.output)
             == (&case.result, &case.position, &case.output);
         if !same {
@@ -65,7 +74,7 @@ fn executable_matches_the_reference_corpus() {
         let message = String::from_utf8_lossy(&run.stderr);
         let first_line = match case.result.as_str() {
             "ok" => String::new(),
-            code => format!("{}:{}: erreur[{code}]: ", path.display(), case.position),
+            code => format!("{}: erreur[{code}]: ", shown_position(case)),
         };
         let same = run.stdout == case.output.as_bytes()
             && run.status.code() == Some(exit_code(case))

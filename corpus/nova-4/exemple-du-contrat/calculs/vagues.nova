@@ -1,0 +1,4 @@
+// Nombre de vagues, la dernière pouvant être incomplète.
+fn nombre(postes: int, simultanes: int) -> int {
+    return (postes - 1) / simultanes + 1;
+}

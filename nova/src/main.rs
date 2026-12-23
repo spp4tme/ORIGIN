@@ -1,32 +1,39 @@
 //! Commande `nova`. Seul endroit du paquet qui touche aux fichiers et au terminal.
 
 mod answer;
+mod disk;
 
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
-use std::fs::{self, File};
-use std::io::{self, BufWriter, Read, Write};
-use std::path::Path;
+use std::fs;
+use std::io::{self, BufWriter, Write};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::{panic, thread};
 
 use answer::{Answer, Fault};
-use nova::diagnostic::Diagnostic;
-use nova::{MAX_SOURCE_BYTES, Refusal, RunError};
+use nova::diagnostic::{Diagnostic, Position};
+use nova::{MAX_SOURCE_BYTES, Project, Refusal, RunError};
 use nova_vm::format::MAX_FILE_BYTES;
 use nova_vm::{DEFAULT_BUDGET, Machine, Program, Stop};
 
 const USAGE: &str = "\
 Utilisation :
-  nova run [--budget <étapes>] <fichier.nova>    exécute un source avec l'interpréteur de référence
-  nova compile <source.nova> <sortie.nvc>        traduit un source en bytecode
-  nova exec [--budget <étapes>] <fichier.nvc>    exécute un bytecode avec la machine virtuelle
+  nova run [options] <fichier.nova>              exécute un source avec l'interpréteur de référence
+  nova compile [options] <source.nova> <sortie.nvc>
+                                                 traduit un source en bytecode
+  nova exec [options] <fichier.nvc>              exécute un bytecode avec la machine virtuelle
   nova dump <fichier.nvc>                        montre les instructions d'un bytecode
-  nova call [--budget <étapes>] [--json] <fichier.nova> <fonction> [valeur ...]
+  nova call [options] <fichier.nova> <fonction> [valeur ...]
                                                  calcule une fonction avec ces valeurs
   nova --help                                    affiche cette aide
   nova --version                                 affiche la version
+
+Options, toujours avant le fichier :
+  --budget <étapes>    run, exec, call           étapes accordées au programme
+  --root <dossier>     run, compile, call        où chercher les modules, sinon le dossier du source
+  --json               call                      répond par un objet JSON
 ";
 
 /// Codes de retour, fixés par `docs/NOVA-0.md`, `docs/NVC-1.md` et `docs/APPEL.md`.
@@ -57,29 +64,72 @@ fn main() -> ExitCode {
 
 fn work() -> Result<(), Failed> {
     let arguments: Vec<OsString> = env::args_os().skip(1).collect();
-    match arguments.as_slice() {
-        [option] if option == "--help" => print_text(USAGE),
-        [option] if option == "--version" => {
-            print_text(concat!("nova ", env!("CARGO_PKG_VERSION"), "\n"))
+    let (command, rest) = arguments.split_first().ok_or_else(misuse)?;
+    let command = command.to_str().unwrap_or_default();
+    let (options, rest) = Options::read(
+        rest,
+        match command {
+            "run" => &["--budget", "--root"],
+            "compile" => &["--root"],
+            "exec" => &["--budget"],
+            "call" => &["--budget", "--root", "--json"],
+            _ => &[],
+        },
+    )?;
+    match (command, rest) {
+        ("--help", []) => print_text(USAGE),
+        ("--version", []) => print_text(concat!("nova ", env!("CARGO_PKG_VERSION"), "\n")),
+        ("run", [source]) => run(Path::new(source), &options),
+        ("compile", [source, target]) => compile(Path::new(source), Path::new(target), &options),
+        ("exec", [file]) => exec(Path::new(file), options.budget),
+        ("dump", [file]) => dump(Path::new(file)),
+        ("call", [file, function, values @ ..]) => {
+            call(Path::new(file), function, values, &options)
         }
-        [command, source] if command == "run" => run(Path::new(source), DEFAULT_BUDGET),
-        [command, source, target] if command == "compile" => {
-            compile(Path::new(source), Path::new(target))
-        }
-        [command, file] if command == "exec" => exec(Path::new(file), DEFAULT_BUDGET),
-        [command, option, budget, file]
-            if option == "--budget" && (command == "run" || command == "exec") =>
-        {
-            let (budget, file) = (parse_budget(budget)?, Path::new(file));
-            if command == "run" {
-                run(file, budget)
-            } else {
-                exec(file, budget)
+        _ => Err(misuse()),
+    }
+}
+
+struct Options {
+    budget: u64,
+    root: Option<PathBuf>,
+    json: bool,
+}
+
+impl Options {
+    /// Lit les options que cette commande accepte, et rend ce qui les suit. Elles viennent avant
+    /// le fichier : après lui, `-5` ou `--json` sont des valeurs.
+    fn read<'a>(
+        mut rest: &'a [OsString],
+        accepted: &[&str],
+    ) -> Result<(Options, &'a [OsString]), Failed> {
+        let mut options = Options {
+            budget: DEFAULT_BUDGET,
+            root: None,
+            json: false,
+        };
+        while let [option, after @ ..] = rest {
+            if !option.as_encoded_bytes().starts_with(b"--") {
+                break;
             }
+            let option = option.to_str().filter(|option| accepted.contains(option));
+            rest = match (option, after) {
+                (Some("--json"), _) => {
+                    options.json = true;
+                    after
+                }
+                (Some("--budget"), [budget, after @ ..]) => {
+                    options.budget = parse_budget(budget)?;
+                    after
+                }
+                (Some("--root"), [root, after @ ..]) => {
+                    options.root = Some(PathBuf::from(root));
+                    after
+                }
+                _ => return Err(misuse()),
+            };
         }
-        [command, file] if command == "dump" => dump(Path::new(file)),
-        [command, request @ ..] if command == "call" => call(request),
-        _ => Err(fail(exit::USAGE, USAGE)),
+        Ok((options, rest))
     }
 }
 
@@ -91,20 +141,73 @@ fn parse_budget(text: &OsStr) -> Result<u64, Failed> {
     })
 }
 
-fn run(path: &Path, budget: u64) -> Result<(), Failed> {
-    let source = read(path, MAX_SOURCE_BYTES)?;
-    let program = analyze(path, &source)?;
+/// Programme et ses modules, lus sur le disque.
+struct Sources<'a> {
+    main: &'a Path,
+    /// Dossier où se cherchent les modules.
+    root: PathBuf,
+    project: Project,
+}
+
+impl<'a> Sources<'a> {
+    /// Lit le fichier principal. Ses modules le seront pendant l'analyse.
+    fn open(main: &'a Path, options: &Options) -> Result<Self, String> {
+        let content = disk::read(main, MAX_SOURCE_BYTES)?;
+        let beside = || main.parent().unwrap_or(main).to_path_buf();
+        let root = options.root.clone().unwrap_or_else(beside);
+        let project = Project::new(disk::path_in_root(&root, main), content);
+        Ok(Sources {
+            main,
+            root,
+            project,
+        })
+    }
+
+    fn analyze(&mut self) -> Result<nova::Program, Diagnostic> {
+        let root = &self.root;
+        self.project
+            .analyze(|module| disk::read_module(root, module))
+    }
+
+    /// Module où se trouve cet emplacement, ou rien si c'est le fichier principal.
+    fn module(&self, position: Position) -> Option<&str> {
+        let source = self.project.source(position);
+        source.path.as_deref().filter(|_| position.file > 0)
+    }
+
+    /// Texte complet d'une erreur. Le chemin d'un module y est écrit à partir de la racine, pour
+    /// qu'un terminal ou un éditeur puisse l'ouvrir.
+    fn render(&self, diagnostic: &Diagnostic) -> String {
+        let source = self.project.source(diagnostic.position);
+        let path = self.module(diagnostic.position);
+        let path = path.map_or_else(|| self.main.into(), |path| disk::place(&self.root, path));
+        diagnostic.render(&path.display().to_string(), &source.content)
+    }
+}
+
+/// Lit et analyse un programme. Renvoie aussi de quoi montrer ses erreurs d'exécution.
+fn analyze<'a>(path: &'a Path, options: &Options) -> Result<(nova::Program, Sources<'a>), Failed> {
+    let mut sources = Sources::open(path, options)
+        .map_err(|message| fail(exit::INPUT_OUTPUT, &format!("nova: {message}\n")))?;
+    match sources.analyze() {
+        Ok(program) => Ok((program, sources)),
+        Err(diagnostic) => Err(fail(exit::REFUSED, &sources.render(&diagnostic))),
+    }
+}
+
+fn run(path: &Path, options: &Options) -> Result<(), Failed> {
+    let (program, sources) = analyze(path, options)?;
     let mut output = BufWriter::new(io::stdout().lock());
-    let result = nova::interpret(&program, &mut output, budget);
+    let result = nova::interpret(&program, &mut output, options.budget);
     // Les affichages déjà faits sortent avant le message d'erreur.
     output.flush().map_err(output_failed)?;
     result.map_err(|error| match error {
-        RunError::Language(diagnostic) => explain(exit::RUNTIME, path, &source, &diagnostic),
+        RunError::Language(diagnostic) => fail(exit::RUNTIME, &sources.render(&diagnostic)),
         RunError::Output(error) => output_failed(error),
     })
 }
 
-fn compile(path: &Path, target: &Path) -> Result<(), Failed> {
+fn compile(path: &Path, target: &Path, options: &Options) -> Result<(), Failed> {
     if target
         .extension()
         .is_none_or(|extension| extension != "nvc")
@@ -114,8 +217,7 @@ fn compile(path: &Path, target: &Path) -> Result<(), Failed> {
             "nova: le fichier de sortie doit finir par .nvc\n",
         ));
     }
-    let source = read(path, MAX_SOURCE_BYTES)?;
-    let program = analyze(path, &source)?;
+    let (program, _) = analyze(path, options)?;
     fs::write(target, nova::compile(&program)).map_err(|error| {
         let message = format!(
             "nova: écriture de « {} » impossible : {error}\n",
@@ -125,22 +227,14 @@ fn compile(path: &Path, target: &Path) -> Result<(), Failed> {
     })
 }
 
-/// Les options viennent avant le fichier : après lui, `-5` ou `--json` sont des valeurs.
-fn call(mut request: &[OsString]) -> Result<(), Failed> {
-    let (mut budget, mut json) = (DEFAULT_BUDGET, false);
-    let answer = loop {
-        match request {
-            [option, rest @ ..] if option == "--json" => (json, request) = (true, rest),
-            [option, value, rest @ ..] if option == "--budget" => {
-                (budget, request) = (parse_budget(value)?, rest);
-            }
-            [file, function, values @ ..] if !file.as_encoded_bytes().starts_with(b"--") => {
-                break compute(Path::new(file), function, values, budget);
-            }
-            _ => return Err(fail(exit::USAGE, USAGE)),
-        }
-    };
-    if json {
+fn call(
+    path: &Path,
+    function: &OsStr,
+    values: &[OsString],
+    options: &Options,
+) -> Result<(), Failed> {
+    let answer = compute(path, function, values, options);
+    if options.json {
         print_text(&answer::to_json(&answer))?;
         return answer.map(drop).map_err(|fault| fault.exit);
     }
@@ -149,55 +243,61 @@ fn call(mut request: &[OsString]) -> Result<(), Failed> {
 }
 
 /// Un nom de fonction qui n'est pas en Unicode devient un nom inconnu.
-fn compute(path: &Path, function: &OsStr, values: &[OsString], budget: u64) -> Answer {
-    let source = open(path, MAX_SOURCE_BYTES).map_err(unreadable)?;
-    let in_source = |exit, steps, diagnostic: Diagnostic| Fault {
-        exit,
-        steps,
-        code: Some(diagnostic.code.as_str()),
-        position: Some(diagnostic.position),
-        text: diagnostic.render(&path.display().to_string(), &source),
-        message: diagnostic.message,
-        help: diagnostic.help,
+fn compute(path: &Path, function: &OsStr, values: &[OsString], options: &Options) -> Answer {
+    let mut sources = Sources::open(path, options).map_err(unreadable)?;
+    let program = sources.analyze();
+    let in_source = |exit, steps, diagnostic: Diagnostic| {
+        Box::new(Fault {
+            exit,
+            steps,
+            code: Some(diagnostic.code.as_str()),
+            module: sources.module(diagnostic.position).map(String::from),
+            position: Some(diagnostic.position),
+            text: sources.render(&diagnostic),
+            message: diagnostic.message,
+            help: diagnostic.help,
+        })
     };
-    let program = nova::analyze(&source)
+    let program = program
         .and_then(|program| program.check_definitions_only().map(|()| program))
         .map_err(|diagnostic| in_source(exit::REFUSED, 0, diagnostic))?;
     let function = program.function(&function.to_string_lossy());
     let function = function.map_err(misused)?;
     let values = function.read(values).map_err(misused)?;
-    let outcome = function.call(&values, budget).map_err(misused)?;
+    let outcome = function.call(&values, options.budget).map_err(misused)?;
     match outcome.result {
         Ok(value) => Ok((value, outcome.steps)),
         Err(diagnostic) => Err(in_source(exit::RUNTIME, outcome.steps, diagnostic)),
     }
 }
 
-fn unreadable(message: String) -> Fault {
-    Fault {
+fn unreadable(message: String) -> Box<Fault> {
+    Box::new(Fault {
         exit: exit::INPUT_OUTPUT,
         steps: 0,
         code: None,
+        module: None,
         position: None,
         text: format!("nova: {message}\n"),
         message,
         help: None,
-    }
+    })
 }
 
-fn misused(refusal: Refusal) -> Fault {
+fn misused(refusal: Refusal) -> Box<Fault> {
     let code = refusal.code.as_str();
     let help = refusal.help.as_ref();
     let help = help.map_or_else(String::new, |help| format!("  = conseil : {help}\n"));
-    Fault {
+    Box::new(Fault {
         exit: exit::USAGE,
         steps: 0,
         code: Some(code),
+        module: None,
         position: None,
         text: format!("nova: erreur[{code}]: {}\n{help}", refusal.message),
         message: refusal.message,
         help: refusal.help,
-    }
+    })
 }
 
 /// Affichages de la machine virtuelle, dans la forme de l'interpréteur.
@@ -212,7 +312,7 @@ impl<W: Write> nova_vm::Output for Lines<W> {
 }
 
 fn exec(path: &Path, budget: u64) -> Result<(), Failed> {
-    let file = read(path, MAX_FILE_BYTES)?;
+    let file = read(path)?;
     let program = load(path, &file)?;
     let mut output = Lines(BufWriter::new(io::stdout().lock()));
     let result = Machine::new().run(&program, &mut output, budget);
@@ -226,7 +326,7 @@ fn exec(path: &Path, budget: u64) -> Result<(), Failed> {
 }
 
 fn dump(path: &Path) -> Result<(), Failed> {
-    let file = read(path, MAX_FILE_BYTES)?;
+    let file = read(path)?;
     let instructions = load(path, &file)?.instructions();
     let text: String = instructions.map(|placed| format!("{placed}\n")).collect();
     print_text(&text)
@@ -237,22 +337,10 @@ fn load<'f>(path: &Path, file: &'f [u8]) -> Result<Program<'f>, Failed> {
         .map_err(|refusal| fail(exit::BYTECODE, &format!("{}:{refusal}\n", path.display())))
 }
 
-fn read(path: &Path, max_bytes: usize) -> Result<Vec<u8>, Failed> {
-    open(path, max_bytes).map_err(|message| fail(exit::INPUT_OUTPUT, &format!("nova: {message}\n")))
-}
-
-/// Lit au plus un octet de trop, assez pour constater qu'un fichier est trop
-/// grand sans le charger en entier.
-fn open(path: &Path, max_bytes: usize) -> Result<Vec<u8>, String> {
-    let mut content = Vec::new();
-    File::open(path)
-        .and_then(|file| file.take(max_bytes as u64 + 1).read_to_end(&mut content))
-        .map_err(|error| format!("lecture de « {} » impossible : {error}", path.display()))?;
-    Ok(content)
-}
-
-fn analyze(path: &Path, source: &[u8]) -> Result<nova::Program, Failed> {
-    nova::analyze(source).map_err(|diagnostic| explain(exit::REFUSED, path, source, &diagnostic))
+/// Lit un bytecode.
+fn read(path: &Path) -> Result<Vec<u8>, Failed> {
+    disk::read(path, MAX_FILE_BYTES)
+        .map_err(|message| fail(exit::INPUT_OUTPUT, &format!("nova: {message}\n")))
 }
 
 fn print_text(text: &str) -> Result<(), Failed> {
@@ -261,11 +349,8 @@ fn print_text(text: &str) -> Result<(), Failed> {
         .map_err(output_failed)
 }
 
-fn explain(code: Failed, path: &Path, source: &[u8], diagnostic: &Diagnostic) -> Failed {
-    fail(
-        code,
-        &diagnostic.render(&path.display().to_string(), source),
-    )
+fn misuse() -> Failed {
+    fail(exit::USAGE, USAGE)
 }
 
 fn output_failed(error: io::Error) -> Failed {

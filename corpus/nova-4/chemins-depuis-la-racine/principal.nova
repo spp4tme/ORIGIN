@@ -1,0 +1,2 @@
+import calculs.marge;
+print(marge.de(90, 72));

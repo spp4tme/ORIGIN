@@ -1,8 +1,39 @@
 //! Erreurs du langage et des appels venus du PC. Codes et positions sont fixés par
-//! `docs/NOVA-0.md` à `docs/NOVA-3.md` et par `docs/APPEL.md`, le texte des messages est libre.
+//! `docs/NOVA-0.md` à `docs/NOVA-4.md` et par `docs/APPEL.md`, le texte des messages est libre.
 
-pub use nova_vm::Position;
+use std::fmt;
+
 use nova_vm::{Failure, is_misleading};
+
+/// Emplacement d'un caractère dans les sources d'un programme. Lignes et colonnes commencent
+/// à 1.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Position {
+    /// Rang du fichier, dans l'ordre de lecture. Le fichier principal est le premier, 0.
+    pub file: u16,
+    pub line: u32,
+    pub column: u32,
+}
+
+impl Position {
+    /// Début du fichier principal.
+    pub const START: Position = Position::start_of(0);
+
+    pub(crate) const fn start_of(file: u16) -> Position {
+        Position {
+            file,
+            line: 1,
+            column: 1,
+        }
+    }
+}
+
+/// Ligne et colonne, sans le fichier : seul le [`Project`](crate::Project) connaît son nom.
+impl fmt::Display for Position {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}:{}", self.line, self.column)
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Code {
@@ -41,6 +72,10 @@ pub enum Code {
     MalformedValue,
     ValueOutOfRange,
     WrongValueType,
+    UnreadableModule,
+    CyclicImport,
+    StatementInModule,
+    TooManySources,
     /// Erreur survenue pendant l'exécution.
     Execution(Failure),
 }
@@ -83,6 +118,10 @@ impl Code {
             Code::MalformedValue => "N604",
             Code::ValueOutOfRange => "N605",
             Code::WrongValueType => "N606",
+            Code::UnreadableModule => "N701",
+            Code::CyclicImport => "N702",
+            Code::StatementInModule => "N703",
+            Code::TooManySources => "N704",
             Code::Execution(failure) => failure.code(),
         }
     }
@@ -142,7 +181,7 @@ impl Diagnostic {
 
     /// Texte complet pour un humain : emplacement, message, extrait, conseil.
     pub fn render(&self, path: &str, source: &[u8]) -> String {
-        let Position { line, column } = self.position;
+        let Position { line, column, .. } = self.position;
         let mut text = format!(
             "{path}:{line}:{column}: erreur[{}]: {}\n",
             self.code.as_str(),
@@ -186,7 +225,11 @@ mod tests {
     fn diagnostic(line: u32, column: u32, width: u32) -> Diagnostic {
         Diagnostic::new(
             Code::UnknownName,
-            Position { line, column },
+            Position {
+                line,
+                column,
+                ..Position::START
+            },
             width,
             "message",
         )

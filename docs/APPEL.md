@@ -33,11 +33,12 @@ target\release\nova.exe call examples/calculs/durees.nova moyenne "[12, 19, 17, 
 ## Commande
 
 ```text
-nova call [--budget <étapes>] [--json] <fichier.nova> <fonction> [valeur ...]
+nova call [--budget <étapes>] [--root <dossier>] [--json] <fichier.nova> <fonction> [valeur ...]
 ```
 
 - Les options viennent avant le fichier. Après lui, plus rien n'est une option : `-5` est donc toujours une valeur. Un fichier dont le nom commence par `--` s'écrit avec son dossier, comme `./--essai.nova`.
-- Le fichier ne contient que des fonctions, au sens de [NOVA-3](NOVA-3.md). Une instruction placée hors d'elles est refusée, car elle ne serait pas exécutée. `nova run` ne change pas.
+- Le fichier ne contient que des fonctions, au sens de [NOVA-3](NOVA-3.md), et au besoin des imports. Une instruction placée hors d'elles est refusée, car elle ne serait pas exécutée. `nova run` ne change pas.
+- La fonction est dans ce fichier. Elle peut employer celles de ses [modules](NOVA-4.md), cherchés à côté du fichier ou dans le dossier donné par `--root`. Pour appeler directement une fonction d'un module, il suffit de donner le fichier du module.
 - Il faut une valeur par paramètre, dans l'ordre :
 
 | Type | Écriture |
@@ -95,7 +96,10 @@ Avec `--json`, la sortie standard reçoit toujours un objet JSON sur une seule l
 | `type` | `"int"`, `"bool"` ou `"text"`, `null` sans valeur |
 | `value` | Un nombre, un booléen ou une chaîne JSON, `null` sans valeur |
 | `steps` | Étapes faites, 0 si le calcul n'a pas commencé |
-| `error` | `null`, ou un objet avec `code`, `line`, `column`, `message` et `help`. Tout sauf `message` peut valoir `null` |
+| `error` | `null`, ou un objet avec `code`, `file`, `line`, `column`, `message` et `help`. Tout sauf `message` peut valoir `null` |
+
+`file` nomme le module où se trouve l'erreur, par son chemin dans la racine, comme `calculs/vagues.nova`. Il vaut `null` si c'est le fichier donné.
+
 
 - Seul le sens de `code` est fixe. Les textes peuvent changer.
 - Tout caractère hors de l'ASCII est écrit par son numéro, comme `é`. Le résultat se lit donc de la même façon quel que soit l'encodage du terminal.
@@ -115,7 +119,7 @@ Avec `--json`, la sortie standard reçoit toujours un objet JSON sur une seule l
 
 Si une valeur est nulle ou négative, ou si aucune réponse n'existe, un nombre vaut `-1` et `tient` vaut `false`. Seule `duree` peut déborder : une durée qui dépasse 64 bits est l'erreur N501. `tient` répond quand même, sans calculer cette durée.
 
-Dans un même fichier, `examples/vagues.nova` ajoute à ces fonctions de quoi s'exécuter avec `nova run` et dans ORIGIN OS.
+Deux programmes s'en servent avec `nova run` et dans ORIGIN OS, avec les mêmes résultats en autant d'étapes : `examples/planning.nova` importe ce fichier, `examples/vagues.nova` en recopie les fonctions.
 
 `outils/deploiement.py` vérifie ces fonctions face à un calcul sans formule, qui essaie chaque taille de vague.
 

@@ -95,15 +95,17 @@ Le nom à taper est celui du fichier, en minuscules et sans `.nova`. Les espaces
 
 Deux fichiers différents ne peuvent pas porter le même nom. `Mon jeu.nova` et `mon-jeu.nova` donnent tous deux `mon-jeu` : le lanceur les cite et ne prend aucun des deux, pour ne jamais exécuter l'un à la place de l'autre. Renommer l'un d'eux suffit.
 
+Un programme peut employer des fonctions rangées dans d'autres fichiers, ses modules. Ils restent dans son dossier, comme `calculs/deploiement.nova` pour `examples/planning.nova`. Le lanceur les y trouve et réunit le tout en un seul programme : rien d'autre n'est à copier.
+
 Si le programme contient une faute, la fenêtre de commandes montre sa place avant d'ouvrir ORIGIN OS :
 
 ```text
 Refusé : table.nova:2:7: erreur[N401]: nom utilisé sans déclaration antérieure
 ```
 
-Une faute qui n'apparaît qu'à l'exécution, comme une division par zéro, s'affiche dans le terminal avec sa ligne et sa colonne. Un programme n'a pas de durée limite : Ctrl+C l'interrompt.
+Une faute qui n'apparaît qu'à l'exécution, comme une division par zéro, s'affiche dans le terminal avec sa ligne et sa colonne, précédées du nom du fichier si c'est un module. Un programme n'a pas de durée limite : Ctrl+C l'interrompt.
 
-Les règles du langage sont dans [le contrat NOVA-0](NOVA-0.md), complété par [NOVA-1](NOVA-1.md), par [NOVA-2](NOVA-2.md) pour les fonctions et par [NOVA-3](NOVA-3.md) pour les textes et les tableaux. `examples/jumeaux.nova` et `examples/durees.nova` en montrent l'usage.
+Les règles du langage sont dans [le contrat NOVA-0](NOVA-0.md), complété par [NOVA-1](NOVA-1.md), par [NOVA-2](NOVA-2.md) pour les fonctions, par [NOVA-3](NOVA-3.md) pour les textes et les tableaux et par [NOVA-4](NOVA-4.md) pour les modules. `examples/jumeaux.nova`, `examples/durees.nova` et `examples/planning.nova` en montrent l'usage.
 
 Un texte s'affiche tel qu'il est écrit. Il ne peut ni changer une couleur, ni déplacer le curseur, ni effacer l'écran. Une ligne trop longue continue sur la rangée suivante. Un caractère absent de la police devient un cadre vide : elle contient les lettres et les signes du français, pas les autres alphabets.
 

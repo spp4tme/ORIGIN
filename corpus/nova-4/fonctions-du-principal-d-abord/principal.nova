@@ -1,0 +1,2 @@
+import a;
+fn f() -> int { return x; }

@@ -1,0 +1,1 @@
+fn length(n: int) -> int { return n + 1; }

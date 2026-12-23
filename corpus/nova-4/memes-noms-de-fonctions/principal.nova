@@ -1,0 +1,8 @@
+import a;
+import b;
+
+fn f() -> int { return 1; }
+
+print(f());
+print(a.f());
+print(b.f());

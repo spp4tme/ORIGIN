@@ -1,0 +1,3 @@
+import a;
+fn g() -> int { return 1; }
+print(a.f());

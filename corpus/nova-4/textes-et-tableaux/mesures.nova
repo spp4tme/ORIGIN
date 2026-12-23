@@ -1,0 +1,2 @@
+fn premiere(t: [int]) -> int { return t[0]; }
+fn unite(courte: bool) -> text { return "min"; }

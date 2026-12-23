@@ -19,12 +19,15 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import temoin_nova0 as nova0
 import temoin_nova2 as nova2
+import temoin_nova4 as nova4
 
 RACINE = Path(__file__).resolve().parents[1]
 SOURCE = RACINE / "examples" / "calculs" / "deploiement.nova"
 ECART = RACINE / "target" / "deploiement" / "premier-ecart.txt"
 MAX, MIN = 2 ** 63 - 1, -2 ** 63
+ERREUR = ["code", "file", "line", "column", "message", "help"]  # clés d'une erreur en JSON
 
 # Calculés à la main. Les sept premiers viennent de la demande d'Anthony.
 FIXES = [
@@ -111,7 +114,8 @@ class Nova:
         proc = subprocess.run([self.binaire, "call", *map(str, arguments)], capture_output=True, timeout=30, check=False)
         lignes = proc.stdout.decode("ascii").splitlines()
         reponse = json.loads(lignes[0]) if len(lignes) == 1 and not proc.stderr else {}
-        if list(reponse) != ["version", "verdict", "type", "value", "steps", "error"] or reponse["version"] != 1:
+        cles = ["version", "verdict", "type", "value", "steps", "error"]
+        if list(reponse) != cles or reponse["version"] != 1 or reponse["error"] and list(reponse["error"]) != ERREUR:
             raise ValueError("réponse hors du contrat : %r, %r" % (proc.stdout, proc.stderr))
         return proc.returncode, reponse
 
@@ -229,15 +233,25 @@ def verifier_demonstration(moteur):
     return ecarts
 
 
-def verifier_exemple():
-    """La version à exécuter reprend les mêmes fonctions et affiche les sept résultats demandés."""
-    programme = (RACINE / "examples" / "vagues.nova").read_bytes()
+def verifier_exemples(binaire):
+    """Le programme d'un seul fichier et celui qui importe la bibliothèque font la même chose, en autant d'étapes."""
+    seul, reparti = (RACINE / "examples" / nom for nom in ("vagues.nova", "planning.nova"))
     fonctions = SOURCE.read_bytes().split(b"\n\n", 1)[1]
-    attendu = "".join(ecrire(reponse) + "\n" for _, _, reponse in FIXES[:7])
-    ecarts = [nom for nom, juste in (("fonctions différentes", fonctions in programme),
-                                     ("affichage", nova2.evaluer(programme)[:3] == ("ok", "-", attendu))) if not juste]
+    attendu = "ok", "-", "".join(ecrire(reponse) + "\n" for _, _, reponse in FIXES[:7])
+    ecarts = [] if fonctions in seul.read_bytes() else ["vagues.nova : fonctions différentes"]
+    etapes = nova4.evaluer_fichier(seul)[3]
+    for programme in (seul, reparti):
+        obtenu = nova4.evaluer_fichier(programme)
+        if obtenu != (*attendu, etapes):
+            ecarts.append("%s : %r au lieu de %r" % (programme.name, obtenu, (*attendu, etapes)))
+        # La dernière étape affiche la dernière valeur : avec une de moins, cette ligne manque.
+        for budget, code, sortie in ((etapes, "ok", attendu[2]), (etapes - 1, "B301", attendu[2][:-len("-1\n")])) if binaire else ():
+            obtenu = nova0.lancer(binaire, "run", "--budget", budget, programme)
+            if (obtenu[0], obtenu[2]) != (code, sortie):
+                ecarts.append("%s, %d étapes : %r" % (programme.name, budget, obtenu))
     for ecart in ecarts:
-        print("ÉCART examples/vagues.nova :", ecart)
+        print("ÉCART", ecart)
+    print("Exemples : un fichier ou plusieurs, mêmes affichages en %d étapes, %d écart(s)." % (etapes, len(ecarts)))
     return len(ecarts)
 
 
@@ -248,7 +262,7 @@ def main():
     options.add_argument("--graine", type=int, default=1)
     choix = options.parse_args()
     moteur = Nova(choix.moteur) if choix.moteur else Temoin()
-    ecarts = verifier_exemple() + verifier_calculs(moteur, choix.essais, choix.graine)
+    ecarts = verifier_exemples(choix.moteur) + verifier_calculs(moteur, choix.essais, choix.graine)
     if choix.moteur:
         ecarts += verifier_demandes(moteur) + verifier_demonstration(moteur)
     return 1 if ecarts else 0

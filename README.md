@@ -19,6 +19,7 @@ origin> programs
   durees                886 octets
   fonctions             125 octets
   jumeaux               329 octets
+  planning              844 octets
   premiers              298 octets
   somme                 130 octets
   textes                156 octets
@@ -127,6 +128,7 @@ print(maximum(42, 17));
 ```
 
 Elle ne voit que ses paramètres, rend toujours une valeur et ne peut pas s'appeler elle-même. Un exemple plus long, `examples/jumeaux.nova`, cherche des nombres premiers avec deux fonctions.
+
 Un programme peut parler, et ranger une série de valeurs dans un tableau :
 
 ```nova
@@ -143,18 +145,28 @@ print(total / durees.length);
 
 Il affiche `Durée moyenne, en minutes :`, puis `20`. Lire une case qui n'existe pas est une erreur, jamais une valeur au hasard. Un texte ne contient aucun ordre pour le terminal. Toute la mémoire est réservée avant de commencer : un programme trop gros est refusé, il ne s'arrête pas en chemin.
 
-Les règles complètes sont dans [le contrat NOVA-0](docs/NOVA-0.md), complété par [NOVA-1](docs/NOVA-1.md), [NOVA-2](docs/NOVA-2.md) et [NOVA-3](docs/NOVA-3.md).
+Des fonctions utiles à plusieurs programmes se rangent dans un fichier à part, un module :
+
+```nova
+import calculs.deploiement;
+
+print(deploiement.duree(30, 4, 12));
+```
+
+`calculs/deploiement.nova` est cherché à côté du programme, jamais sur Internet. Une faute est montrée dans le fichier où elle se trouve. `nova run examples/planning.nova` en donne un exemple complet.
+
+Les règles complètes sont dans [le contrat NOVA-0](docs/NOVA-0.md), complété par [NOVA-1](docs/NOVA-1.md), [NOVA-2](docs/NOVA-2.md), [NOVA-3](docs/NOVA-3.md) et [NOVA-4](docs/NOVA-4.md).
 
 ## État
 
 | Composant | Développé | Compilé | Vérifié statiquement | Testé | Situation |
 | --- | --- | --- | --- | --- | --- |
-| Contrats NOVA-0 à NOVA-3, corpus et témoins Python | oui | sans objet | oui | oui | Acquis |
-| Interpréteur NOVA et commande `nova` | oui | oui | oui | oui | Acquis pour NOVA-3 |
-| Calcul d'une fonction depuis le PC, `nova call` | oui | oui | oui | oui | Acquis pour NOVA-3, tableaux compris |
-| Format `.nvc`, compilateur et machine virtuelle | oui | oui | oui | oui | Acquis pour NOVA-3 |
+| Contrats NOVA-0 à NOVA-4, corpus et témoins Python | oui | sans objet | oui | oui | Acquis |
+| Interpréteur NOVA et commande `nova` | oui | oui | oui | oui | Acquis pour NOVA-4 |
+| Calcul d'une fonction depuis le PC, `nova call` | oui | oui | oui | oui | Acquis pour NOVA-4, tableaux et modules compris |
+| Format `.nvc`, compilateur et machine virtuelle | oui | oui | oui | oui | Acquis pour NOVA-4 |
 | Noyau ORIGIN OS, démarré dans QEMU | oui | oui | oui | oui | Acquis : terminal interactif, plusieurs programmes NOVA à la fois et lanceur Windows |
-| Programme NOVA dans le noyau | oui | oui | oui | oui | Acquis pour NOVA-3 |
+| Programme NOVA dans le noyau | oui | oui | oui | oui | Acquis pour NOVA-4 |
 | Correcteur EVE, treize exercices | oui | sans objet | oui | oui | Acquis, aucune IA branchée |
 
 Les tests s'exécutent sur les machines de GitHub à chaque envoi de code. Le détail par lot est dans [le registre](docs/TACHES.md). Pour les rejouer chez soi, suivre [la validation](docs/VALIDATION_MAISON.md).
@@ -165,7 +177,7 @@ Les tests s'exécutent sur les machines de GitHub à chaque envoi de code. Le d�
 | --- | --- |
 | `nova` | Analyse du langage, interpréteur de référence, commande `nova` |
 | `nova-vm` | Format `.nvc` et machine virtuelle, sans bibliothèque standard |
-| `corpus` | Programmes et résultats attendus : 79 pour NOVA-0, 194 de plus pour NOVA-1, 111 pour NOVA-2, 165 pour NOVA-3, 493 fichiers `.nvc` valides ou non |
+| `corpus` | Programmes et résultats attendus : 79 pour NOVA-0, 194 de plus pour NOVA-1, 111 pour NOVA-2, 165 pour NOVA-3, 73 pour NOVA-4, 531 fichiers `.nvc` valides ou non |
 | `system` | Ce que le noyau décide sans toucher au matériel, testé sur le PC |
 | `eve` | Exercices, candidats de contrôle et correcteur |
 | `examples` | Programmes de démonstration, dont ceux de `--demo` dans `examples/demo`, et fonctions à appeler dans `examples/calculs` |

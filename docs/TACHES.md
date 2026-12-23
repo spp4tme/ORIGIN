@@ -24,8 +24,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | NOVA-10 | VALIDE | NOVA-09 | Contrat des fonctions (NOVA-2), éprouvé par un témoin | oui | - | oui | oui |
 | NOVA-11 | VALIDE | NOVA-10 | Fonctions dans les deux moteurs, le format et le noyau | oui | oui | oui | oui |
 | NOVA-14 | VALIDE | NOVA-11 | Fonction NOVA calculée depuis le terminal du PC, avec des valeurs au choix | oui | oui | oui | oui |
-| NOVA-12 | EN_COURS | NOVA-11 | Textes et tableaux, avec leur mémoire | oui | oui | oui | partiel |
-| NOVA-13 | ATTENTE | NOVA-12 | Programme en plusieurs fichiers | non | non | non | non |
+| NOVA-12 | VALIDE | NOVA-11 | Textes et tableaux, avec leur mémoire | oui | oui | oui | oui |
+| NOVA-13 | EN_COURS | NOVA-12 | Programme en plusieurs fichiers | oui | oui | oui | oui |
 | NOVA-15 | PRET | NOVA-11 | Programme vérifié sans être exécuté, `nova check` | non | non | non | non |
 | NOVA-16 | PRET | NOVA-14 | Suite de tests d'une bibliothèque NOVA, avec le cas qui échoue | non | non | non | non |
 | NOVA-17 | ATTENTE | NOVA-13 | Source NOVA mis en forme sans rien perdre, `nova fmt` | non | non | non | non |
@@ -322,7 +322,23 @@ Demande d'Anthony. Dans cet ordre, chaque lot utilisable seul. Un lot qui attend
 
 **Fichiers.** `docs/NOVA-3.md`, `docs/NVC-4.md`, `outils/temoin_nova3.py`, `outils/temoin_nvc4.py`, `corpus/nova-3/`, `corpus/nvc-4/`, `nova-vm/src`, `nova/src`, `runner/src/lib.rs`, `examples/durees.nova`, `examples/textes.nova`, puis les outils qui emploient les témoins.
 
-**État.** Prouvé sur PC-B le 23 décembre 2026 : 136 tests Rust, 0 écart entre témoins et moteurs, 28 images et 15 programmes INT-01 dans QEMU. Reste à lire la validation de GitHub.
+**État.** Validé le 23 décembre 2026 sur PC-B et par l'[exécution n°29](https://github.com/spp4tme/ORIGIN/actions/runs/51216989331) : 136 tests Rust, 0 écart entre témoins et moteurs, 28 images et 15 programmes INT-01 dans QEMU. Troisième des quatre étapes de NOVA-06.
+
+## NOVA-13 | Programme en plusieurs fichiers
+
+**But.** Réutiliser des fonctions d'un programme à l'autre sans les recopier.
+
+1. **Contrat.** [NOVA-4](NOVA-4.md) pour le langage, [NVC-5](NVC-5.md) pour le bytecode, D-034 pour les choix. Modules locaux seulement, à partir d'une racine explicite.
+2. **Témoins** et corpus, avant les moteurs : imports partagés, doublons, cycles, fichier manquant, majuscules, liens, tailles.
+3. **Moteurs.** La bibliothèque suit les imports sans lire elle-même un fichier. La commande `nova` lit les modules. `nova call` ne change pas pour un seul fichier.
+4. **Noyau.** Un programme compilé ne contient aucun chemin du PC. Une erreur y nomme le module où elle se produit.
+5. **Exemple.** Le déploiement en deux fichiers, un module de calcul et une entrée, comparé à `examples/vagues.nova`.
+
+**Preuve.** Mêmes résultats et mêmes étapes que le programme en un seul fichier. Erreurs dans le bon fichier, à la bonne ligne. Deux constructions depuis deux dossiers différents donnent les mêmes octets. Anciens programmes inchangés.
+
+**Fichiers.** `docs/NOVA-4.md`, `docs/NVC-5.md`, `outils/temoin_nova4.py`, `outils/temoin_nvc5.py`, `corpus/nova-4/`, `corpus/nvc-5/`, `nova/src`, `nova-vm/src`, `examples/planning.nova`, puis les outils qui emploient les témoins.
+
+**État.** Développé et testé le 23 décembre 2026 sur PC-B : 144 tests Rust, 0 écart entre témoins et moteurs, 28 images et 17 programmes INT-01 dans QEMU. Reste l'exécution de GitHub pour passer à `VALIDE`.
 
 ## SYS-05 | Interruptions et horloge
 

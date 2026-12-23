@@ -5,6 +5,7 @@ mod common;
 
 use std::fs;
 
+use common::engines::Sources;
 use common::{
     assert_no_gap, nova, program, project, stderr, temporary, valid_files, write_temporary,
 };
@@ -15,14 +16,14 @@ fn hexadecimal(bytes: &[u8]) -> String {
 }
 
 fn compiled(name: &str) -> Vec<u8> {
-    let source = fs::read(program(name)).expect("programme du corpus");
-    nova::compile(&nova::analyze(&source).expect("programme valide"))
+    Sources::read(&program(name)).compile()
 }
 
-/// La version 4 est réservée aux textes et aux tableaux, la version 3 aux fonctions.
+/// La version 5 est réservée aux modules, la version 4 aux textes et aux tableaux, la version 3
+/// aux fonctions.
 #[test]
 fn compiled_programs_have_exactly_the_expected_bytes() {
-    let rows = [valid_files(2), valid_files(3), valid_files(4)].concat();
+    let rows: Vec<_> = (2..=5).flat_map(valid_files).collect();
     let mut gaps = Vec::new();
     for [name, _, _, expected] in &rows {
         let file = hexadecimal(&compiled(name));

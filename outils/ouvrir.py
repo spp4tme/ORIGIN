@@ -28,13 +28,13 @@ import demarrer
 import image
 import session
 import taches
-import temoin_nova3 as nova3
-import temoin_nvc4 as nvc
+import temoin_nova4 as nova4
+import temoin_nvc5 as nvc
 
 DOSSIER = image.RACINE / "target" / "origin"  # garde la trace de la dernière fenêtre fermée
 EXEMPLES = image.RACINE / "examples"
 FENETRE = ("-name", "ORIGIN OS", "-display", "gtk,show-menubar=off")
-CONTRATS = ("NOVA-3.md", "NOVA-2.md", "NOVA-1.md", "NOVA-0.md")  # leurs tables expliquent chaque code d'erreur
+CONTRATS = ("NOVA-4.md", "NOVA-3.md", "NOVA-2.md", "NOVA-1.md", "NOVA-0.md")  # leurs tables expliquent chaque code d'erreur
 REGLE_DES_NOMS = "Majuscules, signes spéciaux et suite du 32e signe ne comptent pas."
 DEMONSTRATION = (  # à taper, et ce que l'on voit. docs/DEMOS.md reprend ces commandes, l'essai les joue
     ("programs", "les programmes NOVA de cette image"),
@@ -80,7 +80,13 @@ def expliquer(code):
         trouve = re.search(r"^\| %s \| (.+?) \|" % code, (image.RACINE / "docs" / contrat).read_text("utf-8"), re.M)
         if trouve:
             return trouve.group(1)[:1].lower() + trouve.group(1)[1:]
-    return "voir docs/NOVA-3.md"
+    return "voir docs/NOVA-4.md"
+
+
+def situer(chemin, position):
+    """Endroit d'une erreur, dans ce fichier ou dans un de ses modules."""
+    module, dans_un_module, place = position.rpartition(".nova:")
+    return "%s:%s" % (chemin.parent / (module + ".nova") if dans_un_module else chemin, place)
 
 
 def nommer(chemin):
@@ -100,16 +106,15 @@ def traduire(chemins):
     programmes, demandes, refus = {}, {}, []
     for (nom, _), chemin in sorted(sources.items()):
         try:
-            source = chemin.read_bytes()
+            code, position, *_ = nova4.evaluer_fichier(chemin, 0)  # contrôlé en entier, sans l'exécuter
         except OSError as erreur:
             refus.append("%s : illisible, %s" % (chemin, erreur.strerror))
             continue
         demandes.setdefault(nom.upper(), []).append((nom, str(chemin)))  # le volume ignore les majuscules
-        code, position, *_ = nova3.evaluer(source, 0)
-        if code in ("ok", "B301"):  # contrôlé en entier, sans l'exécuter
-            programmes[nom] = nvc.compiler(source)
+        if code in ("ok", "B301"):
+            programmes[nom] = nvc.compiler_fichier(chemin)
         else:
-            refus.append("%s:%s: erreur[%s]: %s" % (chemin, position, code, expliquer(code)))
+            refus.append("%s: erreur[%s]: %s" % (situer(chemin, position), code, expliquer(code)))
     for demande in demandes.values():
         if len(demande) > 1:
             for nom, _ in demande:
@@ -328,6 +333,15 @@ def eprouver():
                ["absent.nova", "faux.nova", "octets.nova"])
         exiger("explication", refus[1].endswith("faux.nova:2:7: erreur[N401]: " + expliquer("N401")), True)
         exiger("contrat", expliquer("N401") != expliquer("N999"), True)
+        # Les modules d'un programme sont cherchés à côté de lui.
+        nova4.ecrire({"planning.nova": b"import d.vagues;\nprint(vagues.f());\n", "d/vagues.nova": b"fn f() -> int {return 8;}",
+                      "faute.nova": b"import d.faux;\n", "d/faux.nova": b"\nfn f() -> int {return x;}",
+                      "seul.nova": b"import absent;\n"}, base / "modules")
+        programmes, refus = traduire((base / "modules").glob("*.nova"))
+        exiger("programme avec un module", {nom: nvc.executer(fichier)[2] for nom, fichier in programmes.items()},
+               {"planning": "8\n"})
+        exiger("fautes avec un module", refus, ["%s: erreur[%s]: %s" % (base / "modules" / lieu, code, expliquer(code))
+                                                for lieu, code in (("d/faux.nova:2:23", "N401"), ("seul.nova:1:8", "N701"))])
         eprouver_demonstration(base / "demo", exiger)
         eprouver_noms(base / "noms", exiger)
     chercher, trouver, cible = shutil.which, demarrer.trouver_qemu, image.exiger_cible

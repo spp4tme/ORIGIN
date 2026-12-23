@@ -1,0 +1,3 @@
+import base;
+
+fn du_cube(cote: int) -> int { return base.produit(cote, base.produit(cote, cote)); }

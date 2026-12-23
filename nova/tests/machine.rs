@@ -6,9 +6,10 @@ use std::fmt::Display;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use common::engines::{NO_LIMIT, compile, execute, execute_in_slices, interpret, seal};
+use common::engines::{NO_LIMIT, Sources, compile, execute, execute_in_slices, seal};
 use common::{
-    assert_no_gap, cases, nova, program, project, shown, stderr, table, temporary, write_temporary,
+    MAIN, assert_no_gap, cases, nova, program, project, shown, stderr, table, temporary,
+    write_temporary,
 };
 use nova_vm::format::{CHECKSUM_BYTES, HEADER_BYTES, MAX_STACK, MAX_VARIABLES, SIGNATURE};
 use nova_vm::{Fault, Instruction, Machine, Output, Program, Progress, Refusal, Stop};
@@ -82,6 +83,16 @@ while i < 3 {
     i = i + 1;
 }
 ";
+/// Exemple du contrat NVC-5.
+fn area() -> Sources {
+    Sources::new(&[
+        (MAIN, b"import aire;\n\nprint(aire.carre(12));\n"),
+        (
+            "aire.nova",
+            b"fn carre(n: int) -> int {\n    return n * n;\n}\n",
+        ),
+    ])
+}
 const COUNTDOWN: &str = "examples/compte-a-rebours.nova";
 /// Une seule valeur, affichée à la dernière de ses 130 010 étapes.
 const SUM: &str = "examples/somme.nova";
@@ -96,7 +107,7 @@ fn countdown() -> String {
 
 /// Fichiers valides de toutes les versions.
 fn valid_files() -> Vec<[String; 4]> {
-    (1..=4).flat_map(common::valid_files).collect()
+    (1..=5).flat_map(common::valid_files).collect()
 }
 
 #[test]
@@ -135,11 +146,11 @@ fn the_interpreter_counts_the_same_steps() {
     let rows = valid_files();
     let mut gaps = Vec::new();
     for [name, steps, ..] in &rows {
-        let source = fs::read(program(name)).expect("programme du corpus");
+        let sources = Sources::read(&program(name));
         let steps: u64 = steps.parse().expect("nombre d'étapes");
-        let enough = interpret(&source, steps);
-        let is_short = steps == 0 || interpret(&source, steps - 1).result == "B301";
-        if enough != interpret(&source, NO_LIMIT) || !is_short {
+        let enough = sources.interpret(steps);
+        let is_short = steps == 0 || sources.interpret(steps - 1).result == "B301";
+        if enough != sources.interpret(NO_LIMIT) || !is_short {
             gaps.push(format!("{name} : {steps} étapes attendues, {enough:?}"));
         }
     }
@@ -153,6 +164,7 @@ fn handmade_files_run_as_described() {
     let mut rows = table::<7>("corpus/nvc-2/fabriques.tsv");
     rows.extend(table("corpus/nvc-3/fabriques.tsv"));
     rows.extend(table("corpus/nvc-4/fabriques.tsv"));
+    rows.extend(table("corpus/nvc-5/fabriques.tsv"));
     let mut machine = Machine::new();
     let mut gaps = Vec::new();
     for [name, result, position, output, steps, bytes, _] in rows.iter().chain(&rows) {
@@ -175,18 +187,21 @@ fn damaged_files_are_refused_as_described() {
     let mut rows = table::<5>("corpus/nvc-1/invalides.tsv");
     rows.extend(table("corpus/nvc-2/invalides.tsv"));
     rows.extend(table("corpus/nvc-3/invalides.tsv"));
-    // Ces versions existent maintenant. Le premier fichier a une somme de contrôle fausse, le
-    // second un nombre de fonctions impossible, le dernier est trop court.
+    rows.extend(table("corpus/nvc-4/invalides.tsv"));
+    // Ces versions existent maintenant. Le premier et le dernier fichier ont une somme de
+    // contrôle fausse, le deuxième un nombre de fonctions impossible, le troisième est trop
+    // court.
     for (version, other_code, other_offset) in [
         ("version-2", "B107", "55"),
         ("version-3", "B106", "92"),
         ("version-4", "B104", "75"),
+        ("version-5", "B107", "94"),
     ] {
         let row = rows.iter_mut().find(|[name, ..]| name == version);
         let [_, code, offset, ..] = row.expect("cas d'une version future");
         (*code, *offset) = (other_code.into(), other_offset.into());
     }
-    rows.extend(table("corpus/nvc-4/invalides.tsv"));
+    rows.extend(table("corpus/nvc-5/invalides.tsv"));
     let mut gaps = Vec::new();
     for [name, code, offset, bytes, _] in &rows {
         let observed = match Program::load(&from_hexadecimal(bytes)) {
@@ -204,8 +219,8 @@ fn damaged_files_are_refused_as_described() {
 
 #[test]
 fn every_prefix_and_every_flipped_bit_is_refused() {
-    for source in [&countdown(), NESTED, LONG_STEPS] {
-        let file = compile(source);
+    let sources = [&countdown(), NESTED, LONG_STEPS].map(compile);
+    for file in sources.into_iter().chain([area().compile()]) {
         assert!(Program::load(&file).is_ok());
         for length in 0..file.len() {
             assert!(
@@ -608,6 +623,20 @@ fn exec_reports_an_overflow_at_its_place_in_the_source() {
     );
 }
 
+/// Le fichier du source est nommé, sans le dossier où il se trouvait.
+#[test]
+fn exec_names_the_module_of_a_mistake() {
+    let sources = Sources::read(&program("nova-4/division-dans-un-module"));
+    let file = write_temporary("vm-module.nvc", &sources.compile());
+    let output = nova(&["exec".as_ref(), file.as_os_str()]);
+    let expected = "vm-module.nvc:calculs/vagues.nova:3:25: erreur[N502]: ";
+    assert!(stderr(&output).contains(expected), "{}", stderr(&output));
+    assert_eq!(
+        (output.stdout.as_slice(), output.status.code()),
+        (&b"8\n"[..], Some(4))
+    );
+}
+
 #[test]
 fn exec_respects_the_requested_budget() {
     let file = compiled_by_command("vm-budget", EXAMPLE);
@@ -700,6 +729,8 @@ fn dump_shows_the_example_of_each_contract() {
     assert_eq!(dump(&file), shown_by("docs/NVC-3.md", "+16\tPUSH 21"));
     let file = compiled_by_command("vm-dump-4", MEASURES);
     assert_eq!(dump(&file), shown_by("docs/NVC-4.md", "+16\tPUSH 12"));
+    let file = write_temporary("vm-dump-5.nvc", &area().compile());
+    assert_eq!(dump(&file), shown_by("docs/NVC-5.md", "+16\tPUSH 12"));
 }
 
 /// Un texte ne peut pas faire croire, dans cette vue, qu'il est fini.

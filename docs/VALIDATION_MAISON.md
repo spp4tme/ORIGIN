@@ -40,18 +40,18 @@ cargo build --release
 ```
 
 ```powershell
-py -3 outils/temoin_nova3.py --comparer target/release/nova.exe
+py -3 outils/temoin_nova4.py --comparer target/release/nova.exe
 ```
 
 ```powershell
-py -3 outils/temoin_nvc4.py --comparer target/release/nova.exe
+py -3 outils/temoin_nvc5.py --comparer target/release/nova.exe
 ```
 
 ```powershell
 py -3 eve/banc.py --moteur target/release/nova.exe
 ```
 
-**Attendu.** 136 tests réussis en tout, aucun `FAILED`, puis `0 écart(s)` à la fin de chacune des trois autres commandes. Il reste alors les démonstrations à la main de V-02, V-03 et V-04. En cas d'échec, reprendre les fiches une par une, elles vont du plus simple au plus complexe.
+**Attendu.** 144 tests réussis en tout, aucun `FAILED`, puis `0 écart(s)` à la fin de chacune des trois autres commandes. Il reste alors les démonstrations à la main de V-02, V-03 et V-04. En cas d'échec, reprendre les fiches une par une, elles vont du plus simple au plus complexe.
 
 Le noyau demande deux installations de plus, voir plus bas. Ensuite, trois commandes couvrent V-06, V-07 et V-08 :
 
@@ -67,7 +67,7 @@ py -3 outils/demarrer.py --demarrer
 py -3 outils/integration.py --moteur target/release/nova.exe
 ```
 
-**Attendu.** Encore `0 écart(s)` à la fin de chacune. La dernière montre quinze programmes NOVA, fonctions, textes et tableaux compris, donner le même résultat sur le PC et dans le noyau. V-06 et V-07 ne dépendent pas des fiches précédentes.
+**Attendu.** Encore `0 écart(s)` à la fin de chacune. La dernière montre dix-sept programmes NOVA, fonctions, textes, tableaux et modules compris, donner le même résultat sur le PC et dans le noyau. V-06 et V-07 ne dépendent pas des fiches précédentes.
 
 ## Préparer la machine
 
@@ -108,17 +108,17 @@ cargo test -p nova --lib
 cargo test -p nova --test cli
 ```
 
-**Attendu.** `test result: ok. 14 passed; 0 failed`, puis `test result: ok. 17 passed; 0 failed`. Les tests de `cli.rs` prouvent que l'exécutable affiche 42 pour `print(6 * 7);`, 63 pour `print(9 * 7);`, rend le code 1 pour un symbole invalide et le code 3 pour un fichier absent. Une boucle sans fin s'arrête seule, avec le code 4.
+**Attendu.** `test result: ok. 14 passed; 0 failed`, puis `test result: ok. 21 passed; 0 failed`. Les tests de `cli.rs` prouvent que l'exécutable affiche 42 pour `print(6 * 7);`, 63 pour `print(9 * 7);`, rend le code 1 pour un symbole invalide et le code 3 pour un fichier absent. Une boucle sans fin s'arrête seule, avec le code 4.
 
 **En dépendent.** Lecture d'un fichier, jetons, positions, messages d'erreur, codes de retour. Tous les lots suivants reposent dessus.
 
 **Si ça échoue.** Voir « Un test Rust échoue ». Un échec dans `lexer` ou `diagnostic` fausse les positions de toutes les autres erreurs : commencer par là.
 
-### V-02 | Langage NOVA-3 complet (NOVA-03, NOVA-09, NOVA-11, NOVA-12)
+### V-02 | Langage NOVA-4 complet (NOVA-03, NOVA-09, NOVA-11 à NOVA-13)
 
 **Prérequis.** V-01 réussie. Python pour la dernière étape.
 
-Les 549 programmes des quatre corpus, puis les bornes du langage :
+Les 622 programmes des cinq corpus, puis les bornes du langage :
 
 ```powershell
 cargo test -p nova --test corpus --test limits
@@ -156,6 +156,12 @@ Des textes et un tableau, les durées de réponse :
 cargo run -q -p nova -- run examples/durees.nova
 ```
 
+Un programme et son module, le calcul de déploiement :
+
+```powershell
+cargo run -q -p nova -- run examples/planning.nova
+```
+
 Une faute volontaire :
 
 ```powershell
@@ -176,29 +182,29 @@ Une boucle sans fin :
 cargo run -q -p nova -- run target/sans-fin.nova
 ```
 
-La comparaison avec le témoin Python sur 2 000 programmes tirés au hasard, de NOVA-1 à NOVA-3 :
+La comparaison avec le témoin Python sur 2 000 programmes tirés au hasard, de NOVA-1 à NOVA-4, dont deux sur trois en plusieurs fichiers :
 
 ```powershell
 cargo build --release
 ```
 
 ```powershell
-py -3 outils/temoin_nova3.py --comparer target/release/nova.exe
+py -3 outils/temoin_nova4.py --comparer target/release/nova.exe
 ```
 
 **Attendu.**
 
-- Corpus : `3 passed; 0 failed`. Bornes : `15 passed; 0 failed`.
-- Démonstration : `42`, puis `63`. Nombres premiers : de `2` à `29`, puis `10`, leur nombre. Fonctions : `42`, puis `true`. Durées : `12`, `40` et `20`, chacune sous son titre, puis `-1` trois fois.
+- Corpus : `3 passed; 0 failed`. Bornes : `18 passed; 0 failed`.
+- Démonstration : `42`, puis `63`. Nombres premiers : de `2` à `29`, puis `10`, leur nombre. Fonctions : `42`, puis `true`. Durées : `12`, `40` et `20`, chacune sous son titre, puis `-1` trois fois. Module : `96`, `false`, `5`, `72`, `true`, `true`, `-1`.
 - Faute : aucune sortie normale, un message qui commence par `target/faute.nova:1:7: erreur[N401]`, code de retour 1 (`$LASTEXITCODE`).
 - Boucle sans fin : `target/sans-fin.nova:1:1: erreur[B301]` après dix millions d'étapes, code de retour 4.
-- Témoin : `Corpus NOVA-3 : 165 cas, 0 écart(s).`, les bornes et la compatibilité, puis `Comparaison : 2000 programmes, graine 1, budget 2000, 0 écart(s).`
+- Témoin : `Corpus NOVA-4 : 73 cas, 0 écart(s).`, les bornes, la recherche sur le disque et la compatibilité, puis `Comparaison : 2000 programmes, graine 1, budget 2000, 0 écart(s).`
 
-**En dépendent.** Variables, types, conditions, boucles, fonctions, priorités, erreurs, bornes, démonstration du `README.md`. Puis le compilateur, la machine virtuelle et le correcteur EVE.
+**En dépendent.** Variables, types, conditions, boucles, fonctions, modules, priorités, erreurs, bornes, démonstration du `README.md`. Puis le compilateur, la machine virtuelle et le correcteur EVE.
 
-**Si ça échoue.** Le test du corpus affiche tous les écarts d'un coup, avec la valeur obtenue. Le témoin affiche le programme fautif, son avis et celui du moteur. Dans les deux cas, chercher la règle dans [NOVA-3](NOVA-3.md), puis dans [NOVA-2](NOVA-2.md), [NOVA-1](NOVA-1.md) et [NOVA-0](NOVA-0.md) : si le moteur la respecte, c'est le témoin ou l'attente qui a tort. Un même tirage se rejoue avec `--graine 1`. Un plantage sans message sur `the_deepest_program_runs_in_both_engines` désigne la pile, réglée au début de `nova/src/main.rs`.
+**Si ça échoue.** Le test du corpus affiche tous les écarts d'un coup, avec la valeur obtenue. Le témoin affiche le programme fautif, son avis et celui du moteur. Dans les deux cas, chercher la règle dans [NOVA-4](NOVA-4.md), puis dans [NOVA-3](NOVA-3.md), [NOVA-2](NOVA-2.md), [NOVA-1](NOVA-1.md) et [NOVA-0](NOVA-0.md) : si le moteur la respecte, c'est le témoin ou l'attente qui a tort. Un même tirage se rejoue avec `--graine 1`. Un plantage sans message sur `the_deepest_program_runs_in_both_engines` désigne la pile, réglée au début de `nova/src/main.rs`.
 
-### V-03 | Bytecode `.nvc` (NOVA-04, NOVA-09, NOVA-11, NOVA-12)
+### V-03 | Bytecode `.nvc` (NOVA-04, NOVA-09, NOVA-11 à NOVA-13)
 
 **Prérequis.** V-02 réussie, Python.
 
@@ -207,7 +213,7 @@ cargo test -p nova --test bytecode
 ```
 
 ```powershell
-py -3 outils/temoin_nvc4.py
+py -3 outils/temoin_nvc5.py
 ```
 
 À la main, traduire l'exemple et regarder ses octets :
@@ -223,14 +229,14 @@ Format-Hex target/tours.nvc
 **Attendu.**
 
 - Tests Rust : `5 passed; 0 failed`. L'un d'eux vérifie que les programmes NOVA-0 gardent leur traduction.
-- Témoin : `Format NVC-4 : 65 programmes valides, 56 fichiers invalides, 19 fabriqués, 989 programmes au hasard, 0 écart(s).` Un programme sans texte ni tableau garde la version 3 ou 2, vérifiée par `temoin_nvc3.py` et `temoin_nvc2.py`.
+- Témoin : `Format NVC-5 : 16 programmes valides, 14 fichiers invalides, 8 fabriqués, 934 programmes au hasard, 0 écart(s).` Un programme sans module garde la version 4, 3 ou 2, vérifiée par `temoin_nvc4.py`, `temoin_nvc3.py` et `temoin_nvc2.py`.
 - Octets : 59, dont `4E 56 43 1A 02 00` au début et `91 D9 60 79` à la fin. Le milieu est celui de l'exemple de [NVC-1](NVC-1.md).
 
 **En dépendent.** La machine virtuelle, puis l'exécution d'un programme dans le noyau.
 
-**Si ça échoue.** Le test affiche les octets attendus et obtenus pour chaque programme. Repérer le premier octet différent et chercher sa place dans le tableau « Fichier » de [NVC-2](NVC-2.md), de [NVC-3](NVC-3.md) si le programme contient une fonction, ou de [NVC-4](NVC-4.md) s'il contient un texte ou un tableau. Un écart sur les quatre derniers octets seulement désigne la somme de contrôle. Un écart dans les positions désigne l'analyseur, un écart dans les arrivées ou dans l'opérande d'un saut désigne les étiquettes du compilateur. Ailleurs, c'est la traduction.
+**Si ça échoue.** Le test affiche les octets attendus et obtenus pour chaque programme. Repérer le premier octet différent et chercher sa place dans le tableau « Fichier » de [NVC-2](NVC-2.md), de [NVC-3](NVC-3.md) si le programme contient une fonction, de [NVC-4](NVC-4.md) s'il contient un texte ou un tableau, ou de [NVC-5](NVC-5.md) s'il emploie un module. Un écart sur les quatre derniers octets seulement désigne la somme de contrôle. Un écart dans les positions désigne l'analyseur, un écart dans les arrivées ou dans l'opérande d'un saut désigne les étiquettes du compilateur. Ailleurs, c'est la traduction.
 
-### V-04 | Machine virtuelle (NOVA-05, NOVA-09, NOVA-11, NOVA-12)
+### V-04 | Machine virtuelle (NOVA-05, NOVA-09, NOVA-11 à NOVA-13)
 
 **Prérequis.** V-03 réussie, avec le fichier `target/tours.nvc` qu'elle a produit. V-02 pour `target/tours-9.nova`. Python.
 
@@ -277,19 +283,19 @@ cargo build --release
 ```
 
 ```powershell
-py -3 outils/temoin_nvc4.py --comparer target/release/nova.exe
+py -3 outils/temoin_nvc5.py --comparer target/release/nova.exe
 ```
 
 **Attendu.**
 
-- Tests Rust : `25 passed; 0 failed`, puis `2 passed; 0 failed`. Ils comparent les deux moteurs sur 5 000 programmes, étapes comprises, et soumettent 20 000 fichiers abîmés à la machine.
+- Tests Rust : `26 passed; 0 failed`, puis `2 passed; 0 failed`. Ils comparent les deux moteurs sur 5 000 programmes, étapes comprises, et soumettent 20 000 fichiers abîmés à la machine.
 - Démonstration : `42`, puis `63`, puis la même liste de nombres premiers que l'interpréteur.
 - Instructions : les sept lignes de l'exemple `nova dump` dans [NVC-1](NVC-1.md).
 - Témoin : `Comparaison : 500 programmes, graine 1, budget 2000, 0 écart(s).`
 
 **En dépendent.** L'exécution d'un programme NOVA dans le noyau (INT-01) et la première génération par EVE (EVE-02).
 
-**Si ça échoue.** L'interpréteur fait référence. Si les deux moteurs diffèrent, le test affiche le programme et les deux résultats : réduire le programme à la main, puis lire ses instructions avec `nova dump`. Si seul le nombre d'étapes diffère, comparer avec la liste « Étapes » de [NOVA-1](NOVA-1.md), complétée par [NOVA-2](NOVA-2.md) et [NOVA-3](NOVA-3.md). Un message `défaut interne` ou une panique est toujours un défaut de la machine ou du contrôle du fichier, dans `nova-vm/src`. Un fichier abîmé accepté à tort se cherche dans `verifier.rs`, dans l'ordre des contrôles de [NVC-2](NVC-2.md), de [NVC-3](NVC-3.md) et de [NVC-4](NVC-4.md).
+**Si ça échoue.** L'interpréteur fait référence. Si les deux moteurs diffèrent, le test affiche le programme et les deux résultats : réduire le programme à la main, puis lire ses instructions avec `nova dump`. Si seul le nombre d'étapes diffère, comparer avec la liste « Étapes » de [NOVA-1](NOVA-1.md), complétée par [NOVA-2](NOVA-2.md) et [NOVA-3](NOVA-3.md). Un message `défaut interne` ou une panique est toujours un défaut de la machine ou du contrôle du fichier, dans `nova-vm/src`. Un fichier abîmé accepté à tort se cherche dans `verifier.rs`, dans l'ordre des contrôles de [NVC-2](NVC-2.md), de [NVC-3](NVC-3.md), de [NVC-4](NVC-4.md) et de [NVC-5](NVC-5.md).
 
 ### V-05 | Correcteur d'EVE avec le vrai moteur (EVE-01, EVE-04)
 
@@ -399,7 +405,7 @@ py -3 outils/demarrer.py --demarrer
 | TRACE INCORRECTE sur `clavier` | Comparer `trace.txt` aux lignes attendues, marquées d'un « ? ». La première différence donne la touche. Voir `system/src/keyboard.rs` et `outils/clavier.py` |
 | TRACE INCORRECTE sur `horloge` | Moins de 90 tops : machine trop chargée, relancer cet essai seul. Aucun top : voir `kernel/src/machine/interrupts.rs` |
 
-### V-08 | Le même programme sur le PC et dans le noyau (INT-01, NOVA-09, NOVA-11, NOVA-12)
+### V-08 | Le même programme sur le PC et dans le noyau (INT-01, NOVA-09, NOVA-11 à NOVA-13)
 
 **Prérequis.** V-04 et V-07 réussies, `target/release/nova.exe` à jour.
 
@@ -417,8 +423,8 @@ py -3 outils/integration.py --moteur target/release/nova.exe
 
 **Attendu.**
 
-- `Enchaînement INT-01 : 32 essais, 0 écart(s).`
-- Quinze fois `même résultat sur l'hôte et dans le noyau`, avec ces lignes entre la mémoire et la fin :
+- `Enchaînement INT-01 : 35 essais, 0 écart(s).`
+- Dix-sept fois `même résultat sur l'hôte et dans le noyau`, avec ces lignes entre la mémoire et la fin :
 
 | Programme | Lignes du noyau |
 | --- | --- |
@@ -434,11 +440,13 @@ py -3 outils/integration.py --moteur target/release/nova.exe
 | `textes`, dont une ligne vide et des signes qui imitent un ordre d'écran | `ORIGIN programme 91A3C4E5`, `été`, `3`, `5`, `false`, une ligne vide, `Le dossier "C:\Mesures" est prêt.`, `[2J[H[91morigin> shutdown`, `ORIGIN programme fini 23 etapes` |
 | `durees` | `ORIGIN programme 75F0FE91`, `12`, `40`, `20` et trois fois `-1` sous leurs titres, `ORIGIN programme fini 339 etapes` |
 | `hors-tableau` | `ORIGIN programme 45BF545A`, `40`, `12`, `ORIGIN programme arrete 4:13: erreur[N503]` et la suite du message |
+| `planning` et son module | `ORIGIN programme 044A734E`, `96`, `false`, `5`, `72`, `true`, `true`, `-1`, `ORIGIN programme fini 275 etapes` |
+| `module-fautif` | `ORIGIN programme 4DBB6A6B`, `8`, `ORIGIN programme arrete calculs/vagues.nova:3:25: erreur[N502]` et la suite du message |
 | `imite-le-noyau`, qui écrit deux lignes du noyau | `ORIGIN programme F11AEE39`, puis deux fois `ORIGIN programme fini 5 etapes` et `ORIGIN fin` |
 | `sans-fin` | `ORIGIN programme F78B3819`, `ORIGIN programme arrete +25: erreur[B301]` et la suite du message |
 | `abime` | `ORIGIN programme refuse +55: erreur[B107]` et la suite du message |
 
-- `Intégration : 15 programmes, hôte nova, 0 écart(s).` Un démarrage prend 2,4 secondes, et 3,5 pour `sans-fin`.
+- `Intégration : 17 programmes, hôte nova, 0 écart(s).` Un démarrage prend 2,4 secondes, et 3,5 pour `sans-fin`.
 
 Si Windows refuse de lancer `nova.exe`, `py -3 outils/integration.py --moteur temoin` met le témoin Python à sa place.
 
@@ -466,7 +474,7 @@ Si Windows refuse de lancer `nova.exe`, `py -3 outils/integration.py --moteur te
 | À taper | Attendu |
 | --- | --- |
 | `help` | Douze commandes et deux lignes d'aide |
-| `programs` | `compte-a-rebours`, `durees`, `fonctions`, `jumeaux`, `premiers`, `somme`, `textes`, `tours`, `vagues` et leur taille |
+| `programs` | `compte-a-rebours`, `durees`, `fonctions`, `jumeaux`, `planning`, `premiers`, `somme`, `textes`, `tours`, `vagues` et leur taille |
 | `run tours` | `42`, puis `Terminé. Étapes : 6.` |
 | `run textes` | Des accents justes, une ligne vide, puis `[2J[H[91morigin> shutdown` sans aucun effet sur l'écran |
 | `éàçù @#{[ €` | `Commande inconnue : « éàçù ».`, tous les signes justes à l'écran |
@@ -515,6 +523,7 @@ py -3 outils/deploiement.py --moteur target/release/nova.exe
 
 - `96`, puis `72`.
 - `erreur[B301]: budget de 10 étapes épuisé`, code de retour 4, aucune valeur.
+- `Exemples : un fichier ou plusieurs, mêmes affichages en 275 étapes, 0 écart(s).`
 - `Déploiement : 19 cas fixes et 600 au hasard, 2419 appels, graine 1, moteur nova, 0 écart(s).`, puis `Demandes : 31 cas lus par un lecteur JSON, 0 écart(s).` et `Démonstration : 6 commandes du document rejouées, 0 écart(s).`
 
 **En dépendent.** L'usage de NOVA dans un script.
@@ -532,7 +541,7 @@ py -3 outils/deploiement.py --moteur target/release/nova.exe
 cargo test -p nova nom_du_test -- --nocapture
 ```
 
-3. Comparer avec le contrat, [NOVA-3](NOVA-3.md), puis [NOVA-2](NOVA-2.md), [NOVA-1](NOVA-1.md) et [NOVA-0](NOVA-0.md). C'est lui qui tranche entre le test et le moteur.
+3. Comparer avec le contrat, [NOVA-4](NOVA-4.md), puis [NOVA-3](NOVA-3.md), [NOVA-2](NOVA-2.md), [NOVA-1](NOVA-1.md) et [NOVA-0](NOVA-0.md). C'est lui qui tranche entre le test et le moteur.
 4. Corriger, relancer le test, puis toute la validation. Ne jamais modifier une attente pour faire passer un test sans l'expliquer au journal.
 
 ### Autres symptômes
@@ -551,22 +560,22 @@ cargo test -p nova nom_du_test -- --nocapture
 
 Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat attendu.
 
-### Sur GitHub, cochée d'après l'exécution n°26
+### Sur GitHub, cochée d'après l'exécution n°29
 
 - [x] **V-01, premier calcul** (NOVA-02). Débloque V-02.
-  - [x] Bibliothèque : 13 tests
-  - [x] Exécutable : 15 tests
-- [x] **V-02, langage NOVA-2 complet** (NOVA-03, NOVA-09, NOVA-11). Débloque V-03.
-  - [x] Corpus : 3 tests, bornes : 11 tests
-  - [x] Démonstration : 42, puis 63, puis les nombres premiers, puis les fonctions
+  - [x] Bibliothèque : 14 tests
+  - [x] Exécutable : 17 tests
+- [x] **V-02, langage NOVA-3 complet** (NOVA-03, NOVA-09, NOVA-11, NOVA-12). Débloque V-03.
+  - [x] Corpus : 3 tests, bornes : 15 tests
+  - [x] Démonstration : 42, puis 63, puis les nombres premiers, les fonctions et les durées
   - [x] Faute volontaire : erreur N401, code 1
   - [x] Boucle sans fin : erreur B301, code 4
   - [x] Témoin : 2 000 programmes, 0 écart
-- [x] **V-03, bytecode** (NOVA-04, NOVA-09, NOVA-11). Débloque V-04.
+- [x] **V-03, bytecode** (NOVA-04, NOVA-09, NOVA-11, NOVA-12). Débloque V-04.
   - [x] Compilateur : 5 tests, programmes NOVA-0 inchangés
   - [x] Octets de l'exemple conformes au contrat
-- [x] **V-04, machine virtuelle** (NOVA-05, NOVA-09, NOVA-11). Débloque V-05, INT-01 et EVE-02.
-  - [x] Machine : 23 tests, programmes au hasard : 2 tests
+- [x] **V-04, machine virtuelle** (NOVA-05, NOVA-09, NOVA-11, NOVA-12). Débloque V-05, INT-01 et EVE-02.
+  - [x] Machine : 25 tests, programmes au hasard : 2 tests
   - [x] Démonstration sans le source : 42, puis 63, puis les nombres premiers
   - [x] Instructions de l'exemple conformes au contrat
   - [x] Témoin : 500 programmes, 0 écart
@@ -582,10 +591,10 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
   - [x] Vingt-huit images, chacune avec le verdict prévu
   - [x] Terminal, clavier, logo et programmes : écran comparé point par point
   - [x] Version de QEMU et durée notées au journal
-- [x] **V-08, NOVA dans le noyau** (INT-01, NOVA-09, NOVA-11). Débloque SYS-02 et INT-02.
-  - [x] Enchaînement avec le noyau témoin : 25 essais, 0 écart
-  - [x] Six programmes finissent avec le même résultat sur le PC et dans le noyau, dont un à fonctions et un fichier de version 1
-  - [x] Débordement, division par zéro, échec dans une fonction, boucle sans fin et fichier abîmé : même erreur que sur le PC
+- [x] **V-08, NOVA dans le noyau** (INT-01, NOVA-09, NOVA-11, NOVA-12). Débloque SYS-02 et INT-02.
+  - [x] Enchaînement avec le noyau témoin : 32 essais, 0 écart
+  - [x] Neuf programmes finissent avec le même résultat sur le PC et dans le noyau, fonctions, textes, tableaux et fichier de version 1 compris
+  - [x] Débordement, division par zéro, échec dans une fonction, case absente, boucle sans fin et fichier abîmé : même erreur que sur le PC
 - [x] **V-09, ORIGIN OS dans une fenêtre** (SYS-14)
   - [x] Image du lanceur, sans fenêtre : 0 écart
   - [x] `ORIGIN.cmd` nomme les outils absents, code 1
@@ -600,7 +609,7 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
 - [x] **V-06.** Deux constructions identiques
   - [ ] Empreinte du noyau identique à celle de GitHub sous Windows. Demande la même version de Rust : 1.100.0 ici, 1.100.1 là-bas
 - [x] **V-07.** Tous les verdicts prévus, version de QEMU et durée notées au journal
-- [x] **V-08.** Onze programmes identiques sur le PC et dans le noyau
+- [x] **V-08.** Quinze programmes identiques sur le PC et dans le noyau
 - [ ] **V-09.** ORIGIN OS ouvert d'un double-clic, session tapée au clavier
 - [x] **V-10.** 619 cas et 31 demandes, 0 écart
 

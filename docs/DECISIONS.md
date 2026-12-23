@@ -327,3 +327,26 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Dans `nova call`**, qui l'attendait depuis D-032. Un texte est pris tel quel, sans guillemets : tout caractère permis passe, et rien n'est interprété. Un tableau s'écrit comme dans un source. Une fonction qui en reçoit n'a donc pas besoin d'un fichier de données.
 - **Mesuré à la réalisation, NOVA-12.** La machine passe de 10 528 à 10 536 octets, une tâche tient toujours dans 40 Kio. L'exécuteur, commun à toutes les tâches, passe de 21 504 à 30 208 octets. Compter les étapes à chaque instruction ralentissait la machine d'environ 15 % : seules `FILL` et `PRINTT` passent maintenant par ce compte.
 - **À revoir** pour assembler des textes, rendre un tableau, ou avec la récursion.
+
+## D-034 | Adopté le 2026-12-23 | NOVA-4 : des modules locaux, réunis avant la compilation
+
+- **Problème.** Une fonction utile à deux programmes doit être recopiée. Les deux copies finissent par différer.
+- **Choix.** Contrat dans [NOVA-4](NOVA-4.md), format dans [NVC-5](NVC-5.md). La mission d'Anthony fixe les grandes lignes : modules du projet courant, racine explicite, aucun téléchargement, aucun chemin personnel dans le résultat. Le reste relève des choix qu'elle délègue :
+  1. Un programme en plusieurs fichiers se comporte comme un seul fichier. Les bornes portent sur l'ensemble, 65 536 octets compris. La machine et ses contrôles n'ont donc pas à changer.
+  2. Une fonction importée s'appelle avec le nom de son module, `vagues.nombre(30, 4)`. On voit d'où elle vient, et deux modules peuvent employer les mêmes noms.
+  3. Le chemin s'écrit avec des noms NOVA, à partir d'une seule racine. Aucune écriture ne permet de sortir du projet : il n'y a rien à filtrer.
+  4. Un nom doit être celui du disque, majuscules comprises, et ne passe par aucun lien. Un programme qui marche sous Windows marche ainsi sous Linux.
+  5. Un module ne contient que des fonctions. L'importer ne fait donc rien, et l'ordre des imports ne change aucun résultat.
+  6. Les cycles sont refusés dès l'import. Aucune fonction ne pouvant s'appeler elle-même, deux modules qui s'importent n'apporteraient rien.
+- **Dans le bytecode.** La version 5 ajoute, pour chaque fonction, le nom du fichier où elle est écrite. Une erreur dans ORIGIN OS nomme ainsi le bon fichier. Le chemin est celui de l'import, jamais celui du PC.
+- **Dans les outils.** La bibliothèque suit les imports et demande chaque fichier par son nom. Seule la commande `nova` touche au disque.
+- **Écarté.**
+  - Importer les noms des fonctions, sans celui du module. Ajouter une fonction à un module pourrait casser les programmes qui l'emploient.
+  - Un chemin entre guillemets, relatif au fichier. Il faudrait interpréter `..`, les barres et les lettres de disque.
+  - Un numéro de fichier dans chaque entrée de la table des positions : plus gros, pour une information qui ne change jamais au milieu d'une fonction.
+  - Garder la version 4, sans nom de fichier. La ligne 3 de quel module ?
+  - Des modules compilés à part, puis assemblés. Utile pour de gros projets, sans intérêt sous 65 536 octets.
+- **Conséquences.** Toutes les fonctions d'un module sont compilées, même inutilisées. Un programme d'ORIGIN OS reste limité à 4 Kio : un module y a intérêt à rester petit.
+- **Complète** D-031, dont les fonctions restent les mêmes, et D-032 : `nova call` lit aussi un fichier qui importe des modules.
+- **Mesuré à la réalisation.** L'exécuteur passe de 30 208 à 30 720 octets, le noyau ne change pas. `examples/planning.nova` et `examples/vagues.nova` font le même calcul en 275 étapes. Le bytecode du premier a 42 octets de plus, pour nommer le module.
+- **À revoir** pour des fonctions privées, un autre nom à l'import, ou des bibliothèques partagées entre projets.

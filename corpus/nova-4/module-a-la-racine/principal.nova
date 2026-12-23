@@ -1,0 +1,3 @@
+import aire;
+
+print(aire.carre(12));

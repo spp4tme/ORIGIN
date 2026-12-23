@@ -1,0 +1,7 @@
+import mesures;
+
+let mut t = [12, 19, 17];
+print(mesures.premiere(t));
+t[0] = 40;
+print(mesures.premiere(t));
+print(mesures.unite(true));

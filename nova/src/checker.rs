@@ -1,6 +1,6 @@
-//! Étape 4 : noms et types. Vérifie les fonctions puis le programme, dans l'ordre du source,
-//! et complète l'arbre avec le numéro de chaque nom et le type de chaque affichage. Les
-//! cycles et les limites des appels sont contrôlés ensuite, par `calls`.
+//! Étape 4 : noms et types. Vérifie les fonctions de chaque fichier puis le programme, dans
+//! l'ordre du source, et complète l'arbre avec le numéro de chaque nom et le type de chaque
+//! affichage. Les cycles et les limites des appels sont contrôlés ensuite, par `calls`.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -8,8 +8,8 @@ use std::ops::Range;
 use nova_vm::Operator;
 
 use crate::ast::{
-    Access, Binary, Content, Expression, Function, Guarded, Located, Measure, Name, Operation,
-    Parameter, Program, Sign, Simple, Statement, Type,
+    Access, Binary, Content, Expression, Function, Guarded, Located, Measure, Module, Name,
+    Operation, Parameter, Program, Sign, Simple, Statement, Type,
 };
 use crate::diagnostic::{Code, Diagnostic, Position};
 
@@ -18,6 +18,20 @@ use crate::diagnostic::{Code, Diagnostic, Position};
 pub const MAX_VARIABLES: usize = 1_024;
 
 type Checked<T> = Result<T, Diagnostic>;
+
+/// Noms qu'un fichier donne à ses modules et à ses fonctions. Ils sont visibles partout dans ce
+/// fichier, et aucun autre nom ne peut les reprendre.
+#[derive(Default)]
+struct Scope {
+    modules: HashMap<String, Imported>,
+    functions: HashMap<String, Signature>,
+}
+
+struct Imported {
+    /// Rang du module parmi les fichiers.
+    file: usize,
+    import: Position,
+}
 
 /// Ce qu'un appel doit savoir d'une fonction. Son corps n'y est pas : il peut être en faute, ou
 /// pas encore contrôlé.
@@ -45,9 +59,11 @@ enum Origin {
 
 /// Complète l'arbre, ou renvoie la première erreur.
 pub(crate) fn check(program: &mut Program) -> Checked<()> {
-    let signatures = signatures(&program.functions)?;
+    let scopes = scopes(program)?;
     let mut checker = Checker {
-        signatures: &signatures,
+        files: &program.files,
+        scopes: &scopes,
+        file: 0,
         visible: HashMap::new(),
         places: 0,
         local_declarations: 0,
@@ -57,7 +73,7 @@ pub(crate) fn check(program: &mut Program) -> Checked<()> {
     for function in &mut program.functions {
         checker.function(function)?;
     }
-    checker.enter(None);
+    checker.enter(0, None);
     checker.block(&mut program.statements)?;
     program.variables = checker.local_declarations;
     program.arrays = checker.arrays;
@@ -65,29 +81,64 @@ pub(crate) fn check(program: &mut Program) -> Checked<()> {
     Ok(())
 }
 
-fn signatures(functions: &[Function]) -> Checked<HashMap<String, Signature>> {
-    let mut signatures: HashMap<String, Signature> = HashMap::new();
-    for (index, function) in functions.iter().enumerate() {
-        let name = &function.name;
-        if let Some(known) = signatures.get(&name.text) {
-            return Err(taken_by_function(name, known));
+/// Les noms de chaque fichier : ses modules, puis ses fonctions.
+fn scopes(program: &Program) -> Checked<Vec<Scope>> {
+    let mut scopes: Vec<Scope> = Vec::new();
+    let mut functions = program.functions.iter().enumerate().peekable();
+    for (file, Module { imports, .. }) in program.files.iter().enumerate() {
+        let mut scope = Scope::default();
+        for name in imports {
+            scope.check_free(name)?;
+            let imported = Imported {
+                file: usize::from(name.number),
+                import: name.position,
+            };
+            scope.modules.insert(name.text.clone(), imported);
         }
-        let signature = Signature {
-            number: index as u16,
-            parameters: function.parameters.iter().map(|one| one.kind).collect(),
-            result: function.result,
-            definition: name.position,
-        };
-        signatures.insert(name.text.clone(), signature);
+        let is_here = |one: &(usize, &Function)| usize::from(one.1.name.position.file) == file;
+        while let Some((index, function)) = functions.next_if(is_here) {
+            let name = &function.name;
+            scope.check_free(name)?;
+            let signature = Signature {
+                number: index as u16,
+                parameters: function.parameters.iter().map(|one| one.kind).collect(),
+                result: function.result,
+                definition: name.position,
+            };
+            scope.functions.insert(name.text.clone(), signature);
+        }
+        scopes.push(scope);
     }
-    Ok(signatures)
+    Ok(scopes)
+}
+
+impl Scope {
+    /// Refuse un nom déjà pris par un module ou par une fonction, où qu'elle soit dans le
+    /// fichier.
+    fn check_free(&self, name: &Name) -> Checked<()> {
+        let (what, help) = if let Some(module) = self.modules.get(&name.text) {
+            let help = format!("module importé {}", place(module.import));
+            ("d'un module", help)
+        } else if let Some(function) = self.functions.get(&name.text) {
+            let help = format!("fonction définie {}", place(function.definition));
+            ("d'une fonction", help)
+        } else {
+            return Ok(());
+        };
+        let message = format!("« {} » est déjà le nom {what}", name.text);
+        Err(about(name, Code::DuplicateName, message).with_help(help))
+    }
 }
 
 struct Checker<'p, 's> {
-    signatures: &'s HashMap<String, Signature>,
+    files: &'s [Module],
+    /// Un par fichier, dans le même ordre.
+    scopes: &'s [Scope],
+    /// Rang du fichier en cours.
+    file: usize,
     /// Un nom visible ne peut pas être redéclaré : une seule table suffit.
     visible: HashMap<&'p str, Variable>,
-    /// Places déjà réservées dans tout le source.
+    /// Places déjà réservées dans tout le programme.
     places: usize,
     /// Déclarations de la fonction ou du programme en cours.
     local_declarations: usize,
@@ -97,9 +148,14 @@ struct Checker<'p, 's> {
     result: Option<Simple>,
 }
 
-impl<'p> Checker<'p, '_> {
+impl<'p, 's> Checker<'p, 's> {
+    fn scope(&self) -> &'s Scope {
+        &self.scopes[self.file]
+    }
+
     /// Commence une fonction ou le programme, sans aucune variable visible.
-    fn enter(&mut self, result: Option<Simple>) {
+    fn enter(&mut self, file: u16, result: Option<Simple>) {
+        self.file = usize::from(file);
         self.visible.clear();
         self.local_declarations = 0;
         self.result = result;
@@ -115,7 +171,7 @@ impl<'p> Checker<'p, '_> {
             variables,
             ..
         } = function;
-        self.enter(Some(*result));
+        self.enter(name.position.file, Some(*result));
         for Parameter { name, kind } in parameters {
             self.reserve_name(name)?;
             self.declare(name, *kind, Origin::Parameter);
@@ -219,9 +275,7 @@ impl<'p> Checker<'p, '_> {
 
     /// Donne une place à une nouvelle variable, avant de contrôler sa valeur.
     fn reserve_name(&mut self, name: &Name) -> Checked<()> {
-        if let Some(function) = self.signatures.get(&name.text) {
-            return Err(taken_by_function(name, function));
-        }
+        self.scope().check_free(name)?;
         if let Some(variable) = self.visible.get(name.text.as_str()) {
             let message = format!("variable « {} » déjà déclarée", name.text);
             let help = format!("première déclaration {}", place(variable.declaration));
@@ -323,12 +377,19 @@ impl<'p> Checker<'p, '_> {
 
     fn expression(&mut self, expression: &mut Expression) -> Checked<Type> {
         match expression {
-            Expression::Constant { kind, .. } => Ok(Type::Simple(*kind)),
+            Expression::Constant { value, kind, .. } => {
+                if *kind == Simple::Text {
+                    let texts = &self.files[self.file].texts;
+                    *value = i64::from(texts[*value as usize]);
+                }
+                Ok(Type::Simple(*kind))
+            }
             Expression::Variable(name) => Ok(self.resolve(name)?.kind),
             Expression::Call {
+                module,
                 function,
                 arguments,
-            } => self.call(function, arguments),
+            } => self.call(module.as_deref(), function, arguments),
             Expression::Signed {
                 sign,
                 position,
@@ -452,18 +513,61 @@ impl<'p> Checker<'p, '_> {
         }
     }
 
-    /// Type que rend un appel. Le numéro de la fonction est complété au passage.
-    fn call(&mut self, function: &mut Name, arguments: &mut [Located]) -> Checked<Type> {
-        let (name, signatures) = (function.text.as_str(), self.signatures);
-        let Some(signature) = signatures.get(name) else {
-            if self.visible.contains_key(name) {
+    /// Fonction que désigne un appel, avec ou sans le nom d'un module.
+    fn find_function(&self, module: Option<&Name>, function: &Name) -> Checked<&'s Signature> {
+        let (scope, name) = (self.scope(), &function.text);
+        let Some(module) = module else {
+            if let Some(signature) = scope.functions.get(name) {
+                return Ok(signature);
+            }
+            if scope.modules.contains_key(name) {
+                let message = format!("« {name} » est un module, pas une fonction");
+                let help = format!("appelez une de ses fonctions, avec {name}.nom(…)");
+                return Err(about(function, Code::WrongKindOfName, message).with_help(help));
+            }
+            if self.visible.contains_key(name.as_str()) {
                 let message = format!("« {name} » est une variable, pas une fonction");
                 return Err(about(function, Code::WrongKindOfName, message));
             }
             let message = format!("fonction « {name} » inconnue");
-            let help = "les fonctions se définissent au début du source, avec fn";
+            let help = "définissez-la dans ce fichier avec fn, ou importez son module";
             return Err(about(function, Code::UnknownName, message).with_help(help));
         };
+        let Some(imported) = scope.modules.get(&module.text) else {
+            let is_function = scope.functions.contains_key(&module.text);
+            let is_variable = self.visible.contains_key(module.text.as_str());
+            if !is_function && !is_variable {
+                let message = format!("module « {} » inconnu dans ce fichier", module.text);
+                let help = "importez-le au début du fichier, avec import";
+                return Err(about(module, Code::UnknownName, message).with_help(help));
+            }
+            let what = if is_function { "fonction" } else { "variable" };
+            let message = format!("« {} » est une {what}, pas un module", module.text);
+            let error = about(module, Code::WrongKindOfName, message);
+            let is_measure = Measure::ALL.iter().any(|measure| measure.word() == name);
+            return Err(if is_measure {
+                error.with_help(format!("{}.{name} s'écrit sans parenthèses", module.text))
+            } else {
+                error
+            });
+        };
+        let functions = &self.scopes[imported.file].functions;
+        functions.get(name).ok_or_else(|| {
+            let message = format!("aucune fonction « {name} » dans « {} »", module.text);
+            let help = format!("cherchée dans {}", self.files[imported.file].path);
+            about(function, Code::UnknownName, message).with_help(help)
+        })
+    }
+
+    /// Type que rend un appel. Le numéro de la fonction est complété au passage.
+    fn call(
+        &mut self,
+        module: Option<&Name>,
+        function: &mut Name,
+        arguments: &mut [Located],
+    ) -> Checked<Type> {
+        let signature = self.find_function(module, function)?;
+        let name = &function.text;
         let mut kinds = Vec::with_capacity(arguments.len());
         for argument in &mut *arguments {
             kinds.push(self.expression(&mut argument.value)?);
@@ -490,9 +594,14 @@ impl<'p> Checker<'p, '_> {
 
     /// Variable désignée par ce nom, dont le numéro est complété au passage.
     fn resolve(&self, name: &mut Name) -> Checked<&Variable> {
-        if self.signatures.contains_key(&name.text) {
+        if self.scope().functions.contains_key(&name.text) {
             let message = format!("« {} » est une fonction, pas une variable", name.text);
             let help = format!("pour l'appeler, écrivez {}(…)", name.text);
+            return Err(about(name, Code::WrongKindOfName, message).with_help(help));
+        }
+        if self.scope().modules.contains_key(&name.text) {
+            let message = format!("« {} » est un module, pas une variable", name.text);
+            let help = format!("appelez une de ses fonctions, avec {}.nom(…)", name.text);
             return Err(about(name, Code::WrongKindOfName, message).with_help(help));
         }
         let Some(variable) = self.visible.get(name.text.as_str()) else {
@@ -556,13 +665,6 @@ fn combine(operator: Binary, left: Type, right: Type) -> Result<Type, String> {
     })
 }
 
-/// Nom déjà pris par une fonction, où qu'elle soit dans le source.
-fn taken_by_function(name: &Name, function: &Signature) -> Diagnostic {
-    let message = format!("« {} » est déjà le nom d'une fonction", name.text);
-    let help = format!("fonction définie {}", place(function.definition));
-    about(name, Code::DuplicateName, message).with_help(help)
-}
-
 /// Erreur qui porte sur un nom.
 fn about(name: &Name, code: Code, message: String) -> Diagnostic {
     Diagnostic::new(code, name.position, name.text.len() as u32, message)
@@ -573,6 +675,6 @@ fn wrong_type(position: Position, text: &str, message: String) -> Diagnostic {
     Diagnostic::new(Code::WrongType, position, text.len() as u32, message)
 }
 
-fn place(Position { line, column }: Position) -> String {
+fn place(Position { line, column, .. }: Position) -> String {
     format!("ligne {line}, colonne {column}")
 }

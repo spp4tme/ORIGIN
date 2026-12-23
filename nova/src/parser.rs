@@ -4,8 +4,8 @@
 use std::collections::BTreeSet;
 
 use crate::ast::{
-    Access, Binary, Content, Expression, Function, Guarded, Located, Measure, Name, Need,
-    Operation, Parameter, Program, Sign, Simple, Statement, Type,
+    Access, Binary, Content, Expression, File, Function, Guarded, Import, Located, Measure, Name,
+    Need, Operation, Parameter, Sign, Simple, Statement, Type,
 };
 use crate::diagnostic::{Code, Diagnostic, Position};
 use crate::lexer::{Token, TokenKind, unescape};
@@ -43,7 +43,7 @@ const COMPARISONS: &[Binary] = &[
 type Parsed<T> = Result<T, Diagnostic>;
 
 /// `tokens` se termine par `EndOfFile`, comme le garantit `lexer::tokenize`.
-pub(crate) fn parse(tokens: &[Token]) -> Parsed<Program> {
+pub(crate) fn parse(tokens: &[Token]) -> Parsed<File> {
     let texts: BTreeSet<_> = tokens
         .iter()
         .filter_map(|token| match token.kind {
@@ -60,6 +60,10 @@ pub(crate) fn parse(tokens: &[Token]) -> Parsed<Program> {
         loops: 0,
         in_function: false,
     };
+    let mut imports = Vec::new();
+    while parser.accept("import") {
+        imports.push(parser.import()?);
+    }
     let mut functions = Vec::new();
     while parser.accept("fn") {
         functions.push(parser.function()?);
@@ -69,14 +73,12 @@ pub(crate) fn parse(tokens: &[Token]) -> Parsed<Program> {
     while parser.peek().kind != EndOfFile {
         statements.push(parser.statement()?);
     }
-    Ok(Program {
+    Ok(File {
+        imports,
         functions,
         start: (!statements.is_empty()).then_some(next.position),
         statements,
-        variables: 0,
         texts: parser.texts,
-        arrays: Vec::new(),
-        places: 0,
     })
 }
 
@@ -139,6 +141,32 @@ impl<'t> Parser<'t> {
         } else {
             error
         }
+    }
+
+    /// La suite d'un import, après ce mot.
+    fn import(&mut self) -> Parsed<Import> {
+        const HELP: &str = "un module se nomme comme calculs.vagues, à partir de la racine";
+        let name = |parser: &mut Self| {
+            let error = |error: Diagnostic| match error.help {
+                Some(_) => error,
+                None => error.with_help(HELP),
+            };
+            parser.name().map_err(error)
+        };
+        let (mut folders, mut module) = (Vec::new(), name(self)?);
+        while self.accept(".") {
+            folders.push(module);
+            module = name(self)?;
+        }
+        let is_slash = self.peek().kind == Fixed("/");
+        self.expect(";").map_err(|error| {
+            if is_slash {
+                error.with_help("les dossiers se séparent par un point")
+            } else {
+                error
+            }
+        })?;
+        Ok(Import { folders, module })
     }
 
     /// La suite d'une fonction, après le mot `fn`.
@@ -235,7 +263,12 @@ impl<'t> Parser<'t> {
             Fixed(word @ "fn") => (
                 word,
                 "après une instruction ou dans un bloc",
-                "les fonctions s'écrivent au début du source",
+                "les fonctions s'écrivent avant la première instruction",
+            ),
+            Fixed(word @ "import") => (
+                word,
+                "après une fonction, une instruction ou dans un bloc",
+                "les imports s'écrivent au début du fichier",
             ),
             _ => return Ok(()),
         };
@@ -266,7 +299,7 @@ impl<'t> Parser<'t> {
                     self.expect(";")?;
                     return Ok(Statement::Store { name, index, value });
                 }
-                let is_call = self.peek().kind == Fixed("(");
+                let is_call = self.peek().kind == Fixed("(") || self.is_function_of_module();
                 self.expect("=").map_err(|error| {
                     error.with_help(if is_call {
                         "un appel est une valeur, gardez-la dans une variable ou affichez-la"
@@ -503,7 +536,11 @@ impl<'t> Parser<'t> {
             TokenKind::Name(_) => {
                 let name = self.name()?;
                 return if self.peek().kind == Fixed("(") {
-                    self.call(name)
+                    self.call(None, name)
+                } else if self.is_function_of_module() {
+                    self.advance();
+                    let function = self.name()?;
+                    self.call(Some(Box::new(name)), function)
                 } else {
                     Ok(Expression::Variable(name))
                 };
@@ -528,11 +565,20 @@ impl<'t> Parser<'t> {
         })
     }
 
-    fn call(&mut self, function: Name) -> Parsed<Expression> {
+    /// Vrai si un point, un nom et une parenthèse suivent le nom déjà lu.
+    fn is_function_of_module(&self) -> bool {
+        let mut next = self.tokens[self.index..].iter().map(|token| token.kind);
+        next.next() == Some(Fixed("."))
+            && matches!(next.next(), Some(TokenKind::Name(_)))
+            && next.next() == Some(Fixed("("))
+    }
+
+    fn call(&mut self, module: Option<Box<Name>>, function: Name) -> Parsed<Expression> {
         let opening = self.open()?;
         let arguments = self.list(opening, "une virgule ou un opérateur", Self::located)?;
         self.parentheses -= 1;
         Ok(Expression::Call {
+            module,
             function,
             arguments,
         })
@@ -644,6 +690,7 @@ fn unexpected(code: Code, expected: &str, token: Token) -> Diagnostic {
 }
 
 /// Rappelle où s'ouvre ce qui n'est pas refermé.
-fn opened(error: Diagnostic, what: &str, Position { line, column }: Position) -> Diagnostic {
+fn opened(error: Diagnostic, what: &str, opening: Position) -> Diagnostic {
+    let Position { line, column, .. } = opening;
     error.with_help(format!("{what} ligne {line}, colonne {column}"))
 }

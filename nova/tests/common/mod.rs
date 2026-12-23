@@ -54,7 +54,10 @@ pub fn table<const N: usize>(relative: &str) -> Vec<[String; N]> {
 }
 
 /// Corpus du langage, dans l'ordre des versions.
-pub const CORPORA: [&str; 4] = ["nova-0", "nova-1", "nova-2", "nova-3"];
+pub const CORPORA: [&str; 5] = ["nova-0", "nova-1", "nova-2", "nova-3", "nova-4"];
+
+/// Nom du fichier principal dans un cas qui est un dossier.
+pub const MAIN: &str = "principal.nova";
 
 /// Programme du corpus et ce qu'il doit produire.
 pub struct Case {
@@ -62,7 +65,7 @@ pub struct Case {
     pub name: String,
     /// `ok` ou un code d'erreur.
     pub result: String,
-    /// `ligne:colonne`, ou `-`.
+    /// `ligne:colonne`, après le chemin et `:` dans un module, ou `-`.
     pub position: String,
     pub output: String,
 }
@@ -73,8 +76,13 @@ impl Case {
     }
 }
 
+/// Fichier principal d'un cas. Celui du corpus des modules a son propre dossier.
 pub fn program(name: &str) -> PathBuf {
-    project(&format!("corpus/{name}.nova"))
+    if name.starts_with("nova-4/") {
+        project(&format!("corpus/{name}/{MAIN}"))
+    } else {
+        project(&format!("corpus/{name}.nova"))
+    }
 }
 
 /// Nom complet d'un cas. Une table désigne un cas d'un autre corpus par son dossier.
@@ -100,12 +108,12 @@ pub fn cases() -> Vec<Case> {
     };
     for corpus in CORPORA {
         let path = format!("corpus/{corpus}/attendus.tsv");
-        if ["nova-2", "nova-3"].contains(&corpus) {
-            for [name, result, position, output, _steps, _] in table(&path) {
+        if ["nova-0", "nova-1"].contains(&corpus) {
+            for [name, result, position, output, _] in table(&path) {
                 add(corpus, [name, result, position, output]);
             }
         } else {
-            for [name, result, position, output, _] in table(&path) {
+            for [name, result, position, output, _steps, _] in table(&path) {
                 add(corpus, [name, result, position, output]);
             }
         }

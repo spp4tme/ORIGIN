@@ -2,7 +2,7 @@
 
 pub const SIGNATURE: [u8; 4] = *b"NVC\x1A";
 /// Version la plus récente. Les précédentes restent acceptées.
-pub const VERSION: u16 = 4;
+pub const VERSION: u16 = 5;
 
 pub const HEADER_BYTES: usize = 16;
 pub const POSITION_BYTES: usize = 12;
@@ -13,6 +13,8 @@ pub const FUNCTION_BYTES: usize = 12;
 /// Entrée d'un texte, sans ses octets, puis entrée d'un tableau.
 pub const TEXT_BYTES: usize = 4;
 pub const ARRAY_BYTES: usize = 2;
+/// Fichier du source où une fonction est écrite.
+pub const ORIGIN_BYTES: usize = 2;
 pub const CHECKSUM_BYTES: usize = 4;
 
 pub const MAX_CODE_BYTES: usize = 330_752;
@@ -38,6 +40,7 @@ pub const MAX_FILE_BYTES: usize = HEADER_BYTES
     + MAX_TEXTS * TEXT_BYTES
     + MAX_TEXTS_BYTES
     + MAX_ARRAYS * ARRAY_BYTES
+    + MAX_FUNCTIONS * ORIGIN_BYTES
     + CHECKSUM_BYTES;
 
 pub const MAX_STACK: usize = 256;

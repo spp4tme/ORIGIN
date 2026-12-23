@@ -140,7 +140,7 @@ fn refuse(code: Code, position: Position, name: Option<&Name>, message: String) 
     Diagnostic::new(code, position, width, message)
 }
 
-/// Rang, dans le source, de la fonction que ce nom désigne.
+/// Rang, dans le programme, de la fonction que ce nom désigne.
 fn index_of(name: &Name) -> usize {
     usize::from(name.number)
 }
@@ -198,6 +198,7 @@ fn add_expression<'p>(demands: &mut Vec<Demand<'p>>, expression: &'p Expression,
         Expression::Call {
             function,
             arguments,
+            ..
         } => {
             for (index, argument) in arguments.iter().enumerate() {
                 add_expression(demands, &argument.value, waiting + index);

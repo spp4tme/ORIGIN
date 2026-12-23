@@ -1,0 +1,1 @@
+fn chars(t: text) -> int { return t.chars; }

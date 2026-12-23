@@ -20,7 +20,8 @@ from pathlib import Path
 from typing import NamedTuple
 
 import separation
-import temoin_nvc4 as nvc
+import temoin_nvc4 as nvc4
+import temoin_nvc5 as nvc
 
 RACINE = Path(__file__).resolve().parents[1]
 CIBLE_UEFI, CIBLE_CONTROLE = "x86_64-unknown-uefi", "x86_64-pc-windows-msvc"
@@ -38,7 +39,8 @@ ESSAIS = {**dict.fromkeys(("panique", "instruction", "division", "page", "zero",
 DEMONSTRATION = RACINE / "examples" / "demo"
 TACHES = {nom: (DEMONSTRATION / (nom + ".nova")).read_bytes() for nom in ("sans-fin", "bavard", "division", "patience")}
 
-# Programmes des images d'essai, en plus des exemples du dépôt. Les premiers ne finissent jamais.
+# Programmes des images d'essai, en plus des exemples du dépôt. Les premiers ne finissent jamais. Un programme en
+# plusieurs fichiers est un dictionnaire.
 SANS_FIN = {nom: TACHES[nom] for nom in ("sans-fin", "bavard")}
 EPREUVES = {
     "division": TACHES["division"],
@@ -47,6 +49,12 @@ EPREUVES = {
                b"    return part(a) + part(b);\n}\n\nprint(total(5, 4));\nprint(total(5, 0));\n",
     # Deux textes de 256 octets, le plus que contienne une demande au noyau. Le premier prend plusieurs rangées.
     "long": ('print("%s");\nprint("%s");\n' % ("0123456789ABCDEF" * 16, "é" * 128)).encode("utf-8"),
+    # Une erreur dans un module, après un premier résultat. La position nomme ce fichier.
+    "module-fautif": {
+        nvc.PRINCIPAL: b"import calculs.vagues;\n\nprint(vagues.nombre(30, 4));\nprint(vagues.nombre(30, 0));\n",
+        "calculs/vagues.nova": b"// Nombre de vagues, la derni\xc3\xa8re pouvant \xc3\xaatre incompl\xc3\xa8te.\n"
+                               b"fn nombre(postes: int, simultanes: int) -> int {\n"
+                               b"    return (postes - 1) / simultanes + 1;\n}\n"},
     "hors-tableau": b"let t = [12, 40];\nlet mut i = 1;\nwhile true {\n    print(t[i]);\n    i = i - 1;\n}\n",
     # Remplit presque toute la mémoire d'un programme, puis compte ses cases pleines.
     "cases-pleines": b"let t = [1234567890123456789; 1000];\nlet mut i = 0;\nlet mut pleines = 0;\n"
@@ -423,8 +431,10 @@ def eprouver():
 
 def assembler(autres):
     """Exemples du dépôt et autres programmes, compilés, dans l'ordre du dossier de l'image."""
-    exemples = {chemin.stem: chemin.read_bytes() for chemin in (RACINE / "examples").glob("*.nova")}
-    return {nom: nvc.compiler(source) for nom, source in sorted({**exemples, **autres}.items())}
+    fichiers = {chemin.stem: nvc.compiler_fichier(chemin) for chemin in (RACINE / "examples").glob("*.nova")}
+    for nom, source in autres.items():
+        fichiers[nom] = nvc.compiler_projet(source) if isinstance(source, dict) else nvc.compiler(source)
+    return dict(sorted(fichiers.items()))
 
 
 def abimer(fichier):
@@ -434,8 +444,9 @@ def abimer(fichier):
 
 def sans_remplir(fichier):
     """« cases-pleines », qui compte ses cases sans les avoir remplies. Le compilateur ne l'écrirait pas."""
-    remplit = nvc.ins(nvc.PUSH, 1234567890123456789) + nvc.ins(nvc.FILL, 0)
-    passe = nvc.ins(nvc.LOAD, 0) + 3 * nvc.ins(nvc.NOT) + nvc.ins(nvc.STORE, 0) + nvc.ins(nvc.ARRAY, 0)
+    ins = nvc4.ins
+    remplit = ins(nvc4.PUSH, 1234567890123456789) + ins(nvc4.FILL, 0)
+    passe = ins(nvc4.LOAD, 0) + 3 * ins(nvc4.NOT) + ins(nvc4.STORE, 0) + ins(nvc4.ARRAY, 0)
     if len(passe) != len(remplit) or fichier.count(remplit) != 1:
         raise ValueError("le remplissage n'est pas là où il devrait")
     return nvc.resceller(fichier.replace(remplit, passe))

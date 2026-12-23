@@ -1,21 +1,17 @@
 """Témoin NVC-4 : textes et tableaux dans le format .nvc, écrits depuis docs/NVC-4.md seul.
 
 Il prolonge le témoin NVC-3, à qui il confie les fichiers des versions précédentes. Il
-vérifie l'exemple du contrat, le corpus et les bornes, puis peut comparer la commande
-« nova » à lui-même. Python 3.8+, bibliothèque standard.
+vérifie l'exemple du contrat, le corpus et les bornes. temoin_nvc5.py le prolonge et compare
+la commande « nova ». Python 3.8+, bibliothèque standard.
 
   py -3 outils/temoin_nvc4.py
-  py -3 outils/temoin_nvc4.py --comparer target/release/nova.exe --essais 500
 """
 import argparse
 import random
 import re
 import struct
 import sys
-import tempfile
 import zlib
-from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from typing import NamedTuple
 
 import temoin_nova0 as nova0
@@ -153,6 +149,7 @@ class Fichier(NamedTuple):
     fonctions: list
     textes: list  # en octets
     tableaux: list  # (première case, nombre de cases)
+    origines: tuple = ()  # NVC-5 : pour chaque fonction, 0 ou le numéro d'un texte plus un
 
 
 class Controle(nvc3.Controle):
@@ -179,12 +176,12 @@ class Controle(nvc3.Controle):
             exiger(operande < borne, code, ici)
 
 
-def controler(octets):
-    """Pour la version 4 : tailles et somme, textes, tableaux, puis code."""
+def controler(octets, attendue=4):
+    """Pour la version 4 : tailles et somme, textes, tableaux, puis code. La version 5 ajoute une table."""
     exiger(SIGNATURE.startswith(octets[:4]), "B101", 0)
     exiger(len(octets) >= 16, "B104", len(octets))
     version_lue, nombre_arrivees, taille, nombre_positions = struct.unpack_from("<HHII", octets, 4)
-    exiger(version_lue == 4, "B102", 4)
+    exiger(version_lue == attendue, "B102", 4)
     exiger(taille <= CODE_4_MAX, "B106", 8)
     exiger(nombre_positions <= POSITIONS_MAX, "B106", 12)
     apres_code = 16 + taille
@@ -198,7 +195,8 @@ def controler(octets):
     table_textes = nombres + 8 + 12 * nombre_fonctions
     debut_octets = table_textes + 4 * nombre_textes
     table_tableaux = debut_octets + octets_textes
-    fin = table_tableaux + 2 * nombre_tableaux
+    table_fichiers = table_tableaux + 2 * nombre_tableaux
+    fin = table_fichiers + (2 * nombre_fonctions if attendue == 5 else 0)
     exiger(len(octets) >= fin + 4, "B104", len(octets))
     exiger(len(octets) == fin + 4, "B105", fin + 4)
     exiger(struct.unpack_from("<I", octets, fin)[0] == zlib.crc32(octets[:fin]), "B107", fin)
@@ -219,12 +217,15 @@ def controler(octets):
         exiger(precedente <= fin_tableau <= PLACES, "B213", table_tableaux + 2 * numero)
         tableaux.append((precedente, fin_tableau - precedente))
         precedente = fin_tableau
+    origines = struct.unpack("<%dH" % ((fin - table_fichiers) // 2), octets[table_fichiers:fin])
+    for numero, origine in enumerate(origines):
+        exiger(origine <= nombre_textes, "B212", table_fichiers + 2 * numero)
 
     arrivees = list(struct.iter_unpack("<IH", octets[apres_positions:nombres]))
     fonctions = list(struct.iter_unpack("<IHHHH", octets[nombres + 8:table_textes]))
     positions = list(struct.iter_unpack("<III", octets[apres_code:apres_positions]))
     programme = Controle(octets[16:apres_code], positions, arrivees, fonctions, textes, tableaux).parcourir()
-    return Fichier(programme, arrivees, fonctions, textes, tableaux)
+    return Fichier(programme, arrivees, fonctions, textes, tableaux, origines)
 
 
 def est_un_texte(octets, signes):
@@ -268,9 +269,12 @@ class Machine:
                 self.compter()
                 suite = self.suivre(nom, operande, place)
             except Arret as arret:
-                ou = "%d:%d" % tuple(position) if arret.code[0] == "N" else "+%d" % (16 + place)
+                ou = self.situer(place, position) if arret.code[0] == "N" else "+%d" % (16 + place)
                 return arret.code, ou, "".join(self.sortie), self.etapes
             i = i + 1 if suite is None else self.index[suite]
+
+    def situer(self, _, position):
+        return "%d:%d" % tuple(position)
 
     def compter(self, etapes=1):
         """Compte les étapes d'une instruction. Sans assez de budget, elle n'a aucun effet visible."""
@@ -376,8 +380,13 @@ def montrer(octets):
     """Texte de « nova dump » pour un fichier accepté."""
     if version(octets) < 4:
         return nvc3.montrer(octets)
-    fichier, lignes = controler(octets), []
-    titres = {debut: "fonction %d, paramètres : %d" % (numero, parametres)
+    return decrire(controler(octets))
+
+
+def decrire(fichier, annoncer=lambda numero: ""):
+    """`annoncer` complète le titre d'une fonction."""
+    lignes = []
+    titres = {debut: "fonction %d, paramètres : %d%s" % (numero, parametres, annoncer(numero))
               for numero, (debut, _, parametres, _, _) in enumerate(fichier.fonctions)}
     for (place, nom, operande, _), ligne in zip(fichier.programme,
                                                 nvc2.lignes(fichier.programme, fichier.arrivees, NOMS)):
@@ -674,15 +683,16 @@ def verifier():
     return len(ecarts)
 
 
-def muter(alea, octets):
+def muter(alea, octets, contenu=None):
     """Abîme un fichier valide. Le plus souvent, la somme est recalculée pour que le
-    défaut arrive jusqu'au contrôle des tables et du code."""
+    défaut arrive jusqu'au contrôle des tables et du code. `contenu` : pour la version 5."""
     lue, abime, choix = version(octets), bytearray(octets), alea.random()
-    if lue == 4:
-        contenu = controler(octets)
-        programme, tables_finales = contenu.programme, range(len(octets) - 4 - 2 * len(contenu.tableaux)
-                                                             - sum(map(len, contenu.textes))
-                                                             - 4 * len(contenu.textes), len(octets) - 4)
+    if contenu or lue == 4:
+        contenu = contenu or controler(octets)
+        fin = len(octets) - 4
+        programme, tables_finales = contenu.programme, range(
+            fin - 2 * len(contenu.origines) - 2 * len(contenu.tableaux) - sum(map(len, contenu.textes))
+            - 4 * len(contenu.textes), fin)
     else:
         programme, tables_finales = (nvc3.controler(octets) if lue == 3 else nvc2.controler(octets))[0], range(0)
     if tables_finales and choix < 0.35:
@@ -712,70 +722,13 @@ def muter(alea, octets):
     return resceller(bytes(abime)) if alea.random() < 0.7 else bytes(abime)
 
 
-def comparer(binaire, essais, graine, budget):
-    """Compare « nova compile », « exec » et « dump » au témoin, fichiers abîmés compris."""
-    alea, plans = random.Random(graine), []
-    for _ in range(essais):
-        source = alea.choice((nova1, nova2, *[nova3] * 4)).programme_au_hasard(alea)
-        juge = nova3.evaluer(source, budget)
-        plan = [("compile", source, juge[:2] + ("",), None)]
-        if juge[0][:2] in ("ok", "N5", "B3"):
-            octets = compiler(source)
-            plan = [("compile", source, ("ok", "-", ""), octets)]
-            for candidat in (octets, muter(alea, octets), muter(alea, octets)):
-                verdict = executer(candidat, budget)
-                refuse = verdict[0][0] == "B" and verdict[0][1] != "3"
-                plan.append(("exec", candidat, verdict[:3], None))
-                plan.append(("dump", candidat, verdict[:3] if refuse else ("ok", "-", montrer(candidat)), None))
-        plans.append(plan)
-
-    def essayer(numero):
-        source, bytecode = (Path(dossier, "essai-%d.%s" % (numero, fin)) for fin in ("nova", "nvc"))
-        observes = []
-        for action, contenu, attendu, produit in plans[numero]:
-            if action == "compile":
-                source.write_bytes(contenu)
-                obtenu = nova0.lancer(binaire, action, source, bytecode)
-                memes_octets = (bytecode.read_bytes() if bytecode.exists() else None) == produit
-            else:
-                bytecode.write_bytes(contenu)
-                options = ("--budget", budget) if action == "exec" else ()
-                obtenu, memes_octets = nova0.lancer(binaire, action, *options, bytecode), True
-            retour = {"o": 0, "B": 5}.get(attendu[0][0], 1)
-            retour = 4 if attendu[0][:2] in ("N5", "B3") else retour
-            observes.append((action, contenu, attendu + (retour,), obtenu, memes_octets))
-        return observes
-
-    ecarts, comptes = 0, {}
-    with tempfile.TemporaryDirectory() as dossier, ThreadPoolExecutor(4) as ensemble:
-        for numero, observes in enumerate(ensemble.map(essayer, range(essais))):
-            for action, contenu, attendu, obtenu, memes_octets in observes:
-                comptes[attendu[0]] = comptes.get(attendu[0], 0) + 1
-                if obtenu != attendu or not memes_octets:
-                    ecarts += 1
-                    if ecarts <= 5:
-                        print("ÉCART essai %d, graine %d, nova %s" % (numero, graine, action))
-                        print("  donné   %s" % (contenu if action == "compile" else contenu.hex()))
-                        print("  témoin  %r\n  moteur  %r, mêmes octets : %s" % (attendu, obtenu, memes_octets))
-    print("Comparaison : %d programmes, graine %d, budget %d, %d écart(s)." % (essais, graine, budget, ecarts))
-    print("Répartition :", ", ".join("%s %d" % c for c in sorted(comptes.items())))
-    return ecarts
-
-
 def main():
     options = argparse.ArgumentParser(description="Témoin indépendant du format NVC-4.")
     options.add_argument("--ecrire-corpus", action="store_true", help="recrée les tables du corpus")
-    options.add_argument("--comparer", metavar="BINAIRE", help="exécutable nova à éprouver")
-    options.add_argument("--essais", type=int, default=500)
-    options.add_argument("--graine", type=int, default=1)
-    options.add_argument("--budget", type=int, default=2000)
     choix = options.parse_args()
     if choix.ecrire_corpus:
         nvc2.ecrire_tables(CORPUS, tables())
-    ecarts = verifier()
-    if choix.comparer:
-        ecarts += comparer(choix.comparer, choix.essais, choix.graine, choix.budget)
-    return 1 if ecarts else 0
+    return 1 if verifier() else 0
 
 
 if __name__ == "__main__":

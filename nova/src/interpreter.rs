@@ -299,6 +299,7 @@ impl<'p, 'o, W: Write> Interpreter<'p, 'o, W> {
             Expression::Call {
                 function,
                 arguments,
+                ..
             } => self.call(function, arguments),
             Expression::Signed {
                 sign,

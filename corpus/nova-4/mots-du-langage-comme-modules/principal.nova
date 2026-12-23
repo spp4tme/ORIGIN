@@ -1,0 +1,6 @@
+import bytes;
+import text;
+
+let phrase = "été";
+print(bytes.length(phrase.bytes));
+print(text.chars(phrase));

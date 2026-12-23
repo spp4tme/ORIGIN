@@ -1,0 +1,2 @@
+let mot = "a";
+print(mot.bytes());

@@ -22,9 +22,9 @@ pub trait Output {
 
 /// Arrêt avant la fin du programme. Les affichages déjà faits restent acquis.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Stop<E> {
+pub enum Stop<'b, E> {
     Failed {
-        place: Place,
+        place: Place<'b>,
         failure: Failure,
     },
     /// La sortie a refusé une valeur.
@@ -34,7 +34,7 @@ pub enum Stop<E> {
     Broken,
 }
 
-impl<E> fmt::Display for Stop<E> {
+impl<E> fmt::Display for Stop<'_, E> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Stop::Failed { place, failure } => {
@@ -49,17 +49,26 @@ impl<E> fmt::Display for Stop<E> {
 
 /// Endroit signalé par un échec.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Place {
-    /// Opérateur qui n'a pas de résultat, ou indice d'une case qui n'existe pas.
-    Source(Position),
+pub enum Place<'b> {
+    /// Opérateur qui n'a pas de résultat, ou indice d'une case qui n'existe pas. `file` est
+    /// absent si la ligne est dans le fichier principal du source.
+    Source {
+        file: Option<&'b str>,
+        position: Position,
+    },
     /// Octet du fichier où commence l'instruction qui n'a pas pu s'exécuter.
     File(usize),
 }
 
-impl fmt::Display for Place {
+impl fmt::Display for Place<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Place::Source(position) => position.fmt(formatter),
+            Place::Source { file, position } => {
+                if let Some(file) = file {
+                    write!(formatter, "{file}:")?;
+                }
+                position.fmt(formatter)
+            }
             Place::File(offset) => write!(formatter, "+{offset}"),
         }
     }
@@ -113,12 +122,12 @@ impl Machine {
     }
 
     /// Exécute `program` depuis le début, en `budget` étapes au plus.
-    pub fn run<O: Output>(
+    pub fn run<'b, O: Output>(
         &mut self,
-        program: &Program,
+        program: &Program<'b>,
         output: &mut O,
         budget: u64,
-    ) -> Result<(), Stop<O::Error>> {
+    ) -> Result<(), Stop<'b, O::Error>> {
         self.restart();
         loop {
             match self.advance(program, output, budget - self.steps)? {
@@ -130,7 +139,7 @@ impl Machine {
     }
 
     /// Erreur d'un programme en pause qui n'aura pas d'étapes de plus.
-    pub fn exhausted<E>(&self, budget: u64) -> Stop<E> {
+    pub fn exhausted<E>(&self, budget: u64) -> Stop<'static, E> {
         Stop::Failed {
             place: Place::File(HEADER_BYTES + self.place),
             failure: Failure::BudgetExhausted { budget },
@@ -151,12 +160,12 @@ impl Machine {
     /// plus tôt si la sortie est pleine. Plusieurs tranches donnent le même résultat
     /// qu'une seule. Le programme reste le même depuis `restart`, et ne reprend pas après
     /// une erreur.
-    pub fn advance<O: Output>(
+    pub fn advance<'b, O: Output>(
         &mut self,
-        program: &Program,
+        program: &Program<'b>,
         output: &mut O,
         steps: u64,
-    ) -> Result<Progress, Stop<O::Error>> {
+    ) -> Result<Progress, Stop<'b, O::Error>> {
         let end = self.steps.saturating_add(steps);
         loop {
             let place = self.place;
@@ -178,7 +187,10 @@ impl Machine {
                     Failure::UnknownText { .. } | Failure::UnknownArray { .. } => {
                         Some(Place::File(HEADER_BYTES + place))
                     }
-                    _ => program.position(place).map(Place::Source),
+                    _ => program.position(place).map(|position| Place::Source {
+                        file: program.file_at(place),
+                        position,
+                    }),
                 };
                 place.map_or(Stop::Broken, |place| Stop::Failed { place, failure })
             };
@@ -329,13 +341,13 @@ impl Machine {
         true
     }
 
-    fn push<E>(&mut self, value: i64) -> Result<(), Stop<E>> {
+    fn push<E>(&mut self, value: i64) -> Result<(), Stop<'static, E>> {
         *self.stack.get_mut(self.depth).ok_or(Stop::Broken)? = value;
         self.depth += 1;
         Ok(())
     }
 
-    fn pop<E>(&mut self) -> Result<i64, Stop<E>> {
+    fn pop<E>(&mut self) -> Result<i64, Stop<'static, E>> {
         self.depth = self.depth.checked_sub(1).ok_or(Stop::Broken)?;
         self.stack.get(self.depth).copied().ok_or(Stop::Broken)
     }

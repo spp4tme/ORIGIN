@@ -14,8 +14,8 @@ pub const MAX_WORD_CHARS: usize = 64;
 /// `text` n'en sont pas : ils ne désignent un type qu'à la place d'un type.
 #[rustfmt::skip]
 const RESERVED_WORDS: [&str; 16] = [
-    "break", "continue", "else", "false", "fn", "if", "let", "mut", "print", "return", "true", "while",
-    "_", "for", "import", "struct",
+    "break", "continue", "else", "false", "fn", "if", "import", "let", "mut", "print", "return", "true", "while",
+    "_", "for", "struct",
 ];
 
 /// Les plus longs d'abord : `<=` se lit avant `<`.
@@ -85,19 +85,20 @@ impl Token<'_> {
     /// Point d'insertion : colonne qui suit le dernier caractère du jeton.
     pub(crate) fn end(&self) -> Position {
         Position {
-            line: self.position.line,
             column: self.position.column + self.width,
+            ..self.position
         }
     }
 }
 
-/// Étape 1. Le BOM éventuel est retiré, il ne compte pas dans les colonnes.
-pub(crate) fn decode(source: &[u8]) -> Result<&str, Diagnostic> {
+/// Étape 1. Le BOM éventuel est retiré, il ne compte pas dans les colonnes. `file` est le rang
+/// du fichier dans le programme.
+pub(crate) fn decode(source: &[u8], file: u16) -> Result<&str, Diagnostic> {
     if source.len() > MAX_SOURCE_BYTES {
         let message = format!("source de plus de {MAX_SOURCE_BYTES} octets");
         return Err(Diagnostic::new(
             Code::SourceTooLarge,
-            Position::START,
+            Position::start_of(file),
             0,
             message,
         ));
@@ -110,6 +111,7 @@ pub(crate) fn decode(source: &[u8]) -> Result<&str, Diagnostic> {
         without_bom(std::str::from_utf8(&source[..error.valid_up_to()]).unwrap_or_default());
     let last_line = valid.rsplit('\n').next().unwrap_or_default();
     let position = Position {
+        file,
         line: valid.matches('\n').count() as u32 + 1,
         column: last_line.chars().count() as u32 + 1,
     };
@@ -133,10 +135,11 @@ fn without_bom(text: &str) -> &str {
 
 /// Étape 2. La liste se termine toujours par [`TokenKind::EndOfFile`], placé
 /// juste après le dernier jeton.
-pub(crate) fn tokenize(text: &str) -> Result<Vec<Token<'_>>, Diagnostic> {
+pub(crate) fn tokenize(text: &str, file: u16) -> Result<Vec<Token<'_>>, Diagnostic> {
+    let start = Position::start_of(file);
     let mut lexer = Lexer {
         rest: text,
-        position: Position::START,
+        position: start,
     };
     let mut tokens: Vec<Token> = Vec::new();
     loop {
@@ -157,7 +160,7 @@ pub(crate) fn tokenize(text: &str) -> Result<Vec<Token<'_>>, Diagnostic> {
             width: lexer.position.column - position.column,
         });
     }
-    let end = tokens.last().map_or(Position::START, Token::end);
+    let end = tokens.last().map_or(start, Token::end);
     tokens.push(Token {
         kind: TokenKind::EndOfFile,
         position: end,
@@ -189,10 +192,8 @@ impl<'s> Lexer<'s> {
                 _ => return Ok(()),
             };
             self.take(line_end);
-            self.position = Position {
-                line: self.position.line + 1,
-                column: 1,
-            };
+            self.position.line += 1;
+            self.position.column = 1;
         }
     }
 
@@ -355,6 +356,22 @@ fn unexpected_character(c: char, position: Position) -> Diagnostic {
 mod tests {
     use super::*;
 
+    fn tokenize(text: &str) -> Result<Vec<Token<'_>>, Diagnostic> {
+        super::tokenize(text, 0)
+    }
+
+    fn decode(source: &[u8]) -> Result<&str, Diagnostic> {
+        super::decode(source, 0)
+    }
+
+    fn at(line: u32, column: u32) -> Position {
+        Position {
+            line,
+            column,
+            ..Position::START
+        }
+    }
+
     /// Jetons sous la forme employée dans les messages.
     fn described(text: &str) -> Vec<String> {
         let tokens = tokenize(text).expect("jetons valides");
@@ -452,16 +469,13 @@ mod tests {
             positions("let a = 6;\n\tprint(a);\n"),
             positions("let a = 6;\r\n\tprint(a);\r\n")
         );
-        assert_eq!(
-            positions("\tlet\n  abc")[1],
-            (Position { line: 2, column: 3 }, 3)
-        );
+        assert_eq!(positions("\tlet\n  abc")[1], (at(2, 3), 3));
     }
 
     #[test]
     fn end_of_file_sits_right_after_the_last_token() {
         let tokens = tokenize("let\n\n\n").expect("jetons valides");
-        assert_eq!(tokens[1].position, Position { line: 1, column: 4 });
+        assert_eq!(tokens[1].position, at(1, 4));
         assert_eq!(
             tokenize("").expect("source vide")[0].position,
             Position::START

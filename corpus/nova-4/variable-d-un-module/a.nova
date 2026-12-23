@@ -1,0 +1,2 @@
+import b;
+fn f() -> int { let b = 1; return b; }

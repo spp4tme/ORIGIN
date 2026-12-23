@@ -1,0 +1,3 @@
+fn inverse(n: int) -> int {
+    return 100 / n;
+}

@@ -5,10 +5,10 @@
 
 mod common;
 
-use common::engines::{compile, execute, interpret};
-use common::{nova, stderr, temporary, write_temporary};
+use common::engines::{Sources, compile, execute, interpret};
+use common::{MAIN, nova, stderr, temporary, write_temporary};
 use nova::diagnostic::{Diagnostic, Position};
-use nova::{MAX_NESTING, MAX_SOURCE_BYTES, MAX_VARIABLES, analyze};
+use nova::{MAX_MODULES, MAX_NESTING, MAX_PATH_BYTES, MAX_SOURCE_BYTES, MAX_VARIABLES, analyze};
 use nova_vm::format::{MAX_CALLS, MAX_CODE_BYTES_3, MAX_STACK};
 use nova_vm::{DEFAULT_BUDGET, Machine, Program};
 
@@ -25,6 +25,14 @@ fn run(source: &str) -> String {
 
 fn refusal(source: &str) -> Diagnostic {
     analyze(source.as_bytes()).expect_err("refus attendu")
+}
+
+fn at(line: u32, column: u32) -> Position {
+    Position {
+        line,
+        column,
+        ..Position::START
+    }
 }
 
 /// Une variable par ligne : `let v0 = 0;`, `let v1 = 1;`, etc.
@@ -52,10 +60,7 @@ fn variable_count_is_bounded() {
     let full = declarations(MAX_VARIABLES);
     assert_eq!(run(&format!("{full}print(v0 + v1023);")), "1023\n");
     let error = refusal(&declarations(MAX_VARIABLES + 1));
-    let position = Position {
-        line: MAX_VARIABLES as u32 + 1,
-        column: 5,
-    };
+    let position = at(MAX_VARIABLES as u32 + 1, 5);
     assert_eq!((error.code.as_str(), error.position), ("N403", position));
 }
 
@@ -71,10 +76,7 @@ fn declarations_count_even_when_their_block_is_closed() {
     let full = blocks(MAX_VARIABLES);
     assert_eq!(run(&format!("{full}print(1);")), "1\n");
     let error = refusal(&blocks(MAX_VARIABLES + 1));
-    let position = Position {
-        line: MAX_VARIABLES as u32 + 1,
-        column: 15,
-    };
+    let position = at(MAX_VARIABLES as u32 + 1, 15);
     assert_eq!((error.code.as_str(), error.position), ("N403", position));
 }
 
@@ -88,10 +90,7 @@ fn parameters_count_as_declarations() {
         "7\n"
     );
     let error = refusal(&functions(MAX_VARIABLES + 1));
-    let position = Position {
-        line: MAX_VARIABLES as u32 + 1,
-        column: 10,
-    };
+    let position = at(MAX_VARIABLES as u32 + 1, 10);
     assert_eq!((error.code.as_str(), error.position), ("N403", position));
 }
 
@@ -105,10 +104,7 @@ fn calls_in_progress_are_bounded() {
     };
     assert_eq!(run(&chain(MAX_CALLS)), "1\n");
     let error = refusal(&chain(MAX_CALLS + 1));
-    let position = Position {
-        line: 1,
-        column: 24,
-    };
+    let position = at(1, 24);
     assert_eq!((error.code.as_str(), error.position), ("N410", position));
 }
 
@@ -123,10 +119,7 @@ fn waiting_values_are_bounded() {
     };
     assert_eq!(run(&call(MAX_STACK)), "7\n");
     let error = refusal(&call(MAX_STACK + 1));
-    let position = Position {
-        line: 2,
-        column: 9 + 2 * MAX_STACK as u32,
-    };
+    let position = at(2, 9 + 2 * MAX_STACK as u32);
     assert_eq!((error.code.as_str(), error.position), ("N410", position));
 }
 
@@ -249,4 +242,73 @@ fn the_longest_sum_does_not_exhaust_the_stack() {
 fn the_longest_list_of_statements_runs_in_order() {
     let count = MAX_SOURCE_BYTES / "print(7);".len();
     assert_eq!(run(&"print(7);".repeat(count)), "7\n".repeat(count));
+}
+
+/// Chaque module importe le suivant, le plus long chemin possible. Le dernier rend 7.
+#[test]
+fn a_chain_of_modules_is_bounded() {
+    let chain = |count: usize| {
+        let module = |index: usize| {
+            let content = if index == count {
+                "fn f() -> int {return 7;}".to_string()
+            } else {
+                let next = index + 1;
+                format!("import m{next};fn f() -> int {{return m{next}.f();}}")
+            };
+            (format!("m{index}.nova"), content.into_bytes())
+        };
+        let mut sources = Sources::alone(b"import m1;print(1);");
+        sources.0.extend((1..=count).map(module));
+        sources
+    };
+    // Une chaîne d'appels ne peut pas être aussi longue : les fonctions sont contrôlées après.
+    let full = chain(MAX_MODULES).interpret(DEFAULT_BUDGET);
+    assert_eq!((full.result.as_str(), full.position.as_str()), ("ok", "-"));
+    let more = chain(MAX_MODULES + 1).interpret(DEFAULT_BUDGET);
+    assert_eq!(
+        (more.result.as_str(), more.position.as_str()),
+        ("N704", "m64.nova:1:8")
+    );
+}
+
+#[test]
+fn the_path_of_a_module_is_bounded() {
+    let observe = |length: usize| {
+        let folder = "d".repeat(60);
+        let name = "a".repeat(length - 2 * folder.len() - "//.nova".len());
+        let main = format!("import {folder}.{folder}.{name};print({name}.f());");
+        let module = b"fn f() -> int {return 7;}";
+        let path = format!("{folder}/{folder}/{name}.nova");
+        let sources = Sources::new(&[(MAIN, main.as_bytes()), (&path, module)]);
+        sources.interpret(DEFAULT_BUDGET)
+    };
+    assert_eq!(observe(MAX_PATH_BYTES).output, "7\n");
+    let refused = observe(MAX_PATH_BYTES + 1);
+    assert_eq!(
+        (refused.result.as_str(), refused.position.as_str()),
+        ("N704", "1:8")
+    );
+}
+
+/// La limite d'un seul fichier vaut pour tous les fichiers réunis.
+#[test]
+fn the_size_of_all_the_files_is_bounded() {
+    let main = "import a;\nimport b;\nprint(a.f() + b.f());";
+    let function = "fn f() -> int {return 7;}";
+    let observe = |total: usize| {
+        let rest = total - main.len() - 2 * function.len();
+        let padded = function.to_string() + &" ".repeat(rest);
+        Sources::new(&[
+            (MAIN, main.as_bytes()),
+            ("a.nova", padded.as_bytes()),
+            ("b.nova", function.as_bytes()),
+        ])
+        .interpret(DEFAULT_BUDGET)
+    };
+    assert_eq!(observe(MAX_SOURCE_BYTES).output, "14\n");
+    let refused = observe(MAX_SOURCE_BYTES + 1);
+    assert_eq!(
+        (refused.result.as_str(), refused.position.as_str()),
+        ("N704", "2:8")
+    );
 }

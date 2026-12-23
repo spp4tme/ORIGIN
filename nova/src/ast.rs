@@ -8,22 +8,57 @@ use nova_vm::Operator;
 
 use crate::diagnostic::Position;
 
-/// Programme valide. [`analyze`](crate::analyze) est la seule façon d'en obtenir un.
+/// Programme valide. [`Project::analyze`](crate::Project::analyze) est la seule façon d'en
+/// obtenir un.
 #[derive(Clone, Debug)]
 pub struct Program {
-    /// Dans l'ordre du source.
+    /// Le fichier principal, puis les modules dans l'ordre de leur lecture.
+    pub(crate) files: Vec<Module>,
+    /// Dans l'ordre des fichiers, puis du source.
     pub(crate) functions: Vec<Function>,
+    /// Celles du fichier principal, le seul qui puisse en avoir.
     pub(crate) statements: Vec<Statement>,
     /// Emplacement de la première instruction, s'il y en a une.
     pub(crate) start: Option<Position>,
     /// Complété avec les noms : déclarations hors des fonctions, tous blocs confondus.
     pub(crate) variables: usize,
-    /// Textes du source, une seule fois chacun, dans l'ordre de leurs octets.
+    /// Textes de tous les fichiers et chemins des modules qui ont des fonctions, une seule fois
+    /// chacun, dans l'ordre de leurs octets.
     pub(crate) texts: Vec<String>,
     /// Complété avec les types : cases de chaque tableau, parmi celles de tout le programme.
     pub(crate) arrays: Vec<Range<usize>>,
     /// Complété avec les types : places réservées, variables et cases, fonctions comprises.
     pub(crate) places: usize,
+}
+
+/// Ce qu'il reste d'un fichier une fois ses fonctions réunies aux autres.
+#[derive(Clone, Debug)]
+pub(crate) struct Module {
+    /// Chemin dans la racine, comme `calculs/vagues.nova`. Vide pour le fichier principal.
+    pub path: String,
+    /// Nom de chaque module importé.
+    pub imports: Vec<Name>,
+    /// Rang de chacun de ses textes parmi ceux du programme.
+    pub texts: Vec<u16>,
+}
+
+/// Fichier analysé seul, avant de réunir le programme.
+#[derive(Clone, Debug)]
+pub(crate) struct File {
+    pub imports: Vec<Import>,
+    pub functions: Vec<Function>,
+    pub statements: Vec<Statement>,
+    /// Emplacement de la première instruction, s'il y en a une.
+    pub start: Option<Position>,
+    /// Textes du fichier, une seule fois chacun, dans l'ordre de leurs octets.
+    pub texts: Vec<String>,
+}
+
+/// `import calculs.vagues;` a un dossier et un module.
+#[derive(Clone, Debug)]
+pub(crate) struct Import {
+    pub folders: Vec<Name>,
+    pub module: Name,
 }
 
 /// Type d'une valeur qui se copie : celle d'une case, ou celle que rend une fonction.
@@ -118,13 +153,14 @@ pub(crate) struct Guarded {
     pub body: Vec<Statement>,
 }
 
-/// Nom de variable ou de fonction à un endroit du source.
+/// Nom de variable, de fonction ou de module à un endroit du source.
 #[derive(Clone, Debug)]
 pub(crate) struct Name {
     pub text: String,
     pub position: Position,
     /// Complété avec les noms. Pour une variable, rang de sa déclaration dans le programme
-    /// ou dans sa fonction. Pour une fonction, rang dans le source. Les deux partent de 0.
+    /// ou dans sa fonction. Pour une fonction, rang parmi celles de tous les fichiers. Pour un
+    /// module importé, rang de son fichier. Tous partent de 0.
     pub number: u16,
 }
 
@@ -132,13 +168,16 @@ pub(crate) struct Name {
 pub(crate) enum Expression {
     Constant {
         /// `false` vaut 0 et `true` vaut 1, comme dans la machine virtuelle. Un texte vaut son
-        /// rang parmi ceux du programme.
+        /// rang parmi ceux du fichier, puis, une fois les types contrôlés, parmi ceux du
+        /// programme.
         value: i64,
         kind: Simple,
         position: Position,
     },
     Variable(Name),
     Call {
+        /// Devant le nom de la fonction et un point, si elle vient d'un autre fichier.
+        module: Option<Box<Name>>,
         function: Name,
         arguments: Vec<Located>,
     },
@@ -231,6 +270,24 @@ pub(crate) enum Binary {
     /// La partie droite n'est calculée que si la gauche est fausse.
     Or,
     Calculate(Operator),
+}
+
+impl Import {
+    /// Tous les noms, comme `calculs.vagues`.
+    pub(crate) fn written(&self) -> String {
+        self.joined(".")
+    }
+
+    /// Chemin du fichier dans la racine, comme `calculs/vagues.nova`.
+    pub(crate) fn path(&self) -> String {
+        self.joined("/") + ".nova"
+    }
+
+    fn joined(&self, separator: &str) -> String {
+        let names = self.folders.iter().chain([&self.module]);
+        let names: Vec<&str> = names.map(|name| &*name.text).collect();
+        names.join(separator)
+    }
 }
 
 /// Désignation dans un message.

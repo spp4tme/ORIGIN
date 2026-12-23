@@ -116,15 +116,18 @@ class Controle(nova1.Controle):
 
     def programme(self, instructions):
         for fonction in self.fonctions.values():
-            for nom, debut, type_ in fonction.parametres:
-                self.declarer(nom, debut)
-                self.visibles[nom] = (type_, False)
-            self.resultat = fonction.resultat
-            self.bloc(fonction.corps)
-            self.visibles.clear()
-            if not garantit(fonction.corps):
-                raise Erreur("N408", fonction.fermeture)
+            self.corps(fonction)
         self.bloc(instructions)
+
+    def corps(self, fonction):
+        for nom, debut, type_ in fonction.parametres:
+            self.declarer(nom, debut)
+            self.visibles[nom] = (type_, False)
+        self.resultat = fonction.resultat
+        self.bloc(fonction.corps)
+        self.visibles.clear()
+        if not garantit(fonction.corps):
+            raise Erreur("N408", fonction.fermeture)
 
     def declarer(self, nom, debut):
         if nom in self.fonctions:
@@ -144,16 +147,19 @@ class Controle(nova1.Controle):
             raise Erreur("N406", debut)
         return super().lire(nom, debut)
 
-    def appeler(self, nom, debut, arguments):
+    def appeler(self, nom, debut, arguments, *module):
+        fonction = self.trouver(nom, debut, *module)
+        types = [(place, self.type_de(calcul)) for place, calcul in arguments]
+        if len(types) != len(fonction.parametres):
+            raise Erreur("N407", debut)
+        for (place, obtenu), (_, _, attendu) in zip(types, fonction.parametres):
+            self.exiger(attendu, obtenu, place)
+        return fonction.resultat
+
+    def trouver(self, nom, debut):
         if nom not in self.fonctions:
             raise Erreur("N406" if nom in self.visibles else "N401", debut)
-        types = [(place, self.type_de(calcul)) for place, calcul in arguments]
-        parametres = self.fonctions[nom].parametres
-        if len(types) != len(parametres):
-            raise Erreur("N407", debut)
-        for (place, obtenu), (_, _, attendu) in zip(types, parametres):
-            self.exiger(attendu, obtenu, place)
-        return self.fonctions[nom].resultat
+        return self.fonctions[nom]
 
 
 def calculs(instructions):

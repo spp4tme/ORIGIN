@@ -4,10 +4,10 @@ mod common;
 
 use std::ffi::OsStr;
 use std::fs;
-use std::path::Path;
-use std::process::Output;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
 
-use common::{nova, project, stderr, write_temporary};
+use common::{nova, project, stderr, temporary, write_temporary};
 
 fn run_source(name: &str, source: &[u8]) -> Output {
     let path = write_temporary(name, source);
@@ -275,6 +275,154 @@ fn pick(names: [text], i: int) -> text { return names[i]; }
     );
 }
 
+const PLANNING: &str = "import calculs.vagues;\n\nprint(vagues.nombre(30, 4));\n";
+const WAVES: &str = "\
+fn nombre(postes: int, simultanes: int) -> int {
+    return (postes - 1) / simultanes + 1;
+}
+";
+
+/// Écrit ces fichiers dans un dossier de test et rend son chemin.
+fn folder(name: &str, files: &[(&str, &str)]) -> PathBuf {
+    let folder = temporary(name);
+    for (path, content) in files {
+        let path = folder.join(path);
+        fs::create_dir_all(path.parent().expect("dossier")).expect("dossier de test");
+        fs::write(path, content).expect("écriture d'un fichier de test");
+    }
+    folder
+}
+
+/// Le dossier, ses espaces et ses accents ne laissent aucune trace dans le bytecode.
+#[test]
+fn modules_are_found_beside_the_program() {
+    let files = [("planning.nova", PLANNING), ("calculs/vagues.nova", WAVES)];
+    let compiled = ["modules-a", "modules à espaces"].map(|name| {
+        let folder = folder(name, &files);
+        let main = folder.join("planning.nova");
+        let output = nova(&["run".as_ref(), main.as_os_str()]);
+        assert_eq!(
+            (stderr(&output).as_str(), output.status.code()),
+            ("", Some(0))
+        );
+        assert_eq!(output.stdout, b"8\n");
+        let target = folder.join("planning.nvc");
+        let output = nova(&["compile".as_ref(), main.as_os_str(), target.as_os_str()]);
+        assert_eq!(
+            (stderr(&output).as_str(), output.status.code()),
+            ("", Some(0))
+        );
+        fs::read(target).expect("fichier produit")
+    });
+    assert_eq!(compiled[0], compiled[1]);
+    let text = String::from_utf8_lossy(&compiled[0]);
+    assert!(text.contains("calculs/vagues.nova") && !text.contains("planning"));
+
+    // Le dossier courant convient aussi.
+    let output = Command::new(env!("CARGO_BIN_EXE_nova"))
+        .args(["run", "planning.nova"])
+        .current_dir(temporary("modules-a"))
+        .output()
+        .expect("l'exécutable nova doit démarrer");
+    assert_eq!(
+        (stderr(&output).as_str(), &output.stdout[..]),
+        ("", &b"8\n"[..])
+    );
+}
+
+#[test]
+fn another_root_can_be_given() {
+    let files = [
+        ("essais/planning.nova", PLANNING),
+        ("calculs/vagues.nova", WAVES),
+    ];
+    let root = folder("racine", &files);
+    let main = root.join("essais/planning.nova");
+    let alone = nova(&["run".as_ref(), main.as_os_str()]);
+    let message = stderr(&alone);
+    assert!(
+        message.contains("planning.nova:1:8: erreur[N701]: "),
+        "{message}"
+    );
+    assert_eq!(
+        (&alone.stdout[..], alone.status.code()),
+        (&b""[..], Some(1))
+    );
+    let options = [
+        "--budget".as_ref(),
+        "12".as_ref(),
+        "--root".as_ref(),
+        root.as_os_str(),
+    ];
+    let arguments = [&["run".as_ref()], &options[..], &[main.as_os_str()]].concat();
+    let output = nova(&arguments);
+    assert_eq!(
+        (stderr(&output).as_str(), &output.stdout[..]),
+        ("", &b"8\n"[..])
+    );
+}
+
+/// Un lien pourrait mener hors du projet.
+#[test]
+fn a_link_is_not_a_module() {
+    let outside = folder("ailleurs", &[("vagues.nova", WAVES)]);
+    let root = folder("avec-un-lien", &[("planning.nova", PLANNING)]);
+    let link = root.join("calculs");
+    if !link.exists() {
+        link_folder(&outside, &link);
+    }
+    assert!(
+        link.join("vagues.nova").is_file(),
+        "le lien mène au fichier"
+    );
+    let output = nova(&["run".as_ref(), root.join("planning.nova").as_os_str()]);
+    let message = stderr(&output);
+    assert!(
+        message.contains("planning.nova:1:8: erreur[N701]: "),
+        "{message}"
+    );
+    assert!(message.contains("est un lien"), "{message}");
+}
+
+#[cfg(unix)]
+fn link_folder(target: &Path, link: &Path) {
+    std::os::unix::fs::symlink(target, link).expect("lien de test");
+}
+
+/// Une jonction, qui ne demande aucun droit particulier.
+#[cfg(windows)]
+fn link_folder(target: &Path, link: &Path) {
+    let output = Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .args([link, target])
+        .output()
+        .expect("mklink");
+    assert!(output.status.success(), "{output:?}");
+}
+
+/// `nova call` calcule une fonction du fichier donné, qui peut employer ses modules.
+#[test]
+fn a_call_reaches_the_modules_of_its_file() {
+    let source = "import calculs.vagues;\n\n\
+                  fn duree(postes: int, simultanes: int, minutes: int) -> int {\n    \
+                  return vagues.nombre(postes, simultanes) * minutes;\n}\n";
+    let files = [("duree.nova", source), ("calculs/vagues.nova", WAVES)];
+    let library = folder("bibliotheque", &files).join("duree.nova");
+    let output = call_in(&library, &["duree", "30", "4", "12"]);
+    assert_eq!(
+        (stderr(&output).as_str(), &output.stdout[..]),
+        ("", &b"96\n"[..])
+    );
+    let output = call_in(&library, &["nombre", "30", "4"]);
+    let message = stderr(&output);
+    assert!(message.contains("nova: erreur[N602]: "), "{message}");
+    let mut arguments = vec!["call".as_ref(), "--json".as_ref(), library.as_os_str()];
+    arguments.extend(["duree", "30", "0", "12"].map(AsRef::<OsStr>::as_ref));
+    let answer = String::from_utf8(nova(&arguments).stdout).expect("JSON en UTF-8");
+    let expected = "\"code\":\"N502\",\"file\":\"calculs/vagues.nova\",\"line\":2,\"column\":25,";
+    assert!(answer.contains(expected), "{answer}");
+}
+
 #[test]
 fn unknown_variable_is_shown_with_its_line() {
     let output = run_source("inconnue.nova", b"let tours = 6;\nprint(tour * 7);\n");
@@ -362,10 +510,14 @@ fn wrong_usage_is_explained_on_stderr() {
         &["call", "a.nova"],
         &["call", "--budget", "5", "a.nova"],
         &["call", "--rapide", "a.nova", "f"],
+        &["compile", "--budget", "5", "a.nova", "a.nvc"],
+        &["exec", "--root", ".", "a.nvc"],
+        &["run", "a.nova", "--root", "."],
+        &["run", "--root"],
     ] {
         let output = nova(arguments);
         assert!(
-            stderr(&output).contains("nova run [--budget <étapes>] <fichier.nova>"),
+            stderr(&output).contains("nova run [options] <fichier.nova>"),
             "{arguments:?}"
         );
         assert_eq!(output.stdout, b"", "{arguments:?}");
@@ -376,7 +528,7 @@ fn wrong_usage_is_explained_on_stderr() {
 #[test]
 fn help_and_version_go_to_stdout() {
     for (argument, expected) in [
-        ("--help", "nova run [--budget <étapes>] <fichier.nova>"),
+        ("--help", "nova run [options] <fichier.nova>"),
         ("--version", "nova 0."),
     ] {
         let output = nova(&[argument]);

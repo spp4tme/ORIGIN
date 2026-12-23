@@ -1,5 +1,5 @@
 //! Format `.nvc` et machine virtuelle de NOVA. Les contrats sont `docs/NVC-1.md` à
-//! `docs/NVC-4.md`, un par version du format.
+//! `docs/NVC-5.md`, un par version du format.
 //!
 //! Ce paquet entre tel quel dans le noyau. Il n'utilise donc ni bibliothèque
 //! standard, ni allocation, ni fichier, ni terminal : l'appelant fournit les

@@ -567,3 +567,20 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - **À l'usage.** PowerShell 5.1 retire les guillemets d'un tableau de textes donné à `nova call`. Le message d'erreur le dit maintenant, et [APPEL](APPEL.md) donne l'écriture qui marche.
 - Les comparaisons au moteur quittent `temoin_nova2.py` et `temoin_nvc3.py` pour les témoins qui les prolongent.
 - **Reste** : envoi et lecture de GitHub.
+
+### 2026-12-23 01:26 UTC | S02 | NOVA-12 validé, NOVA-13 commencé
+
+- [Exécution n°29](https://github.com/spp4tme/ORIGIN/actions/runs/51216989331) du commit `256fffc` : RÉUSSIE. Windows et Linux, 28 images, 15 programmes INT-01, 0 écart. NOVA-12 passe à `VALIDE`.
+- NOVA-13 : contrats [NOVA-4](NOVA-4.md) et [NVC-5](NVC-5.md) écrits, choix dans D-034. Aucun code.
+- **Prochain geste.** `outils/temoin_nova4.py` et `corpus/nova-4/`, un dossier par cas.
+
+### 2026-12-23 01:51 UTC | S02 | NOVA-13, modules dans les moteurs, les outils et le noyau
+
+- Témoins `temoin_nova4.py` et `temoin_nvc5.py` écrits avant le code Rust, avec `corpus/nova-4/` (73 cas) et `corpus/nvc-5/` (38 fichiers).
+- `nova-vm` : version 5, une erreur nomme son module. `nova` : `nova/src/project.rs` suit les imports sans lire le disque, `nova/src/disk.rs` lit les fichiers. Option `--root` pour `run`, `compile` et `call`. L'erreur JSON de `nova call` gagne la clé `file`.
+- Tests Rust de l'hôte : 144 réussis, 0 échec. `cargo fmt --check` et clippy (hôte, `kernel`, `runner`) : rien à signaler.
+- QEMU, PC-B : `demarrer.py --demarrer` 28 images, `integration.py --moteur` 17 programmes, `ouvrir.py --essai` images de 10 et 14 programmes, 0 écart partout. Une division par zéro dans un module s'affiche `calculs/vagues.nova:3:25` dans le noyau.
+- Exemple `examples/planning.nova` : mêmes affichages que `examples/vagues.nova`, 275 étapes chacun. Exécuteur : 30 720 octets, noyau inchangé.
+- Les comparaisons au moteur quittent `temoin_nova3.py` et `temoin_nvc4.py` pour les deux nouveaux témoins.
+- Avec le binaire final : `temoin_nova4.py --comparer` 2 000 programmes, `temoin_nvc5.py --comparer` 500, `eve/banc.py --moteur`, 0 écart. `deploiement.py --moteur` a d'abord signalé deux écarts, dus à son attente : avec 274 étapes, la dernière valeur ne s'affiche pas encore. Attente corrigée, moteur inchangé.
+- **Reste** : lire l'exécution GitHub, puis `VALIDE`, puis le bilan NOVA-06.

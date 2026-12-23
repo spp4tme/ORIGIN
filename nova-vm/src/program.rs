@@ -6,8 +6,8 @@ use core::iter;
 use crate::format::{
     ARRAY_BYTES, CHECKSUM_BYTES, COUNT_BYTES, FUNCTION_BYTES, HEADER_BYTES, MAX_ARRAYS,
     MAX_CODE_BYTES, MAX_CODE_BYTES_3, MAX_FUNCTIONS, MAX_POSITIONS, MAX_POSITIONS_1, MAX_TEXTS,
-    MAX_TEXTS_BYTES, POSITION_BYTES, SIGNATURE, TARGET_BYTES, TEXT_BYTES, VERSION, checksum,
-    read_u16, read_u32,
+    MAX_TEXTS_BYTES, ORIGIN_BYTES, POSITION_BYTES, SIGNATURE, TARGET_BYTES, TEXT_BYTES, VERSION,
+    checksum, read_u16, read_u32,
 };
 use crate::tables::{Arrays, Texts};
 use crate::verifier::verify;
@@ -110,6 +110,9 @@ pub struct Program<'b> {
     functions_start: usize,
     pub(crate) texts: Texts<'b>,
     pub(crate) arrays: Arrays<'b>,
+    /// Pour chaque fonction, 0 si elle est dans le fichier principal, sinon le numéro du texte
+    /// qui nomme son fichier, plus un. Vide avant la version 5.
+    origins: &'b [u8],
     fingerprint: u32,
 }
 
@@ -198,16 +201,18 @@ impl<'b> Program<'b> {
         let texts_end = functions_end + counts[1] * TEXT_BYTES;
         let text_bytes_end = texts_end + counts[2];
         let arrays_end = text_bytes_end + counts[3] * ARRAY_BYTES;
-        let file_end = arrays_end + CHECKSUM_BYTES;
+        let origin_count = if version < 5 { 0 } else { counts[0] };
+        let origins_end = arrays_end + origin_count * ORIGIN_BYTES;
+        let file_end = origins_end + CHECKSUM_BYTES;
         if file.len() < file_end {
             return refuse(Fault::Truncated, file.len());
         }
         if file.len() > file_end {
             return refuse(Fault::TrailingBytes, file_end);
         }
-        let fingerprint = checksum(&file[..arrays_end]);
-        if read_u32(file, arrays_end) != fingerprint {
-            return refuse(Fault::WrongChecksum, arrays_end);
+        let fingerprint = checksum(&file[..origins_end]);
+        if read_u32(file, origins_end) != fingerprint {
+            return refuse(Fault::WrongChecksum, origins_end);
         }
         let texts = Texts {
             entries: &file[functions_end..texts_end],
@@ -225,6 +230,11 @@ impl<'b> Program<'b> {
         if let Some(number) = arrays.first_fault() {
             return refuse(Fault::WrongArray, text_bytes_end + number * ARRAY_BYTES);
         }
+        for origin in (arrays_end..origins_end).step_by(ORIGIN_BYTES) {
+            if usize::from(read_u16(file, origin)) > texts.count() {
+                return refuse(Fault::WrongText, origin);
+            }
+        }
         let program = Program {
             code: &file[HEADER_BYTES..code_end],
             positions: &file[code_end..positions_end],
@@ -233,6 +243,7 @@ impl<'b> Program<'b> {
             functions_start,
             texts,
             arrays,
+            origins: &file[arrays_end..origins_end],
             fingerprint,
         };
         verify(&program, version)?;
@@ -255,11 +266,13 @@ impl<'b> Program<'b> {
                 position: None,
                 target: None,
                 function: None,
+                file: None,
                 text: None,
                 cells: None,
             };
             if let Some(function) = self.function(functions).filter(|one| one.start == place) {
                 placed.function = Some((functions, function.parameters));
+                placed.file = self.file_of(functions);
                 functions += 1;
             }
             if instruction.can_fail() {
@@ -309,6 +322,22 @@ impl<'b> Program<'b> {
             calls: field(8),
             values: field(10),
         })
+    }
+
+    /// Fichier où est écrite cette fonction, si ce n'est pas le fichier principal.
+    fn file_of(&self, number: u16) -> Option<&'b str> {
+        let start = usize::from(number) * ORIGIN_BYTES;
+        let origin = self.origins.get(start..start + ORIGIN_BYTES)?;
+        let text = usize::from(read_u16(origin, 0)).checked_sub(1)?;
+        self.texts.get(text)?.as_str()
+    }
+
+    /// Fichier où est écrit le code de cet endroit, si ce n'est pas le fichier principal. Les
+    /// fonctions sont parcourues une seule fois : le programme vient d'échouer.
+    pub(crate) fn file_at(&self, place: usize) -> Option<&'b str> {
+        let is_before = |number: &u16| self.function(*number).is_some_and(|one| one.start <= place);
+        let number = (0..).take_while(is_before).last()?;
+        self.file_of(number)
     }
 
     /// Arrivée qui porte ce numéro.
@@ -377,6 +406,8 @@ pub struct Placed<'b> {
     pub target: Option<usize>,
     /// Numéro et paramètres de la fonction qui commence ici.
     pub function: Option<(u16, usize)>,
+    /// Fichier où elle est écrite, si c'est un module.
+    pub file: Option<&'b str>,
     /// Texte désigné par l'instruction, ou nombre de cases du tableau qu'elle désigne.
     pub text: Option<&'b str>,
     pub cells: Option<usize>,
@@ -385,7 +416,11 @@ pub struct Placed<'b> {
 impl fmt::Display for Placed<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         if let Some((number, parameters)) = self.function {
-            writeln!(formatter, "fonction {number}, paramètres : {parameters}")?;
+            write!(formatter, "fonction {number}, paramètres : {parameters}")?;
+            if let Some(file) = self.file {
+                write!(formatter, ", fichier : {file}")?;
+            }
+            formatter.write_char('\n')?;
         }
         write!(formatter, "+{}\t{}", self.offset, self.instruction.name())?;
         match (self.instruction, self.target, self.instruction.number()) {

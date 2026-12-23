@@ -570,7 +570,11 @@ class Hasard:
         return "".join(self.instruction(0, False) for _ in range(self.alea.randint(1, 7)))
 
     def programme(self):
-        alea, texte = self.alea, self.texte()
+        return self.abimer(self.texte())
+
+    def abimer(self, texte):
+        """Glisse parfois une faute, ou des fins de ligne Windows."""
+        alea = self.alea
         if alea.random() < 0.3:
             for _ in range(alea.randint(1, 2)):
                 i = alea.randint(0, len(texte))
