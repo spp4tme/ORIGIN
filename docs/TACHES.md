@@ -18,7 +18,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | EVE-04 | VALIDE | EVE-01, NOVA-09 | Exercices à conditions et à boucles, avec candidats de contrôle | oui | - | oui | oui |
 | EVE-02 | ATTENTE | EVE-04, NOVA-05 | Première génération locale isolée et résultats de référence | non | non | non | non |
 | EVE-03 | ATTENTE | EVE-02 | Expérience d’adaptation avec comparaison indépendante | non | non | non | non |
-| INT-03 | A_VALIDER | INT-01, EVE-01 | Fragment d'EVE mené du fichier d'échange au noyau, à blanc avec le témoin de la somme | oui | - | oui | oui |
+| INT-03 | VALIDE | INT-01, EVE-01 | Fragment d'EVE mené du fichier d'échange au noyau, à blanc avec le témoin de la somme | oui | - | oui | oui |
 | INT-02 | ATTENTE | INT-03, EVE-02 | Candidat réellement généré puis exécuté et contrôlé dans la VM | non | non | non | non |
 | NOVA-08 | VALIDE | NOVA-01 | Proposition de contrat NOVA-1 (types, conditions, boucles) éprouvée par un témoin | oui | - | oui | oui |
 | NOVA-09 | VALIDE | NOVA-08, NOVA-05 | Interpréteur, compilateur, format et machine virtuelle pour NOVA-1 | oui | oui | oui | oui |
@@ -209,7 +209,7 @@ Demande d'Anthony. Dans cet ordre, chaque lot utilisable seul. Un lot qui attend
 
 **Fichiers visés.** `outils/epreuve_eve.py`, `docs/EPREUVE-EVE.md`, `.github/workflows/validation.yml`. Rien dans `eve/`, `evolution/` ni `studio/`. Le noyau et le moteur ne changent pas.
 
-**État.** À valider. Développé et testé sur PC-B avec le vrai noyau, l'exécution de GitHub reste à lire. Preuves au [journal](JOURNAL.md), entrée INT-03.
+**État.** Validé le 23 décembre 2026 sur PC-B et par l'[exécution n°40](https://github.com/spp4tme/ORIGIN/actions/runs/51405456014) : témoin de la somme et plus long fragment admis, sept démarrages dans QEMU, 0 écart. Le témoin déposé par l'autre copie passe aussi, sur PC-B. Aucune génération n'est prouvée. Preuves au [journal](JOURNAL.md), entrées INT-03.
 
 **Ensuite, pour INT-02.** L'autre copie dépose ses exports dans `$HOME\ORIGIN-EVE\target\eve\export` : `reference.json` et `variante.json`, ou `candidat.json`. Les rejouer :
 

@@ -9,10 +9,10 @@ GitHub exécute ces fiches à chaque envoi de code (D-018), sauf le vrai clavier
 | V-06, image du noyau | Réussi | Réussi | Réussi | Réussi |
 | V-07, démarrages et essais du noyau | - | Réussi, QEMU 8.2.2 | Réussi, QEMU 11.2.0 | Réussi, QEMU 11.2.0 |
 | V-08, NOVA dans le noyau | - | Réussi | Réussi avec le témoin | Réussi |
-| V-17, un fragment d'EVE dans le noyau | Outil seul | NON TESTÉ | NON TESTÉ | Réussi |
+| V-17, un fragment d'EVE dans le noyau | Réussi, outil seulement | Réussi | NON TESTÉ | Réussi |
 | V-09, ORIGIN OS dans une fenêtre | Outils absents nommés | Réussi, sans fenêtre | Réussi, sauf un vrai clavier | Réussi, sauf un vrai clavier |
 
-Dernier résultat lu : [exécution n°39](https://github.com/spp4tme/ORIGIN/actions/runs/51290478197), 2026-12-23. Pour connaître le plus récent :
+Dernier résultat lu : [exécution n°40](https://github.com/spp4tme/ORIGIN/actions/runs/51405456014), 2026-12-23. Pour connaître le plus récent :
 
 ```powershell
 py -3 outils/validation.py
@@ -718,7 +718,7 @@ cargo test -p nova nom_du_test -- --nocapture
 
 Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat attendu.
 
-### Sur GitHub, cochée d'après l'exécution n°39
+### Sur GitHub, cochée d'après l'exécution n°40
 
 - [x] **V-01, premier calcul** (NOVA-02). Débloque V-02.
   - [x] Bibliothèque : 14 tests
@@ -770,6 +770,9 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
   - [x] 5 tests, dont tout le corpus avec cinq budgets
 - [x] **V-16, dossier de démonstration** (DEMO-02)
   - [x] 7 commandes du guide et 3 changements joués dans une copie, 0 écart
+- [x] **V-17, fragment d'EVE dans le noyau** (INT-03). Débloque INT-02.
+  - [x] Outil sous Windows : 129 situations, 0 écart
+  - [x] Témoin de la somme et plus long fragment admis sous Linux : 7 démarrages, 0 écart
 
 ### Sur PC-B, à domicile
 

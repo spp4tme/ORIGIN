@@ -696,3 +696,10 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - `py -3 outils/integration.py` : 35 essais, 0 écart. Avec `--moteur target/release/nova.exe` : 17 programmes, 0 écart. `cargo test` n'a pas été relancé, le Rust ne change pas.
 - NON TESTÉ : un fragment réellement généré. V-09 au vrai clavier et le dossier sur un second PC le restent aussi.
 - Prochain geste : lire l'exécution de GitHub sur ce commit, V-17 comprise.
+
+### 2026-12-23 18:27 UTC | S02 | INT-03 validé
+
+- [Exécution n°40](https://github.com/spp4tme/ORIGIN/actions/runs/51405456014) du commit `fe9999c` : RÉUSSIE sous Windows et Linux. Dans le travail Linux, V-17 démarre le témoin de la somme et le plus long fragment admis : sept images neuves, 0 écart. INT-03 passe à `VALIDE`.
+- À 18:26 UTC, une lecture des quatre noms d'exports convenus. L'autre copie a déposé `temoin.json`, empreinte `21567540`, mais ni `reference.json`, ni `variante.json`, ni `candidat.json`. Rejoué sur PC-B avec `--export` : `0`, `1`, `10` et `5050` sur le PC et dans quatre images neuves, 0 écart, code 0. Son fragment a la même empreinte que le témoin inclus dans l'outil. Les deux moitiés du passage se rejoignent, avec un fragment écrit à la main.
+- INT-02, EVE-02 et EVO-01 restent en `ATTENTE` : aucune génération n'est prouvée.
+- Prochain geste : rejouer les exports d'EVE quand ils existent, avec la commande donnée sous INT-03 dans [TACHES](TACHES.md).
