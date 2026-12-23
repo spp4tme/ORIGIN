@@ -189,6 +189,9 @@ Sur une machine qui en a le droit, donc pas PC-A. Les commandes complètes sont 
 | `cargo run -q -p nova -- call examples/calculs/durees.nova moyenne "[12, 19, 17, 40, 12]"` | `20` |
 | `cargo run -q -p nova -- test examples/calculs/deploiement.test` | Une ligne par cas, puis `23 cas réussis en 643 étapes.` |
 | `cargo run -q -p nova -- test examples/calculs/durees.test` | Une ligne par cas, puis `11 cas réussis en 587 étapes.` |
+| `cargo run -q -p nova -- test examples/calculs/maintenance.test` | Une ligne par cas, puis `15 cas réussis en 1070 étapes.` |
+| `py -3 examples/maintenance/simuler.py` | Trois sites, dont un dépassement de 6 min avec 5 postes à la fois conseillés. Code 1, car deux sites ne tiennent pas |
+| `py -3 outils/maintenance.py --moteur target/release/nova.exe` | Tableau du contrat, 15 tableaux refusés, 60 sites au hasard, 0 écart |
 | `py -3 outils/deploiement.py --moteur target/release/nova.exe` | Les mêmes 619 cas avec `nova call --json`, 31 demandes, puis les 6 commandes de [la démonstration](DEMOS.md), 0 écart |
 | `cargo run -q -p nova -- run --budget 38 examples/compte-a-rebours.nova` | `3`, `2`, `1`, puis `erreur[B301]` en `2:1`, code 4. Avec 39 étapes, aucune erreur |
 | `py -3 outils/image.py --construire` | `deux constructions comparées, 0 écart(s)` |

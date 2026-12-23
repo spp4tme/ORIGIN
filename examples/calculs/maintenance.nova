@@ -1,0 +1,38 @@
+// Fenêtre de maintenance d'un site : ses postes sont mis à jour par vagues, et tout doit finir
+// dans un créneau. Durées en minutes entières. Les vagues sont comptées par deploiement.nova.
+//
+//   nova call examples/calculs/maintenance.nova marge 30 4 12 90
+import deploiement;
+
+// Plus grande valeur acceptée. Aucune durée ne dépasse alors 64 bits.
+fn limite() -> int {
+    return 100000;
+}
+
+fn convient(valeur: int) -> bool {
+    return valeur >= 1 && valeur <= limite();
+}
+
+// Ce que vaut un plan, en un mot :
+//   invalide     une valeur n'est pas entre 1 et la limite
+//   tient        tout finit dans le créneau, égalité comprise
+//   dépasse      il faut traiter plus de postes à la fois
+//   impossible   une seule vague dure plus que le créneau
+fn etat(postes: int, simultanes: int, minutes: int, creneau: int) -> text {
+    if !convient(postes) || !convient(simultanes) || !convient(minutes) || !convient(creneau) {
+        return "invalide";
+    }
+    if deploiement.tient(postes, simultanes, minutes, creneau) {
+        return "tient";
+    }
+    if deploiement.minimum(postes, minutes, creneau) < 0 {
+        return "impossible";
+    }
+    return "dépasse";
+}
+
+// Minutes qui restent à la fin du créneau. Un nombre négatif est un dépassement. N'a de sens que
+// pour un plan qui n'est pas invalide.
+fn marge(postes: int, simultanes: int, minutes: int, creneau: int) -> int {
+    return creneau - deploiement.duree(postes, simultanes, minutes);
+}

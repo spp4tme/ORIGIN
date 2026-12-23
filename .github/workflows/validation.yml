@@ -66,6 +66,9 @@ jobs:
       - name: V-10, calcul d'une fonction depuis le terminal
         run: py -3 outils/deploiement.py --moteur target/release/nova.exe 2>&1 | tee target/resultats/V-10-appel.txt
 
+      - name: V-13, simulateur de fenêtre de maintenance
+        run: py -3 outils/maintenance.py --moteur target/release/nova.exe 2>&1 | tee target/resultats/V-13-maintenance.txt
+
       - name: V-11, vérification sans exécution
         run: py -3 outils/diagnostics.py --moteur target/release/nova.exe 2>&1 | tee target/resultats/V-11-diagnostics.txt
 

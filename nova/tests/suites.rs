@@ -36,6 +36,7 @@ fn the_suites_of_the_project_pass() {
     for (name, summary) in [
         ("deploiement", "23 cas réussis en 643 étapes.\n"),
         ("durees", "11 cas réussis en 587 étapes.\n"),
+        ("maintenance", "15 cas réussis en 1070 étapes.\n"),
     ] {
         let suite = project(&format!("examples/calculs/{name}.test"));
         let (report, errors, code) = test(&suite);

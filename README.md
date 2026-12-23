@@ -107,6 +107,20 @@ ORIGIN programme fini 6 etapes
 ORIGIN fin
 ```
 
+## Une application écrite avec NOVA
+
+Le simulateur de fenêtre de maintenance lit un tableau de sites fictifs. Il dit si la mise à jour de leurs postes tient dans le créneau prévu, et combien de postes traiter à la fois. Les règles sont en NOVA, un petit script Python lit le tableau et présente les réponses.
+
+```powershell
+cargo build --release
+```
+
+```powershell
+py -3 examples/maintenance/simuler.py
+```
+
+Le premier site dépasse son créneau de 6 minutes. Avec 5 postes à la fois au lieu de 4, il lui reste 18 minutes. Le détail est dans [MAINTENANCE](docs/MAINTENANCE.md).
+
 ## Ce que NOVA sait faire
 
 Calculer, comparer, décider et répéter :
@@ -177,7 +191,8 @@ Les règles complètes sont dans [le contrat NOVA-0](docs/NOVA-0.md), complété
 | Interpréteur NOVA et commande `nova` | oui | oui | oui | oui | Acquis pour NOVA-4 |
 | Vérification sans exécution, `nova check` | oui | oui | oui | oui | Acquise pour NOVA-4, avec une réponse JSON |
 | Calcul d'une fonction depuis le PC, `nova call` | oui | oui | oui | oui | Acquis pour NOVA-4, tableaux et modules compris |
-| Suites de cas, `nova test` | oui | oui | oui | oui | Acquises, avec deux suites d'exemple |
+| Suites de cas, `nova test` | oui | oui | oui | oui | Acquises, avec trois suites d'exemple |
+| Simulateur de fenêtre de maintenance | oui | oui | oui | oui | Acquis, trois sites fictifs, tableau CSV et export JSON |
 | Format `.nvc`, compilateur et machine virtuelle | oui | oui | oui | oui | Acquis pour NOVA-4 |
 | Noyau ORIGIN OS, démarré dans QEMU | oui | oui | oui | oui | Acquis : terminal interactif, plusieurs programmes NOVA à la fois et lanceur Windows |
 | Programme NOVA dans le noyau | oui | oui | oui | oui | Acquis pour NOVA-4 |
@@ -194,7 +209,7 @@ Les tests s'exécutent sur les machines de GitHub à chaque envoi de code. Le d�
 | `corpus` | Programmes et résultats attendus : 79 pour NOVA-0, 194 de plus pour NOVA-1, 111 pour NOVA-2, 165 pour NOVA-3, 73 pour NOVA-4, 531 fichiers `.nvc` valides ou non |
 | `system` | Ce que le noyau décide sans toucher au matériel, testé sur le PC |
 | `eve` | Exercices, candidats de contrôle et correcteur |
-| `examples` | Programmes de démonstration, dont ceux de `--demo` dans `examples/demo`, et fonctions à appeler dans `examples/calculs` |
+| `examples` | Programmes de démonstration, dont ceux de `--demo` dans `examples/demo`, fonctions et suites de cas dans `examples/calculs`, simulateur dans `examples/maintenance` |
 | `kernel` | Noyau d'ORIGIN OS, construit à part |
 | `runner` | Ce qui exécute un programme NOVA dans ORIGIN OS, sans les droits du noyau |
 | `outils` | Contrôle du suivi, témoins indépendants, image et lanceur du noyau |

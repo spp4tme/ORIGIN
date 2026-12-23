@@ -1,0 +1,27 @@
+// Vérifie maintenance.nova. Le compte des vagues est vérifié par deploiement.test.
+//
+//   nova test examples/calculs/maintenance.test
+source "maintenance.nova";
+
+// 30 postes, 12 minutes par vague, un créneau de 90 minutes : 4 à la fois dépassent, 5 tiennent.
+etat(30, 4, 12, 90) == "dépasse";
+marge(30, 4, 12, 90) == -6;
+etat(30, 5, 12, 90) == "tient";
+marge(30, 5, 12, 90) == 18;
+
+// Finir à la dernière minute convient.
+etat(30, 5, 12, 72) == "tient";
+marge(30, 5, 12, 72) == 0;
+
+// Même tous ensemble, une vague de 40 minutes ne tient pas dans 30.
+etat(18, 6, 40, 30) == "impossible";
+etat(18, 18, 40, 30) == "impossible";
+
+// Chaque valeur va de 1 à la limite.
+etat(0, 4, 12, 90) == "invalide";
+etat(30, -4, 12, 90) == "invalide";
+etat(30, 4, 0, 90) == "invalide";
+etat(30, 4, 12, 100001) == "invalide";
+etat(100000, 1, 100000, 100000) == "dépasse";
+marge(100000, 1, 100000, 100000) == -9999900000;
+limite() == 100000;

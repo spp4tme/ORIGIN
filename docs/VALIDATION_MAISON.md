@@ -4,7 +4,7 @@ GitHub exécute ces fiches à chaque envoi de code (D-018), sauf le vrai clavier
 
 | Validation | GitHub, Windows | GitHub, Linux | PC-A | PC-B |
 | --- | --- | --- | --- | --- |
-| V-01 à V-04, V-10 à V-12, langage, machine virtuelle et commandes | Réussi | Réussi, tests Rust seulement | Bloqué | Réussi |
+| V-01 à V-04, V-10 à V-13, langage, machine virtuelle et commandes | Réussi | Réussi, tests Rust seulement | Bloqué | Réussi |
 | V-05, correcteur d'EVE | Réussi | - | Réussi avec les témoins | Réussi |
 | V-06, image du noyau | Réussi | Réussi | Réussi | Réussi |
 | V-07, démarrages et essais du noyau | - | Réussi, QEMU 8.2.2 | Réussi, QEMU 11.2.0 | Réussi, QEMU 11.2.0 |
@@ -573,6 +573,27 @@ New-Item -ItemType Directory -Force target\essai-suite | Out-Null; Copy-Item exa
 **En dépendent.** Toute bibliothèque NOVA que l'on modifie.
 
 **Si ça échoue.** Un `ÉCHEC` désigne la fonction. Une erreur N2xx à N8xx désigne la suite. Le contrat est [TESTER](TESTER.md).
+
+### V-13 | Simuler une fenêtre de maintenance (APP-01)
+
+**Prérequis.** Les mêmes que V-10.
+
+```powershell
+py -3 examples/maintenance/simuler.py
+```
+
+```powershell
+py -3 outils/maintenance.py --moteur target/release/nova.exe
+```
+
+**Attendu.**
+
+- Le tableau de [MAINTENANCE](MAINTENANCE.md) : 8 vagues, 96 minutes, dépassement de 6 minutes et 5 postes à la fois conseillés pour le premier site. Code 1, car deux sites ne tiennent pas.
+- `Sites fournis`, `Tableaux` et `Calculs`, avec 0 écart chacun.
+
+**En dépendent.** Le dossier de démonstration (DEMO-02).
+
+**Si ça échoue.** Lancer `nova test examples/calculs/maintenance.test` : un échec y vient des règles, sinon du script.
 
 ## Diagnostic
 

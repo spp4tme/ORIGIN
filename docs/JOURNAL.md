@@ -610,3 +610,11 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - `py -3 outils/deploiement.py --moteur target/release/nova.exe` : 23 attentes recalculées sans la formule de la bibliothèque, 0 écart.
 - 1 500 suites abîmées au hasard, une seule fois, hors du dépôt : codes 0, 2 ou 6, jamais d'arrêt brutal.
 - `cargo test` : 154 réussis, 0 échec. Clippy et `cargo fmt --check` : rien. Le langage, le bytecode et le noyau ne changent pas, QEMU n'a pas été relancé.
+
+### 2026-12-23 08:20 UTC | S02 | APP-01 développée et testée sur PC-B
+
+- Première application écrite avec NOVA : `examples/maintenance/simuler.py` lit un CSV de sites fictifs, demande chaque calcul à `nova call --json` et présente les réponses. Les règles sont dans `examples/calculs/maintenance.nova`, qui importe `deploiement.nova`. Contrat dans [MAINTENANCE](MAINTENANCE.md).
+- `py -3 examples/maintenance/simuler.py` : pour 30 postes, 4 à la fois, 12 minutes par vague et 90 minutes de créneau, 8 vagues, 96 minutes, dépassement de 6 minutes, 5 à la fois conseillés avec 72 minutes et 18 de marge. Un site dont une seule vague dépasse le créneau est `impossible`. Code 1.
+- `py -3 outils/maintenance.py --moteur target/release/nova.exe`, depuis un dossier avec espaces et accents : tableau du contrat au caractère près, export relu, export existant et tableau lu jamais effacés, 15 tableaux mal écrits refusés avec leur ligne, 60 sites au hasard égaux à un calcul qui compte les vagues une par une. 0 écart.
+- `nova test examples/calculs/maintenance.test` : 15 cas réussis en 1070 étapes.
+- Un tableau vide annonçait « 0 sites ». Il annonce maintenant l'en-tête attendu.

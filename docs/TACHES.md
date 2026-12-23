@@ -28,7 +28,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | NOVA-13 | VALIDE | NOVA-12 | Programme en plusieurs fichiers | oui | oui | oui | oui |
 | NOVA-15 | VALIDE | NOVA-11 | Programme vérifié sans être exécuté, `nova check` | oui | oui | oui | oui |
 | NOVA-16 | A_VALIDER | NOVA-14 | Suite de tests d'une bibliothèque NOVA, avec le cas qui échoue | oui | oui | oui | oui |
-| NOVA-17 | PRET | NOVA-13 | Source NOVA mis en forme sans rien perdre, `nova fmt` | non | non | non | non |
+| NOVA-17 | EN_COURS | NOVA-13 | Source NOVA mis en forme sans rien perdre, `nova fmt` | non | non | non | non |
 | NOVA-18 | PRET | NOVA-11 | Interpréteur et machine virtuelle comparés sur un fichier au choix | non | non | non | non |
 | NOVA-06 | VALIDE | NOVA-13 | Fonctions, types composés, modules et mémoire : réunit NOVA-10 à NOVA-13 | oui | oui | oui | oui |
 | NOVA-07 | ATTENTE | NOVA-06 | Compilation native et reconstruction du compilateur en NOVA | non | non | non | non |
@@ -47,7 +47,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | SYS-02 | ATTENTE | SYS-01, SYS-13 | Fichiers modifiables, shell complet et programmes utilisateurs | non | non | non | non |
 | SYS-03 | ATTENTE | SYS-02, NOVA-07 | Migration vérifiée d’un premier composant en NOVA | non | non | non | non |
 | DEMO-01 | VALIDE | SYS-07, NOVA-14 | Deux démonstrations de cinq minutes, rejouables sans rien perdre | oui | - | oui | oui |
-| APP-01 | EN_COURS | NOVA-14 | Fenêtre de maintenance de sites fictifs, calculée en NOVA | non | non | non | non |
+| APP-01 | A_VALIDER | NOVA-14 | Fenêtre de maintenance de sites fictifs, calculée en NOVA | oui | oui | oui | oui |
 | DEMO-02 | ATTENTE | DEMO-01, APP-01 | Dossier de démonstration Windows, sans connexion | non | non | non | non |
 | EVO-01 | ATTENTE | INT-02 | Comparaison reproductible d’une variante à la référence | non | non | non | non |
 
@@ -371,11 +371,24 @@ Demande d'Anthony. Dans cet ordre, chaque lot utilisable seul. Un lot qui attend
 
 **But.** Savoir, pour plusieurs sites fictifs, si une mise à jour par vagues tient dans son créneau, et combien de postes traiter à la fois.
 
-1. **Règles.** Fonctions NOVA de `examples/calculs/`, qui réutilisent `deploiement.nova`. Aucune règle dans l'hôte.
-2. **Hôte.** Petit script Python : lire un CSV local, appeler `nova call --json`, présenter un tableau, exporter un JSON sur demande.
+1. **Règles.** `examples/calculs/maintenance.nova` réutilise `deploiement.nova`. Aucune règle dans l'hôte.
+2. **Hôte.** `examples/maintenance/simuler.py` lit un CSV local, appelle `nova call --json`, présente un tableau et exporte un JSON sur demande.
 3. **Données.** Trois sites fictifs. Aucun annuaire, aucun réseau, aucun outil d'administration.
+4. **Contrat.** [MAINTENANCE](MAINTENANCE.md) : colonnes, unités, hypothèses, codes de retour et export.
 
 **Preuve.** Site de 30 postes, 4 à la fois, 12 minutes par vague, créneau de 90 : 8 vagues, 96 minutes, dépassement de 6, 5 à la fois conseillés. Avec 5 : 72 minutes, marge de 18. Un créneau impossible se distingue d'une ligne mal écrite. Aucun export n'en remplace un autre. Le tout depuis un dossier avec espaces et accents.
+
+**État.** Développé et testé le 23 décembre 2026 sur PC-B : 60 sites au hasard comparés à un calcul indépendant, 15 tableaux mal écrits refusés, 0 écart. Reste l'exécution de GitHub pour passer à `VALIDE`.
+
+## NOVA-17 | Présenter un source NOVA
+
+**But.** Donner la même présentation à tous les sources, sans jamais perdre un commentaire ni changer un résultat.
+
+1. **Contrat.** `docs/PRESENTER.md` et D-037 : retrait, espaces, fins de ligne, commentaires, ce qui n'est jamais touché.
+2. **Mise en forme.** À partir des jetons, pas de l'arbre : les commentaires y sont encore. Le fichier n'est jamais réécrit, le résultat va sur la sortie standard.
+3. **Commande.** `nova fmt` pour voir le résultat, `nova fmt --check` pour savoir si un source est déjà présenté.
+
+**Preuve.** Sur tout le corpus et tous les exemples : mêmes jetons et mêmes commentaires avant et après, un second passage ne change rien, un source invalide n'est pas touché.
 
 **État.** En cours.
 
