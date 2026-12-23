@@ -648,3 +648,14 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - `py -3 outils/dossier.py --essai` copie le dossier ailleurs, avec espaces et accents, sans Rust ni projet dans le chemin des commandes. Les 7 commandes du guide donnent la réponse annoncée. Les 3 changements proposés aussi : `63`, un cas en échec avec le code 6, puis 18 minutes de marge. Deux commandes lancées depuis un autre dossier réussissent. Un dossier modifié n'est pas remplacé. 0 écart.
 - Le tableau `sites-fictifs.csv` commence maintenant par une marque d'ordre, pour qu'Excel montre bien ses accents. `outils/maintenance.py` : 0 écart.
 - NON TESTÉ : le dossier sur un second PC Windows, sans Visual C++.
+
+### 2026-12-23 08:42 UTC | S02 | NOVA-18 et DEMO-02 validés, liste du 23 décembre terminée
+
+- [Exécution n°35](https://github.com/spp4tme/ORIGIN/actions/runs/51287683146) du commit `eff3c3d` : RÉUSSIE sous Windows et Linux, image, démarrages dans QEMU et comparaison compris. NOVA-18 passe à `VALIDE`.
+- [Exécution n°36](https://github.com/spp4tme/ORIGIN/actions/runs/51288446602) du commit `98e41dd` : RÉUSSIE. L'étape V-16, qui construit le dossier de démonstration et joue son guide, a réussi. DEMO-02 passe à `VALIDE`.
+- Constat : le texte de V-16 manquait dans `outils/validation.py --detail`. GitHub garde dix annotations par étape, le travail Windows en publiait douze. Dans la n°35, celui des versions manquait déjà. Aucun échec n'était caché, chaque étape a son propre résultat. Dans `validation.yml`, les textes courts partagent maintenant une annotation, et un dépassement fait échouer l'étape. Essai sur PC-B : douze textes en trois annotations, 0 perdu.
+- `py -3 outils/ouvrir.py --essai` sur PC-B : image ordinaire de 10 programmes et démonstration de 14 programmes démarrées dans QEMU, session tapée sur un clavier simulé, 0 écart.
+- `nova compare` sur ses cas limites : fichier de fonctions seules, division par zéro, source fautif (code 1), fichier absent (3), fichier qui n'est pas un bytecode (5), budget nul. Réponses conformes au contrat.
+- Décisions D-002, D-019, D-022, D-029 et D-032 : leur condition de relecture était atteinte, la suite donnée y est notée.
+- [ARCHITECTURE](ARCHITECTURE.md) décrit ce qu'un éditeur peut appeler. Liens internes des 41 pages : 0 faux.
+- NON TESTÉ : V-09 au vrai clavier, et le dossier de démonstration sur un second PC.

@@ -78,6 +78,24 @@ Trois façons d'exécuter, à ne pas confondre :
 8. Le code `unsafe` n'existe qu'à deux endroits : le dossier `kernel/src/machine`, et `runner` pour son entrée, ses demandes au noyau et la sonde d'essai.
 9. `system` ne touche jamais au matériel. Il doit pouvoir s'éprouver sur le PC.
 
+## Ce qu'un éditeur peut appeler
+
+Un éditeur n'a pas besoin de réécrire l'analyseur. Il lance `nova` et lit sa réponse. Ces formes sont décrites par un contrat et vérifiées à chaque envoi de code.
+
+| Besoin | Commande | Réponse à lire |
+| --- | --- | --- |
+| Souligner une erreur pendant l'écriture | `nova check --json --root <projet> <copie.nova>` | Une ligne JSON, `version` 1. [Positions et leur conversion en JavaScript](VERIFIER.md#positions) |
+| Exécuter le programme | `nova run --budget <étapes> <fichier.nova>` | Affichages sur la sortie standard, erreur sur la sortie d'erreur, code 4 si le calcul s'arrête |
+| Calculer une fonction | `nova call --json <fichier.nova> <fonction> <valeurs>` | Une ligne JSON, `version` 1, [contrat](APPEL.md) |
+| Lancer une suite de cas | `nova test <suite.test>` | Code 0 ou 6, texte à montrer tel quel, [contrat](TESTER.md) |
+| Présenter le source | `nova fmt <copie.nova>` | Nouveau texte sur la sortie standard si le code est 0, [contrat](PRESENTER.md) |
+| Comparer les deux moteurs | `nova compare <fichier.nova>` | Code 0 ou 6, texte à montrer tel quel, [contrat](COMPARER.md) |
+
+- `nova` lit des fichiers, jamais son entrée standard. Pour un texte pas encore enregistré, l'éditeur écrit une copie.
+- Un code de retour garde le même sens dans toutes les commandes. Les messages et les conseils peuvent changer : ne se fier qu'au code de retour et aux codes d'erreur.
+- Les réponses JSON sont en ASCII, les autres en UTF-8.
+- `nova` ne modifie jamais un source. Seule `nova compile` écrit un fichier, celui qu'on lui nomme.
+
 ## Partage du temps dans le noyau
 
 Un seul cœur, une seule pile. Le terminal, le programme lancé avec `run` et les tâches avancent dans la même boucle, `kernel/src/session.rs` :

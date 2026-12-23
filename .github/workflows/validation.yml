@@ -143,14 +143,23 @@ jobs:
         shell: python
         run: |
           import pathlib, re
+          notes = []
           for trace in sorted(pathlib.Path("target/resultats").glob("*.txt")):
               texte = trace.read_text(encoding="utf-8", errors="replace")
               texte = re.sub(r"\x1b\[[0-9;?=]*[A-Za-z]", "", texte)
               texte = re.sub(r"(?m)^(test .* ok|running \d+ tests?|)\n", "", texte).strip()
               texte = texte.encode()[-3900:].decode("utf-8", "ignore")  # GitHub en garde 4096 octets
+              # Il ne garde aussi que dix annotations par étape : les textes courts en partagent une.
+              suite = "%s\n\n[%s]\n%s" % (notes[-1][1], trace.stem, texte) if notes else ""
+              if notes and len(suite.encode()) <= 3900:
+                  notes[-1] = ("%s, %s" % (notes[-1][0], trace.stem), suite)
+              else:
+                  notes.append((trace.stem, texte))
+          for titre, texte in notes:
               for signe, code in ("%", "%25"), ("\r", "%0D"), ("\n", "%0A"):
                   texte = texte.replace(signe, code)
-              print("::notice title=%s::%s" % (trace.stem, texte))
+              print("::notice title=%s::%s" % (titre, texte))
+          assert len(notes) <= 10, "%d annotations, GitHub en couperait" % len(notes)
 
   image:
     name: Image du noyau, V-06 (Windows)

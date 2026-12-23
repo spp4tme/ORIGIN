@@ -44,6 +44,8 @@ Les étapes décrivent les résultats recherchés. Les statuts sont dans [le reg
 
 **Avancement** au 2026-12-23. Conditions, boucles, variables modifiables, fonctions, textes, tableaux et programmes en plusieurs fichiers acquis, dans les deux moteurs et dans le noyau (NOVA-08 à NOVA-13). Les fondations et le système interactif sont écrits : fautes, interruptions, horloge, mémoire, écran, logo, clavier, terminal, programmes NOVA et lanceur Windows (SYS-04 à SYS-06, SYS-09 à SYS-14). Le noyau fait tourner plusieurs programmes à la fois (SYS-07), chacun séparé du reste par le processeur (SYS-08). Il ne sait pas écrire de fichier.
 
+Le langage a aussi ses outils : calculer une fonction depuis le PC, vérifier sans exécuter, lancer une suite de cas, présenter un source et comparer les deux moteurs (NOVA-14 à NOVA-18). Une première application s'en sert, un simulateur de fenêtre de maintenance (APP-01), et un dossier permet de montrer NOVA sur un PC sans rien installer (DEMO-02).
+
 ## 5. Comparer les évolutions du système
 
 **EVO-01.** EVE propose une modification ciblée dans une copie isolée. EVOLUTION relance la référence et la variante avec les mêmes scénarios. Montrer les régressions, la dispersion et les coûts. Garder la référence intacte et permettre à Anthony de relire puis accepter ou rejeter la proposition.

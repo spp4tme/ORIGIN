@@ -17,6 +17,7 @@ Une décision adoptée comporte la date UTC, son statut, le problème, l'option 
 - **Écarté.** Intégrer l'analyseur au noyau, plus gros et plus exposé à des entrées non fiables.
 - **Conséquences.** Le format demande un contrat, un vérificateur et des tests sur données invalides.
 - **À revoir si** NOVA dispose de fonctions et d'un modèle mémoire (NOVA-06).
+- **Revu le 2026-12-23, NOVA-06 atteint.** Le choix tient. Fonctions, textes, tableaux et modules sont dans le même format, jusqu'à [NVC-5](NVC-5.md), et le système n'analyse toujours aucun source. Depuis D-030, l'exécuteur lit le fichier à la place du noyau. Prochaine relecture avec NOVA-07 : un compilateur écrit en NOVA pourrait vivre dans le système.
 
 ## D-003 | Adopté le 2026-12-22 | Un noyau x86-64 testé dans QEMU
 
@@ -168,6 +169,7 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Écarté.** Des blocs emboîtés comme WebAssembly : une pile de contrôle de plus, et une règle d'emboîtement à expliquer. Des types sur la pile : le contrôle devrait les comparer à chaque arrivée. Des sauts vers une place écrite dans l'instruction : vérifier qu'elle tombe au début d'une instruction demanderait de garder la liste de tous les débuts.
 - **Remplace** l'interdiction des sauts de D-012. Le reste de D-012 tient.
 - **À revoir si** NOVA reçoit des valeurs qui ne sont pas des nombres, comme des textes ou des tableaux. Une valeur prise pour une autre deviendrait dangereuse.
+- **Revu avec NOVA-12.** Un texte et un tableau restent des entiers, contrôlés à chaque emploi, voir D-033.
 
 ## D-020 | Adopté le 2026-12-22 | Un seul noyau, un mode choisi par l'image
 
@@ -195,6 +197,7 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Écarté.** Une carte de bits : trouver une grande zone demanderait de la parcourir en entier. Un tas général : rien n'en a encore besoin. Reprendre la mémoire que le micrologiciel n'utilise plus : certains PC s'en servent encore.
 - **Conséquences.** Au plus 128 morceaux de mémoire libre. Les tables sont écrites une fois, au démarrage.
 - **À revoir** avec SYS-08, qui donnera à chaque programme ses propres tables.
+- **Revu avec SYS-08.** C'est fait, voir D-030.
 
 ## D-023 | Adopté le 2026-12-22 | Chaque paquet Rust à la racine
 
@@ -262,6 +265,7 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Écarté.** Un tableau de huit machines dans le noyau : plus simple et sans code `unsafe`, mais 80 Kio pris en permanence, et à défaire pour SYS-08, qui donnera à chaque tâche ses propres pages. Jeter les lignes d'une tâche trop bavarde : ses résultats seraient incomplets. Choisir selon l'ordre des numéros : des tâches lancées sans cesse pourraient passer devant une ancienne.
 - **Limites.** Une tâche garde les droits du noyau. Huit au plus. Une tâche très bavarde devient lente.
 - **À revoir** avec SYS-08, puis avec un second cœur.
+- **Revu avec SYS-08.** D-030 remplace la longueur du tour et la mémoire par tâche. Une tâche n'a plus les droits du noyau.
 
 ## D-030 | Adopté le 2026-12-22 | Un exécuteur séparé, au niveau de privilège le plus bas
 
@@ -304,6 +308,7 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
   6. `--json` écrit une ligne en ASCII, sans bibliothèque supplémentaire. PowerShell 5.1 lirait mal les accents d'une sortie en UTF-8.
 - **Écarté.** Fabriquer `print(f(…));` avec le texte reçu : une valeur pourrait contenir du code, et le plus petit entier ne s'écrit pas en NOVA. Passer par un `.nvc` : il ne garde pas le nom des fonctions.
 - **À revoir** quand une valeur pourra être un texte ou un tableau (NOVA-12), et si beaucoup d'appels se suivent : le fichier est relu à chaque fois.
+- **Revu avec NOVA-12 et NOVA-16.** Textes et tableaux sont acceptés, voir D-033. `nova test` enchaîne jusqu'à 1 000 appels après une seule lecture, voir D-036.
 
 ## D-033 | Adopté le 2026-12-23 | NOVA-3 : textes et tableaux désignés par un numéro
 

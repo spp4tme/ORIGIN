@@ -29,7 +29,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | NOVA-15 | VALIDE | NOVA-11 | Programme vérifié sans être exécuté, `nova check` | oui | oui | oui | oui |
 | NOVA-16 | VALIDE | NOVA-14 | Suite de tests d'une bibliothèque NOVA, avec le cas qui échoue | oui | oui | oui | oui |
 | NOVA-17 | VALIDE | NOVA-13 | Source NOVA mis en forme sans rien perdre, `nova fmt` | oui | oui | oui | oui |
-| NOVA-18 | A_VALIDER | NOVA-11 | Interpréteur et machine virtuelle comparés sur un fichier au choix | oui | oui | oui | oui |
+| NOVA-18 | VALIDE | NOVA-11 | Interpréteur et machine virtuelle comparés sur un fichier au choix | oui | oui | oui | oui |
 | NOVA-06 | VALIDE | NOVA-13 | Fonctions, types composés, modules et mémoire : réunit NOVA-10 à NOVA-13 | oui | oui | oui | oui |
 | NOVA-07 | ATTENTE | NOVA-06 | Compilation native et reconstruction du compilateur en NOVA | non | non | non | non |
 | SYS-04 | VALIDE | INT-01 | Fautes du processeur nommées dans la trace, puis arrêt propre | oui | oui | oui | oui |
@@ -48,7 +48,7 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | SYS-03 | ATTENTE | SYS-02, NOVA-07 | Migration vérifiée d’un premier composant en NOVA | non | non | non | non |
 | DEMO-01 | VALIDE | SYS-07, NOVA-14 | Deux démonstrations de cinq minutes, rejouables sans rien perdre | oui | - | oui | oui |
 | APP-01 | VALIDE | NOVA-14 | Fenêtre de maintenance de sites fictifs, calculée en NOVA | oui | oui | oui | oui |
-| DEMO-02 | A_VALIDER | DEMO-01, APP-01 | Dossier de démonstration Windows, sans connexion | oui | oui | oui | oui |
+| DEMO-02 | VALIDE | DEMO-01, APP-01 | Dossier de démonstration Windows, sans connexion | oui | oui | oui | oui |
 | EVO-01 | ATTENTE | INT-02 | Comparaison reproductible d’une variante à la référence | non | non | non | non |
 
 ## Comment tenir ce registre
@@ -402,7 +402,7 @@ Demande d'Anthony. Dans cet ordre, chaque lot utilisable seul. Un lot qui attend
 
 **Preuve.** Le programme qui affiche 42, une interruption par budget avec sa sortie partielle, et une différence fabriquée dans un test.
 
-**État.** Développé et testé le 23 décembre 2026 sur PC-B : 165 tests Rust, dont tout le corpus avec cinq budgets, étapes comprises. Six sortes de différences fabriquées sont montrées. Reste l'exécution de GitHub pour passer à `VALIDE`.
+**État.** Développé et testé le 23 décembre 2026 sur PC-B : 165 tests Rust, dont tout le corpus avec cinq budgets, étapes comprises. Six sortes de différences fabriquées sont montrées. Validé par l'[exécution n°35](https://github.com/spp4tme/ORIGIN/actions/runs/51287683146).
 
 ## DEMO-02 | Dossier de démonstration Windows
 
@@ -414,7 +414,7 @@ Demande d'Anthony. Dans cet ordre, chaque lot utilisable seul. Un lot qui attend
 
 **Preuve.** Le dossier, copié dans un autre emplacement avec espaces et accents, rejoue chaque commande de son guide avec la réponse annoncée.
 
-**État.** Développé et testé le 23 décembre 2026 sur PC-B : 14 fichiers, 856 Kio, 7 commandes du guide et 3 changements joués dans une copie, 0 écart. `nova.exe` n'y demande que Windows. Reste l'exécution de GitHub pour passer à `VALIDE`.
+**État.** Développé et testé le 23 décembre 2026 sur PC-B : 14 fichiers, 856 Kio, 7 commandes du guide et 3 changements joués dans une copie, 0 écart. `nova.exe` n'y demande que Windows. Validé par l'[exécution n°36](https://github.com/spp4tme/ORIGIN/actions/runs/51288446602).
 
 ## NOVA-06 | Bilan du langage
 

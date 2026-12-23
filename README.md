@@ -72,6 +72,17 @@ cargo run -q -p nova -- exec target/tours.nvc
 cargo run -q -p nova -- compare examples/tours.nova
 ```
 
+Dans le noyau d'ORIGIN OS, démarré par QEMU, le même programme donne cette trace :
+
+```text
+ORIGIN noyau 0.1.0
+ORIGIN memoire 212372 Kio
+ORIGIN programme 7960D991
+42
+ORIGIN programme fini 6 etapes
+ORIGIN fin
+```
+
 Une faute est montrée à l'endroit exact. Avec `print(tour * 7);`, NOVA répond :
 
 ```text
@@ -100,17 +111,6 @@ Une suite de cas dit si une bibliothèque donne toujours les bonnes réponses, e
 
 ```powershell
 cargo run -q -p nova -- test examples/calculs/deploiement.test
-```
-
-Dans le noyau d'ORIGIN OS, démarré par QEMU, le même programme donne cette trace :
-
-```text
-ORIGIN noyau 0.1.0
-ORIGIN memoire 212372 Kio
-ORIGIN programme 7960D991
-42
-ORIGIN programme fini 6 etapes
-ORIGIN fin
 ```
 
 `nova fmt` affiche un source avec un retrait et des espaces réguliers, commentaires compris, sans modifier le fichier. Avec `--check`, il dit seulement si le source est déjà bien présenté. Le détail est dans [PRESENTER](docs/PRESENTER.md).
@@ -225,7 +225,7 @@ Les tests s'exécutent sur les machines de GitHub à chaque envoi de code. Le d�
 | `corpus` | Programmes et résultats attendus : 79 pour NOVA-0, 194 de plus pour NOVA-1, 111 pour NOVA-2, 165 pour NOVA-3, 73 pour NOVA-4, 531 fichiers `.nvc` valides ou non |
 | `system` | Ce que le noyau décide sans toucher au matériel, testé sur le PC |
 | `eve` | Exercices, candidats de contrôle et correcteur |
-| `examples` | Programmes de démonstration, dont ceux de `--demo` dans `examples/demo`, fonctions et suites de cas dans `examples/calculs`, simulateur dans `examples/maintenance` |
+| `examples` | Programmes de démonstration, dont ceux de `--demo` dans `examples/demo`, fonctions et suites de cas dans `examples/calculs`, simulateur dans `examples/maintenance`, guide du dossier à emporter dans `examples/demonstration` |
 | `kernel` | Noyau d'ORIGIN OS, construit à part |
 | `runner` | Ce qui exécute un programme NOVA dans ORIGIN OS, sans les droits du noyau |
 | `outils` | Contrôle du suivi, témoins indépendants, image et lanceur du noyau |

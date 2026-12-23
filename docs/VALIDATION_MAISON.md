@@ -11,7 +11,7 @@ GitHub exécute ces fiches à chaque envoi de code (D-018), sauf le vrai clavier
 | V-08, NOVA dans le noyau | - | Réussi | Réussi avec le témoin | Réussi |
 | V-09, ORIGIN OS dans une fenêtre | Outils absents nommés | Réussi, sans fenêtre | Réussi, sauf un vrai clavier | Réussi, sauf un vrai clavier |
 
-Dernier résultat lu : [exécution n°30](https://github.com/spp4tme/ORIGIN/actions/runs/51222550021), 2026-12-23. Pour connaître le plus récent :
+Dernier résultat lu : [exécution n°36](https://github.com/spp4tme/ORIGIN/actions/runs/51288446602), 2026-12-23. Pour connaître le plus récent :
 
 ```powershell
 py -3 outils/validation.py
@@ -689,11 +689,11 @@ cargo test -p nova nom_du_test -- --nocapture
 
 Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat attendu.
 
-### Sur GitHub, cochée d'après l'exécution n°30
+### Sur GitHub, cochée d'après l'exécution n°36
 
 - [x] **V-01, premier calcul** (NOVA-02). Débloque V-02.
   - [x] Bibliothèque : 14 tests
-  - [x] Exécutable : 21 tests
+  - [x] Exécutable : 23 tests
 - [x] **V-02, langage NOVA-4 complet** (NOVA-03, NOVA-09, NOVA-11 à NOVA-13). Débloque V-03.
   - [x] Corpus : 3 tests, bornes : 18 tests
   - [x] Démonstration : 42, puis 63, puis les nombres premiers, les fonctions, les durées et le module
@@ -727,9 +727,20 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
 - [x] **V-09, ORIGIN OS dans une fenêtre** (SYS-14)
   - [x] Image du lanceur, sans fenêtre : 0 écart
   - [x] `ORIGIN.cmd` nomme les outils absents, code 1
-
 - [x] **V-10, calcul d'une fonction depuis le terminal** (NOVA-14)
   - [x] Résultats demandés, réponse JSON relue, 0 écart
+- [x] **V-11, vérification sans exécution** (NOVA-15)
+  - [x] 622 programmes du corpus et 393 positions relues, 0 écart
+- [x] **V-12, suites de cas** (NOVA-16)
+  - [x] 8 tests, 23 attentes du déploiement recalculées à part, 0 écart
+- [x] **V-13, fenêtre de maintenance** (APP-01)
+  - [x] 60 sites au hasard, 15 tableaux mal écrits refusés, 0 écart
+- [x] **V-14, présentation d'un source** (NOVA-17)
+  - [x] 6 tests, 696 fichiers et 300 programmes bousculés, 0 écart
+- [x] **V-15, comparaison des deux moteurs** (NOVA-18)
+  - [x] 5 tests, dont tout le corpus avec cinq budgets
+- [x] **V-16, dossier de démonstration** (DEMO-02)
+  - [x] 7 commandes du guide et 3 changements joués dans une copie, 0 écart
 
 ### Sur PC-B, à domicile
 
@@ -741,6 +752,7 @@ Cocher en remplaçant `[ ]` par `[x]`, seulement après avoir vu le résultat at
 - [x] **V-08.** Dix-sept programmes identiques sur le PC et dans le noyau
 - [ ] **V-09.** ORIGIN OS ouvert d'un double-clic, session tapée au clavier
 - [x] **V-10.** 619 cas et 31 demandes, 0 écart
+- [x] **V-11 à V-16.** Chaque commande des fiches donne la réponse attendue
 
 ## Consigner un résultat
 
