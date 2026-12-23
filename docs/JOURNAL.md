@@ -659,3 +659,10 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - Décisions D-002, D-019, D-022, D-029 et D-032 : leur condition de relecture était atteinte, la suite donnée y est notée.
 - [ARCHITECTURE](ARCHITECTURE.md) décrit ce qu'un éditeur peut appeler. Liens internes des 41 pages : 0 faux.
 - NON TESTÉ : V-09 au vrai clavier, et le dossier de démonstration sur un second PC.
+
+### 2026-12-23 08:47 UTC | S02 | Lecture de GitHub moins gourmande
+
+- Constat : après quatre exécutions attendues en moins d'une heure, `outils/validation.py --attendre` répond « 403, limite de lecture atteinte ». La limite est de 60 lectures par heure sans compte.
+- `outils/validation.py` interroge maintenant GitHub une fois par minute au lieu de deux, et donne l'heure à laquelle la lecture redevient possible. Essayé sur le refus réel : `limite de lecture atteinte jusqu'à 10:01`, code 2. Quatre refus simulés, avec et sans limite : messages justes.
+- L'exécution du commit `81a0e55` n'a pas été lue. Celle de ce commit la remplace, elle rejoue les mêmes étapes.
+- Prochain geste : `py -3 outils/validation.py --detail` après 10:02, heure de Paris.

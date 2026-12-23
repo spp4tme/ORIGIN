@@ -6,7 +6,8 @@
   py -3 outils/validation.py --detail          ajoute les résultats affichés par chaque étape
 
 Code 0 : réussite. Code 1 : échec. Code 2 : résultat inconnu. Python 3.8+, bibliothèque
-standard. GitHub accorde 60 lectures par heure sans compte, un appel en demande cinq.
+standard. GitHub accorde 60 lectures par heure sans compte. Un appel en demande six au plus,
+et une attente une de plus par minute.
 """
 import argparse
 import http.client
@@ -20,7 +21,7 @@ import urllib.request
 from pathlib import Path
 
 RACINE = Path(__file__).resolve().parents[1]
-PATIENCE, ANNONCE, PAUSE = 15 * 60, 5 * 60, 30  # secondes
+PATIENCE, ANNONCE, PAUSE = 15 * 60, 5 * 60, 60  # secondes
 ESSAIS = 3  # lectures d'une même page, quand le réseau la coupe
 SANS_EFFET = re.compile(r"docs/.*|[^/]*\.md")  # comme « paths-ignore » dans validation.yml
 INTERNES = re.compile(r"Set up job|Complete job|Post .*")  # étapes ajoutées par GitHub
@@ -46,14 +47,21 @@ def depot():
     return trouve.group(1)
 
 
+def limite(entetes):
+    """Heure à laquelle GitHub accorde de nouvelles lectures, s'il n'en reste aucune."""
+    if entetes.get("X-RateLimit-Remaining") != "0":
+        return ""
+    heure = time.localtime(int(entetes.get("X-RateLimit-Reset", "0")))
+    return ", limite de lecture atteinte jusqu'à %s" % time.strftime("%H:%M", heure)
+
+
 def lire(nom, chemin):
     for essai in range(ESSAIS):
         try:
             with urllib.request.urlopen("https://api.github.com/repos/%s/%s" % (nom, chemin), timeout=30) as reponse:
                 return json.load(reponse)
         except urllib.error.HTTPError as erreur:
-            limite = ", limite de lecture atteinte" if erreur.code in (403, 429) else ""
-            raise Inconnu("GitHub répond %d%s" % (erreur.code, limite))
+            raise Inconnu("GitHub répond %d%s" % (erreur.code, limite(erreur.headers)))
         except (OSError, http.client.HTTPException) as erreur:
             motif = erreur
         time.sleep(2 * essai)
