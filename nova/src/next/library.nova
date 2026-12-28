@@ -61,3 +61,11 @@ value reading of any T : orFail reason any E gives outcome of T, E
         give fail reason
     end
 end
+
+// Entier écrit avec des chiffres seulement, sans signe.
+whole text : natural gives reading of int
+    when whole : starts "-"
+        give invalid
+    end
+    give whole : decimal
+end

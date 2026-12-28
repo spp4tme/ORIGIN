@@ -1,0 +1,53 @@
+nova next
+
+// Fait rebondir des corps entre deux bords. La première ligne de l'entrée donne la largeur, le
+// nombre de pas et le nombre de corps, puis chaque ligne la position et la vitesse d'un corps.
+
+shape Body
+    x int
+    speed int
+end
+
+state body Body : step width int gives nothing
+    body.x becomes body.x + body.speed
+    when body.x < 0
+        body.x becomes -body.x
+        body.speed becomes -body.speed
+    else when body.x > width
+        body.x becomes 2 * width - body.x
+        body.speed becomes -body.speed
+    end
+    // Un corps posé sur un bord repart vers l'intérieur.
+    when body.x = 0
+        body.speed becomes body.speed : abs
+    else when body.x = width
+        body.speed becomes -(body.speed : abs)
+    end
+end
+
+line text : numbers gives list of int
+    give line : split " " : map (word gives word : decimal : otherwise 0)
+end
+
+state width is 0
+state ticks is 0
+state bodies is list of Body
+each line, rank in (: console.lines)
+    given is line : numbers
+    when rank = 0
+        width becomes given[0]
+        ticks becomes given[1]
+        bodies : reserve given[2]
+    else
+        bodies : add (Body at x = given[0], speed = given[1])
+    end
+end
+
+each tick in 1 to ticks
+    each state body in bodies
+        body : step width
+    end
+end
+each body in bodies
+    "{body.x} {body.speed}" : show
+end

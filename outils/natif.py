@@ -24,6 +24,21 @@ import next as corpus
 
 DOSSIER = invite.RACINE / "target" / "natif"
 MODULES = "mod platform;\nmod runtime;\nmod support;\n\n"
+# Une référence Rust lit et écrit par le banc, avec les mêmes tampons que chez elle.
+REFERENCE = """
+struct Bench;
+impl std::io::Read for Bench {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> { crate::platform::read_input(buffer) }
+}
+impl std::io::Write for Bench {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> { crate::platform::write_output(bytes).map(|()| bytes.len()) }
+    fn flush(&mut self) -> io::Result<()> { Ok(()) }
+}
+pub fn main() {
+    let mut input = BufReader::with_capacity(1 << 16, Bench);
+    run(&mut input, &mut BufWriter::with_capacity(1 << 16, Bench)).unwrap();
+}
+"""
 
 
 def premiere_ligne(message):
@@ -42,14 +57,13 @@ def traduire(cas):
     return reponses[::2], reponses[1::2]
 
 
-def reunir(produits):
-    """Écrit un seul programme invité qui contient tous les autres."""
+def reunir(produits, references=()):
+    """Écrit un seul programme invité qui contient tous les autres, puis des références Rust."""
     if DOSSIER.exists():
         shutil.rmtree(str(DOSSIER))
     DOSSIER.mkdir(parents=True)
     invite_natif = invite.RACINE / "guest" / "native"
-    for fichier in (invite_natif / "main.rs", invite_natif / "platform.rs",
-                    invite.RACINE / "guest" / "src" / "machine.rs"):
+    for fichier in [*sorted(invite_natif.glob("*.rs")), invite.RACINE / "guest" / "src" / "machine.rs"]:
         shutil.copyfile(str(fichier), str(DOSSIER / fichier.name))
     for nom in ("runtime.rs", "support.rs"):
         (DOSSIER / nom).write_bytes(produits[0]["rust/" + nom])
@@ -62,6 +76,11 @@ def reunir(produits):
         noms.append("case_%d" % rang)
         (DOSSIER / "cases" / (noms[-1] + ".rs")).write_text(
             texte.replace(MODULES, ""), encoding="utf-8", newline="\n")
+    for reference in references:
+        noms.append("case_%d" % len(noms))
+        (DOSSIER / "cases" / (noms[-1] + ".rs")).write_text(
+            reference.read_text(encoding="utf-8").replace("fn main() ", "fn real_main() ") + REFERENCE,
+            encoding="utf-8", newline="\n")
     lignes = ["mod %s;" % nom for nom in noms]
     lignes.append("pub static CASES: [fn(); %d] = [%s];" % (
         len(noms), ", ".join(nom + "::main" for nom in noms)))
@@ -83,10 +102,10 @@ def demander(rang, arguments, entree):
     return b"".join(morceaux + [invite.octets(un) for un in arguments] + [invite.octets(entree)])
 
 
-def lancer(programme, demandes, delai=300):
+def lancer(programme, demandes, delai=300, compter=False):
     """Exécute des programmes réunis par « reunir » : rang, arguments et entrée de chacun."""
     contenu = invite.nombre(len(demandes)) + b"".join(demander(*une) for une in demandes)
-    recu, trace = invite.demarrer(programme, invite.nombre(len(contenu)) + contenu, delai)
+    recu, trace = invite.demarrer(programme, invite.nombre(len(contenu)) + contenu, delai, compter)
     reponses = invite.lire(recu, len(demandes))
     if len(reponses) < len(demandes):
         raise invite.Panne("l'invité s'est arrêté pendant le programme %d\n%s" % (
@@ -144,8 +163,8 @@ def par_un_executable(cas, moteur):
 
 def verifier_construction(moteur):
     """« nova build » n'écrit rien s'il échoue, et ne laisse pas passer un ancien exécutable."""
-    bon = "nova next\n\nshow 42\n"
-    mauvais = "nova next\n\nshow missing\n"
+    bon = "nova next\n\n42 : show\n"
+    mauvais = "nova next\n\nmissing : show\n"
     essais = [  # source, réglage de rustc, code attendu, l'exécutable présent doit changer
         ("bon", bon, None, 0, True),
         ("source refusé", mauvais, None, 1, False),

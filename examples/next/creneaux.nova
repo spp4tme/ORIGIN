@@ -1,0 +1,32 @@
+nova next
+
+// Prépare des interventions. Chaque ligne de l'entrée donne quatre entiers :
+//     postes  simultanés  minutes par vague  minutes du créneau
+// La réponse donne la durée, le plus petit nombre de postes simultanés qui tient dans le
+// créneau (-1 si aucun ne suffit) et la marge.
+
+posts int : waves batch int gives int
+    give (posts - 1) / batch + 1
+end
+
+posts int : smallestBatch minutes int, window int gives int
+    when window < minutes
+        give -1
+    end
+    give posts : waves window / minutes
+end
+
+line text : numbers gives list of int
+    give line : split " " : map (word gives word : natural : otherwise 0)
+end
+
+each line, rank in (: console.lines)
+    given is line : numbers
+    when given.length != 4 or (given : any (n gives n < 1))
+        "ligne {rank + 1} : quatre entiers positifs attendus" : warn
+        1 : program.exit
+    end
+    duration is (given[0] : waves given[1]) * given[2]
+    batch is given[0] : smallestBatch given[2], given[3]
+    "{duration} {batch} {given[3] - duration}" : show
+end

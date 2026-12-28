@@ -1,0 +1,55 @@
+nova next
+
+// Résume un journal lu sur l'entrée, une ligne à la fois. Une ligne correcte s'écrit
+//     NIVEAU|durée|message
+// La réponse donne les lignes correctes, les erreurs, la durée totale et les lignes refusées.
+
+constant longest_line is 65536
+constant longest_duration is 60000
+
+shape Entry
+    level text
+    duration int
+end
+
+// Seuls les deux premiers « | » séparent : le message peut en contenir d'autres.
+line text : entry gives outcome of Entry, text
+    level is line : before "|" : orFail "durée absente" : try
+    rest is line : after "|" : orFail "durée absente" : try
+    written is rest : before "|" : orFail "message absent" : try
+    duration is written : natural : orFail "durée illisible" : try
+    when level != "INFO" and level != "WARN" and level != "ERR"
+        give fail "niveau inconnu"
+    end
+    when written.bytes > 5 or duration > longest_duration
+        give fail "durée trop longue"
+    end
+    give ok (Entry at level = level, duration = duration)
+end
+
+given row : checked gives outcome of Entry, text
+    inspect given
+        case line content
+            give content : entry
+        case broken reason
+            give fail reason
+    end
+end
+
+state valid is 0
+state errors is 0
+state total is 0
+state refused is 0
+each given in (: console.rows longest_line)
+    inspect (given : checked)
+        case ok entry
+            valid becomes valid + 1
+            total becomes total + entry.duration
+            when entry.level = "ERR"
+                errors becomes errors + 1
+            end
+        case fail _
+            refused becomes refused + 1
+    end
+end
+"{valid} {errors} {total} {refused}" : show

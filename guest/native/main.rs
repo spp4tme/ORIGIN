@@ -2,6 +2,7 @@
 //! produits, dans une machine virtuelle. `outils/natif.py` écrit `cases.rs`, qui les réunit, et
 //! compile le tout. Ce PC n'exécute pas les programmes qui viennent d'être compilés.
 
+mod allocations;
 mod cases;
 mod machine;
 mod platform;

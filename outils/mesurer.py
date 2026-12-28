@@ -1,0 +1,322 @@
+"""Compare les programmes natifs de NOVA à des références Rust qui font le même travail.
+
+Protocole dans docs/MESURES.md. Trois charges : préparation d'interventions (creneaux), résumé
+d'un journal (journaux), corps qui rebondissent (rebonds). Chaque réponse est comparée à celle
+d'un troisième programme, écrit ici en Python par une autre méthode. Une seule réponse fausse
+annule la charge.
+
+  py -3 outils/mesurer.py --moteur target/release/nova        durées, sur ce système
+  py -3 outils/mesurer.py --banc                              instructions et allocations, dans QEMU
+
+Python 3.8+, bibliothèque standard, rustc.
+"""
+import argparse
+import csv
+import json
+import math
+import os
+import platform
+import random
+import re
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import invite
+import natif
+
+EXEMPLES = invite.RACINE / "examples" / "next"
+REFERENCES = invite.RACINE / "outils" / "mesures"
+# Réglages fixés avant la première mesure. Les changer impose de tout reprendre.
+GRAINES = (271828, 8627, 31415)  # une série par graine
+PAIRES_PAR_SERIE = 10
+MARGE = 0.05
+TIRAGES = 5000
+OPTIONS = ["--edition=2024", "-Copt-level=3", "-Ccodegen-units=1", "-Cpanic=abort", "-Cstrip=symbols"]
+
+
+# --- Charges et réponses attendues ---
+
+def creneaux(hasard, lignes):
+    entrees, reponses = [], []
+    for _ in range(lignes):
+        postes, simultanes, minutes, creneau = (
+            hasard.randint(1, 10**6), hasard.randint(1, 1000), hasard.randint(1, 240), hasard.randint(1, 1440))
+        entrees.append("%d %d %d %d\n" % (postes, simultanes, minutes, creneau))
+        duree = math.ceil(postes / simultanes) * minutes
+        # Le plus petit nombre qui convient, cherché par moitiés plutôt que par la formule.
+        plus_petit = -1
+        if minutes <= creneau:
+            bas, haut = 1, postes
+            while bas < haut:
+                milieu = (bas + haut) // 2
+                if -(-postes // milieu) * minutes <= creneau:
+                    haut = milieu
+                else:
+                    bas = milieu + 1
+            plus_petit = bas
+        reponses.append("%d %d %d\n" % (duree, plus_petit, creneau - duree))
+    return "".join(entrees).encode(), "".join(reponses).encode()
+
+
+def journaux(hasard, lignes):
+    motif = re.compile(r"(INFO|WARN|ERR)\|([0-9]{1,5})\|.*", re.S)
+    correctes = erreurs = total = refusees = 0
+    entrees = []
+    for _ in range(lignes):
+        ligne = "%s|%d|site-%d|été" % (hasard.choice(("INFO", "INFO", "WARN", "ERR", "BAD")),
+                                       hasard.randint(0, 61000), hasard.randrange(52))
+        entrees.append(ligne)
+        trouve = motif.fullmatch(ligne)
+        if trouve and int(trouve[2]) <= 60000:
+            correctes += 1
+            erreurs += trouve[1] == "ERR"
+            total += int(trouve[2])
+        else:
+            refusees += 1
+    contenu = ("\n".join(entrees) + "\n").encode() if entrees else b""
+    return contenu, b"%d %d %d %d\n" % (correctes, erreurs, total, refusees)
+
+
+def rebonds(hasard, corps, pas=600, largeur=8192):
+    entrees, reponses = ["%d %d %d\n" % (largeur, pas, corps)], []
+    for _ in range(corps):
+        x, vitesse = hasard.randint(0, largeur), hasard.randint(-83, 83)
+        entrees.append("%d %d\n" % (x, vitesse))
+        # Une onde triangulaire donne l'état final sans suivre chaque pas.
+        phase = (x + pas * vitesse) % (2 * largeur)
+        if pas == 0:
+            pass
+        elif phase in (0, largeur):
+            x, vitesse = phase, abs(vitesse) if phase == 0 else -abs(vitesse)
+        elif phase > largeur:
+            x, vitesse = 2 * largeur - phase, -vitesse
+        else:
+            x = phase
+        reponses.append("%d %d\n" % (x, vitesse))
+    return "".join(entrees).encode(), "".join(reponses).encode()
+
+
+CHARGES = {  # nom : générateur, tailles, unité, taille pour le banc
+    "creneaux": (creneaux, (1000, 50000, 400000), "lignes", 20000),
+    "journaux": (journaux, (45000, 720000, 2900000), "lignes", 40000),
+    "rebonds": (rebonds, (1024, 16384, 65536), "corps, 600 pas", 2048),
+}
+
+
+# --- Durées ---
+
+def executer(programme, entree, sortie):
+    """Durée d'un processus neuf, en nanosecondes, et son plus grand espace en mémoire."""
+    with open(str(entree), "rb") as lue, open(str(sortie), "wb") as ecrite:
+        debut = time.perf_counter_ns()
+        proc = subprocess.Popen([str(programme)], stdin=lue, stdout=ecrite, stderr=subprocess.PIPE)
+        erreur = proc.stderr.read()
+        if os.name == "nt":
+            code = proc.wait()
+            duree = time.perf_counter_ns() - debut
+            pic = pic_windows(proc)
+        else:
+            _, etat, usage = os.wait4(proc.pid, 0)
+            duree = time.perf_counter_ns() - debut
+            code = proc.returncode = os.WEXITSTATUS(etat) if os.WIFEXITED(etat) else -1
+            pic = usage.ru_maxrss * 1024
+        proc.stderr.close()
+    if code or erreur:
+        raise invite.Panne("%s : code %s, %r" % (programme, code, erreur[:300]))
+    return duree, pic
+
+
+def pic_windows(proc):
+    """Plus grand espace de travail d'un processus terminé."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Compteurs(ctypes.Structure):
+        _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD)] + [
+            (nom, ctypes.c_size_t) for nom in (
+                "PeakWorkingSetSize", "WorkingSetSize", "QuotaPeakPagedPoolUsage", "QuotaPagedPoolUsage",
+                "QuotaPeakNonPagedPoolUsage", "QuotaNonPagedPoolUsage", "PagefileUsage", "PeakPagefileUsage")]
+    compteurs = Compteurs()
+    compteurs.cb = ctypes.sizeof(compteurs)
+    lire = ctypes.windll.kernel32.K32GetProcessMemoryInfo
+    lire.argtypes = [wintypes.HANDLE, ctypes.POINTER(Compteurs), wintypes.DWORD]
+    reussi = lire(int(proc._handle), ctypes.byref(compteurs), compteurs.cb)
+    return compteurs.PeakWorkingSetSize if reussi else 0
+
+
+def construire(moteur, dossier, nom):
+    """Exécutables NOVA et Rust d'une charge, avec la durée de chaque construction."""
+    suffixe = ".exe" if os.name == "nt" else ""
+    programmes, durees = {}, {}
+    commandes = {
+        "NOVA": [str(moteur), "build", str(EXEMPLES / (nom + ".nova"))],
+        # Les mêmes réglages, et le même contrôle des débordements que NOVA.
+        "Rust": ["rustc", *OPTIONS, "-Coverflow-checks=on", str(REFERENCES / (nom + ".rs")), "-o"],
+    }
+    if nom == "rebonds":
+        commandes["Rust sans contrôle"] = [
+            "rustc", *OPTIONS, "-Coverflow-checks=off", str(REFERENCES / (nom + ".rs")), "-o"]
+    for candidat, commande in commandes.items():
+        programme = dossier / (nom + "-" + candidat.lower().replace(" ", "-").replace("ô", "o") + suffixe)
+        debut = time.perf_counter()
+        proc = subprocess.run(commande + [str(programme)], capture_output=True, check=False)
+        durees[candidat] = time.perf_counter() - debut
+        if proc.returncode:
+            raise invite.Panne("construction de %s, %s\n%s" % (nom, candidat, proc.stderr.decode("utf-8", "replace")))
+        programmes[candidat] = programme
+    return programmes, durees
+
+
+def intervalle(rapports, graine):
+    """Médiane des rapports et son intervalle à 95 %, par rééchantillonnage des paires."""
+    hasard = random.Random(graine)
+    medianes = sorted(statistics.median(hasard.choices(rapports, k=len(rapports))) for _ in range(TIRAGES))
+    return statistics.median(rapports), medianes[TIRAGES * 25 // 1000], medianes[TIRAGES * 975 // 1000 - 1]
+
+
+def conclure(bas, haut):
+    if haut < 1 - MARGE:
+        return "avantage NOVA"
+    if bas > 1 + MARGE:
+        return "retard NOVA"
+    if bas >= 1 - MARGE and haut <= 1 + MARGE:
+        return "parité pratique"
+    return "indécis"
+
+
+def mesurer(programmes, nom, taille, dossier, ecrire_ligne):
+    """Paires NOVA et référence, en ordre alterné. Rend les durées et les pics par candidat."""
+    generer = CHARGES[nom][0]
+    durees = {candidat: [] for candidat in programmes}
+    pics = {candidat: 0 for candidat in programmes}
+    entree, sortie = dossier / "entree.bin", dossier / "sortie.bin"
+    for serie, graine in enumerate(GRAINES):
+        contenu, attendue = generer(random.Random(graine), taille)
+        entree.write_bytes(contenu)
+
+        def lancer(candidat):
+            duree, pic = executer(programmes[candidat], entree, sortie)
+            if sortie.read_bytes().replace(b"\r\n", b"\n") != attendue:
+                raise invite.Panne("%s, %s, taille %d : réponse fausse, aucune mesure" % (nom, candidat, taille))
+            return duree, pic
+        for candidat in programmes:  # échauffement, non mesuré
+            lancer(candidat)
+        ordres = [rang % 2 for rang in range(PAIRES_PAR_SERIE)]
+        random.Random(graine + taille).shuffle(ordres)
+        for paire, est_inverse in enumerate(ordres):
+            candidats = list(programmes)
+            for candidat in reversed(candidats) if est_inverse else candidats:
+                duree, pic = lancer(candidat)
+                durees[candidat].append(duree)
+                pics[candidat] = max(pics[candidat], pic)
+                ecrire_ligne([nom, taille, graine, serie, paire, est_inverse, candidat, duree, pic, len(contenu)])
+    return durees, pics
+
+
+def par_les_durees(moteur, noms, dossier):
+    dossier.mkdir(parents=True, exist_ok=True)
+    machine = {
+        "systeme": platform.platform(), "processeur": platform.processor() or platform.machine(),
+        "coeurs": os.cpu_count(), "python": platform.python_version(),
+        "rustc": subprocess.run(["rustc", "--version"], capture_output=True, text=True, check=False).stdout.strip(),
+        "graines": GRAINES, "paires_par_serie": PAIRES_PAR_SERIE, "marge": MARGE, "options": OPTIONS,
+    }
+    (dossier / "protocole.json").write_text(json.dumps(machine, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print("Machine : %(systeme)s, %(coeurs)s cœurs, %(rustc)s" % machine)
+    print("Processus neuf, entrée et sortie comprises. Rapport = temps NOVA / temps de la référence.")
+    print("%-9s %8s  %-18s %9s %9s %6s  %-13s %s" % (
+        "charge", "taille", "référence", "NOVA ms", "Rust ms", "ratio", "95 %", "conclusion"))
+    pannes = 0
+    with open(str(dossier / "paires.csv"), "w", encoding="utf-8", newline="") as brut, \
+            tempfile.TemporaryDirectory() as travail:
+        lignes = csv.writer(brut)
+        lignes.writerow(["charge", "taille", "graine", "serie", "paire", "inverse", "candidat", "ns", "pic", "entree"])
+        for nom in noms:
+            try:
+                programmes, constructions = construire(moteur, Path(travail), nom)
+                for taille in CHARGES[nom][1]:
+                    durees, pics = mesurer(programmes, nom, taille, Path(travail), lignes.writerow)
+                    for reference in list(programmes)[1:]:
+                        rapports = [nova / rust for nova, rust in zip(durees["NOVA"], durees[reference])]
+                        mediane, bas, haut = intervalle(rapports, GRAINES[0])
+                        print("%-9s %8d  %-18s %9.2f %9.2f %6.2f  [%.2f ; %.2f] %s" % (
+                            nom, taille, reference, statistics.median(durees["NOVA"]) / 1e6,
+                            statistics.median(durees[reference]) / 1e6, mediane, bas, haut, conclure(bas, haut)))
+                    print("%-9s %8d  mémoire au plus haut, Mio : %s" % (nom, taille, ", ".join(
+                        "%s %.1f" % (candidat, pic / 2**20) for candidat, pic in pics.items())))
+                print("%-9s construction, s : %s ; taille, Kio : %s" % (
+                    nom, ", ".join("%s %.2f" % couple for couple in constructions.items()),
+                    ", ".join("%s %.0f" % (candidat, programme.stat().st_size / 1024)
+                              for candidat, programme in programmes.items())))
+            except invite.Panne as panne:
+                pannes += 1
+                print("%s : %s" % (nom, panne))
+    print("Observations dans %s." % (dossier / "paires.csv").name)
+    return pannes
+
+
+# --- Instructions et allocations ---
+
+def par_le_banc(noms):
+    """Instructions exécutées et mémoire demandée, les mêmes à chaque essai."""
+    demandes = []
+    for nom in noms:
+        fichier = nom + ".nova"
+        demandes.append(invite.Demande(["build", "--rust", "rust", fichier],
+                                       {fichier: (EXEMPLES / fichier).read_bytes()}))
+    produits = invite.executer(demandes)
+    for produit in produits:
+        if produit.code:
+            raise invite.Panne(produit.message)
+    natif.reunir([produit.ecrits for produit in produits], [REFERENCES / (nom + ".rs") for nom in noms])
+    programme = natif.compiler("3")
+    essais, attendues = [], []
+    for rang, nom in enumerate(noms):
+        generer, _, _, taille = CHARGES[nom]
+        contenu, attendue = generer(random.Random(GRAINES[0]), taille)
+        essais += [(rang, [], contenu), (rang + len(noms), [], contenu)]
+        attendues += [attendue, attendue]
+    reponses = natif.lancer(programme, essais, compter=True)
+    print("%-9s %7s  %14s %14s %6s   %s" % (
+        "charge", "taille", "instr. NOVA", "instr. Rust", "ratio", "allocations NOVA / Rust"))
+    pannes = 0
+    for rang, nom in enumerate(noms):
+        nova, rust = reponses[2 * rang], reponses[2 * rang + 1]
+        if any(reponse.code or reponse.sortie != attendues[2 * rang] for reponse in (nova, rust)):
+            pannes += 1
+            print("%s : réponse fausse" % nom)
+            continue
+        comptes = [reponse.ecrits["allocations"].split()[0].decode() for reponse in (nova, rust)]
+        print("%-9s %7d  %14d %14d %6.2f   %s / %s" % (
+            nom, CHARGES[nom][3], nova.ticks, rust.ticks, nova.ticks / rust.ticks, *comptes))
+    return pannes
+
+
+def main():
+    options = argparse.ArgumentParser(description="Compare les programmes natifs de NOVA à des références Rust.")
+    options.add_argument("--moteur", type=Path, metavar="NOVA", help="exécutable de nova, pour mesurer des durées")
+    options.add_argument("--banc", action="store_true", help="instructions et allocations, dans la machine virtuelle")
+    options.add_argument("--charge", choices=list(CHARGES), help="une seule charge")
+    options.add_argument("--dossier", type=Path, default=invite.RACINE / "target" / "mesures", help="observations")
+    choix = options.parse_args()
+    if choix.banc == bool(choix.moteur):
+        options.error("--moteur ou --banc")
+    noms = [choix.charge] if choix.charge else list(CHARGES)
+    try:
+        if choix.banc:
+            return 1 if par_le_banc(noms) else 0
+        return 1 if par_les_durees(choix.moteur.resolve(), noms, choix.dossier) else 0
+    except invite.Panne as panne:
+        print(panne, file=sys.stderr)
+        return 3
+
+
+if __name__ == "__main__":
+    for flux in sys.stdout, sys.stderr:
+        if hasattr(flux, "reconfigure"):
+            flux.reconfigure(errors="replace")
+    raise SystemExit(main())

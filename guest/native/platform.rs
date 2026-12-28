@@ -3,9 +3,11 @@
 use std::cell::RefCell;
 use std::io;
 
-use crate::machine;
+use crate::{allocations, machine};
 
 const TICKS_PER_NANOSECOND: u64 = 2;
+/// Réservés d'avance pour la sortie d'un programme.
+const OUTPUT_BYTES: usize = 16 << 20;
 
 #[derive(Default)]
 struct State {
@@ -17,6 +19,8 @@ struct State {
     output: Vec<u8>,
     error: Vec<u8>,
     start: u64,
+    /// Octets déjà occupés avant ce programme.
+    occupied: usize,
 }
 
 thread_local! {
@@ -55,8 +59,10 @@ pub fn begin() -> Option<usize> {
         let arguments = (0..count).map(|_| String::from_utf8_lossy(state.bytes()).into_owned());
         state.arguments = arguments.collect();
         state.input = state.bytes();
-        state.output.clear();
-        state.error.clear();
+        // Ce que le banc garde pour lui ne doit pas compter parmi les demandes du programme.
+        state.output = Vec::with_capacity(OUTPUT_BYTES);
+        state.error = Vec::with_capacity(1 << 16);
+        state.occupied = allocations::start();
         state.start = machine::ticks();
         Some(rank)
     })
@@ -65,15 +71,23 @@ pub fn begin() -> Option<usize> {
 pub fn answer(code: u8) {
     STATE.with_borrow_mut(|state| {
         let ticks = machine::ticks() - state.start;
+        let [count, total, peak] = allocations::read(state.occupied);
+        let counted = format!("{count} {total} {peak}");
         let mut answer = Vec::new();
         for number in [u64::from(code), ticks] {
             answer.extend_from_slice(&number.to_le_bytes());
         }
-        for part in [&state.output, &state.error] {
+        let mut push = |part: &[u8]| {
             answer.extend_from_slice(&(part.len() as u64).to_le_bytes());
             answer.extend_from_slice(part);
+        };
+        push(&state.output);
+        push(&state.error);
+        answer.extend_from_slice(&1_u64.to_le_bytes()); // un seul « fichier », les comptes
+        for part in ["allocations", &counted] {
+            answer.extend_from_slice(&(part.len() as u64).to_le_bytes());
+            answer.extend_from_slice(part.as_bytes());
         }
-        answer.extend_from_slice(&0_u64.to_le_bytes()); // aucun fichier écrit
         machine::send(&answer);
     });
 }

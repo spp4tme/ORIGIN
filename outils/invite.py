@@ -133,8 +133,12 @@ def construire():
     return sortie / CIBLE / "release" / "nova-guest.efi"
 
 
-def demarrer(programme, donnees, delai=60):
-    """Démarre un programme UEFI et rend ce qu'il a envoyé, puis ce que dit le micrologiciel."""
+def demarrer(programme, donnees, delai=60, compter=False):
+    """Démarre un programme UEFI et rend ce qu'il a envoyé, puis ce que dit le micrologiciel.
+
+    Avec `compter`, le compteur du processeur avance de 1 à chaque instruction : une mesure est
+    alors la même à chaque fois.
+    """
     qemu = trouver_qemu()
     essais = RACINE / "target" / "invite"
     essais.mkdir(parents=True, exist_ok=True)
@@ -152,6 +156,8 @@ def demarrer(programme, donnees, delai=60):
             "-drive", "format=raw,file=fat:rw:disque",
             "-device", "loader,file=demandes.bin,addr=%#x,force-raw=on" % ADRESSE,
             "-debugcon", "file:reponses.bin", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04"]
+        if compter:
+            commande += ["-icount", "shift=0,sleep=off"]
         with open(str(dossier / "qemu.txt"), "wb") as messages:
             machine = subprocess.Popen(commande, cwd=str(dossier), stdin=subprocess.DEVNULL,
                                        stdout=messages, stderr=messages)

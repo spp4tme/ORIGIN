@@ -66,3 +66,31 @@ jobs:
       - name: Résultats
         if: always()
         run: python outils/resultats.py
+
+  mesures:
+    name: Mesures (${{ matrix.systeme }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { systeme: Windows, machine: windows-2025, nova: target/release/nova.exe }
+          - { systeme: Linux, machine: ubuntu-24.04, nova: target/release/nova }
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 25
+    steps:
+      - name: Récupérer le projet
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Construire
+        run: cargo build --locked --release -p nova
+
+      - name: NOVA natif et références Rust
+        run: |
+          mkdir -p target/resultats
+          python outils/mesurer.py --moteur ${{ matrix.nova }} 2>&1 | tee target/resultats/G-10-mesures.txt
+
+      - name: Résultats
+        if: always()
+        run: python outils/resultats.py
