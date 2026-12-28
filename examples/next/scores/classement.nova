@@ -1,0 +1,15 @@
+nova next
+bring protocole
+
+// Règle du classement, sans réseau ni fichier. Les résultats sont gardés dans l'ordre d'arrivée.
+
+// Les meilleurs d'abord. À égalité, le premier arrivé reste devant.
+scores list of protocole.Score : best limit int gives list of protocole.Score
+    sorted is scores : sortedBy (score gives -score.points)
+    give sorted : slice 0, (limit : min sorted.length)
+end
+
+// Rang de ces points s'ils arrivent après tous les autres.
+scores list of protocole.Score : rankOf points int gives int
+    give (scores : count (score gives score.points >= points)) + 1
+end

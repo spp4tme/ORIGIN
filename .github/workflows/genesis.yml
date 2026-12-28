@@ -67,6 +67,10 @@ jobs:
       - name: Applications
         run: python outils/applications.py --moteur ${{ matrix.nova }} --graine ${{ github.run_number }} 2>&1 | tee target/resultats/G-04-applications.txt
 
+      # Serveur et clients sur la boucle locale de la machine, et rien d'autre.
+      - name: Service local
+        run: python outils/service.py --moteur ${{ matrix.nova }} --graine ${{ github.run_number }} 2>&1 | tee target/resultats/G-05-service.txt
+
       - name: Résultats
         if: always()
         run: python outils/resultats.py

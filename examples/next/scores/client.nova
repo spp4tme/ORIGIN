@@ -1,0 +1,115 @@
+nova next
+bring nova.frames
+bring nova.net
+bring nova.tables
+bring protocole
+
+// Client du service de scores. Le port est celui que le serveur affiche.
+//
+//     nova run examples/next/scores/client.nova 40123 depot Ada 120
+//     nova run examples/next/scores/client.nova 40123 classement 10
+//     nova run examples/next/scores/client.nova 40123 arret
+//
+// Code de retour : 0 si le service a répondu, 1 s'il a refusé, 2 pour une demande incorrecte, 3 si
+// le service ne répond pas.
+
+// Délai de la connexion, puis de la réponse, en millisecondes.
+constant patience is 5000
+
+choice Trouble
+    misused reason text
+    unreachable reason text
+end
+
+: now gives int
+    give (: clock.nanoseconds) / 1000000
+end
+
+// La demande que décrivent les arguments, sans le port.
+words list of text : asRequest gives outcome of protocole.Request, text
+    name is words : first : otherwise ""
+    when name = "depot" and words.length = 3
+        points is words[2] : natural : orFail "les points sont un nombre, pas « {words[2]} »" : try
+        give ok (deposit (protocole.Score at player = words[1], points = points))
+    else when name = "classement" and words.length <= 2
+        written is words[1] when words.length = 2 else "10"
+        give ok (ranking (written : natural : orFail "« {written} » n'est pas un nombre de lignes" : try))
+    else when name = "arret" and words.length = 1
+        give ok halt
+    end
+    give fail "après le port : depot joueur points, classement [lignes] ou arret"
+end
+
+client int : exchange request protocole.Request gives outcome of protocole.Reply, text
+    client : net.send (request : protocole.encoded : frames.framed) : try : ignore
+    state source is protocole.largest_message : frames.reader
+    deadline is (: now) + patience
+    while (: now) < deadline
+        inspect (: net.next (deadline - (: now) : max 0))
+            case received _, content
+                source : frames.feed content
+                inspect (source : frames.next)
+                    case message answer
+                        give answer : protocole.reply
+                    case oversized _
+                        give fail "réponse trop longue"
+                    case waiting
+                end
+            case closed _, reason
+                give fail ("connexion fermée" when reason = "" else reason)
+            case opened _ or quiet
+        end
+    end
+    give fail "pas de réponse après {patience} ms"
+end
+
+reply protocole.Reply : present gives nothing
+    inspect reply
+        case placed rank, total
+            "rang {rank} sur {total}" : show
+        case ranked scores, total
+            state lines is [["Rang", "Joueur", "Points"]]
+            each score, rank in scores
+                lines : add [(rank + 1 : text), score.player, (score.points : text)]
+            end
+            each line in (lines : tables.aligned [1])
+                line : show
+            end
+            "{scores.length} sur {total}" : show
+        case halting
+            "le service s'arrête" : show
+        case refused reason
+            "refusé : {reason}" : warn
+    end
+end
+
+arguments list of text : run gives outcome of protocole.Reply, Trouble
+    when arguments.length < 2
+        give fail (misused "donner le port du service, puis une demande")
+    end
+    port is arguments[0] : natural : orFail (misused "« {arguments[0]} » n'est pas un port") : try
+    request is arguments : slice 1, arguments.length : asRequest : failAs (reason gives misused reason) : try
+    client is port : net.connect patience : failAs (reason gives unreachable "port {port} : {reason}") : try
+    reply is client : exchange request : failAs (reason gives unreachable reason)
+    client : net.close
+    give reply
+end
+
+inspect ((: program.arguments) : run)
+    case ok reply
+        reply : present
+        inspect reply
+            case refused _
+                1 : program.exit
+            else
+        end
+    case fail trouble
+        inspect trouble
+            case misused reason
+                reason : warn
+                2 : program.exit
+            case unreachable reason
+                reason : warn
+                3 : program.exit
+        end
+end

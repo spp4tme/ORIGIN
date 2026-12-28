@@ -1,0 +1,246 @@
+nova next
+bring nova.files
+bring nova.frames
+bring nova.json
+bring nova.net
+bring nova.options
+bring classement
+bring protocole
+
+// Service de scores, sur ce PC seulement. Il affiche « READY port », puis répond aux clients.
+//
+//     nova run examples/next/scores/serveur.nova --fichier scores.txt
+//
+//   --port 40123        ce port, sinon un port libre choisi par le système
+//   --fichier chemin    garde les résultats, une ligne JSON chacun, et les relit au démarrage
+//   --connexions 5      s'arrête après cinq connexions
+//   --inactivite 30000  ferme une connexion muette depuis tant de millisecondes
+//   --arret             accepte qu'un client demande l'arrêt
+//
+// Code de retour : 0 après un arrêt normal, 2 pour une demande ou un fichier incorrect, 3 si le
+// port ou le fichier est inaccessible.
+
+constant most_clients is 64
+constant most_scores is 100000
+
+shape Settings
+    port int
+    // Rien : les résultats ne survivent pas à l'arrêt.
+    path maybe of text
+    connections int
+    idle int
+    can_halt bool
+end
+
+shape Client
+    source frames.Reader
+    // Instant de la dernière activité, en millisecondes.
+    seen int
+end
+
+shape Service
+    settings Settings
+    scores list of protocole.Score
+    clients map of int, Client
+    finished int
+    is_over bool
+end
+
+choice Trouble
+    refused_start reason text
+    broken_down reason text
+end
+
+: now gives int
+    give (: clock.nanoseconds) / 1000000
+end
+
+// --- Résultats gardés ---
+
+line text : savedScore gives outcome of protocole.Score, text
+    give line : utf8 : protocole.tree : try : protocole.asScore
+end
+
+path text : loaded gives outcome of list of protocole.Score, Trouble
+    state scores list of protocole.Score is []
+    when (path : files.kind) = absent
+        give ok scores
+    end
+    each found, rank in (path : files.rows protocole.largest_message)
+        when scores.length = most_scores
+            give fail (refused_start "{path} a plus de {most_scores} résultats")
+        end
+        inspect found
+            case line content
+                scores : add (content : savedScore : failAs (reason gives refused_start "{path} ligne {rank + 1} : {reason}") : try)
+            case broken reason
+                give fail (refused_start "{path} ligne {rank + 1} : {reason}")
+            case unreadable reason
+                give fail (broken_down "{path} : {reason}")
+        end
+    end
+    give ok scores
+end
+
+// Un résultat n'est accepté qu'une fois gardé.
+state service Service : keepScore score protocole.Score gives outcome of int, text
+    when service.scores.length = most_scores
+        give fail "le service a déjà {most_scores} résultats"
+    end
+    rank is service.scores : classement.rankOf score.points
+    inspect service.settings.path
+        case some path
+            written is (score : protocole.asJson : json.written) + "\n"
+            path : files.append written : failAs (reason gives "résultat non gardé : {reason}") : try : ignore
+        case none
+    end
+    service.scores : add score
+    give ok rank
+end
+
+// --- Demandes ---
+
+state service Service : answer content list of byte gives protocole.Reply
+    inspect (content : protocole.request)
+        case fail reason
+            give refused reason
+        case ok request
+            inspect request
+                case deposit score
+                    inspect (service : keepScore score)
+                        case ok rank
+                            give placed rank, service.scores.length
+                        case fail reason
+                            give refused reason
+                    end
+                case ranking limit
+                    give ranked (service.scores : classement.best limit), service.scores.length
+                case halt
+                    when not service.settings.can_halt
+                        give refused "ce service ne s'arrête pas à la demande"
+                    end
+                    service.is_over becomes true
+                    give halting
+            end
+    end
+end
+
+// Répond à chaque message complet. Faux s'il faut fermer cette connexion.
+state service Service : serve client int gives bool
+    while not service.is_over
+        inspect (service.clients[client].source : frames.next)
+            case message content
+                reply is service : answer content : protocole.encodedReply : frames.framed
+                when (client : net.send reply) : isFail
+                    give false
+                end
+            case waiting
+                give true
+            case oversized _
+                give false
+        end
+    end
+    give true
+end
+
+state service Service : forget client int gives nothing
+    client : net.close
+    when (service.clients : remove client) != none
+        service.finished becomes service.finished + 1
+    end
+end
+
+state service Service : handle event net.Event gives nothing
+    inspect event
+        case opened client
+            when service.clients.length = most_clients
+                client : net.close
+                give
+            end
+            source is protocole.largest_message : frames.reader
+            service.clients[client] becomes Client at source = source, seen = (: now)
+        case received client, content
+            when not (service.clients : has client)
+                give
+            end
+            service.clients[client].seen becomes : now
+            service.clients[client].source : frames.feed content
+            when not (service : serve client)
+                service : forget client
+            end
+        case closed client, _
+            service : forget client
+        case quiet
+    end
+end
+
+// Une connexion muette rend sa place aux autres.
+state service Service : closeIdle gives nothing
+    oldest is (: now) - service.settings.idle
+    each client in (service.clients : keys)
+        when service.clients[client].seen < oldest
+            service : forget client
+        end
+    end
+end
+
+// --- Démarrage ---
+
+asked options.Options : number name text, usual int gives outcome of int, Trouble
+    inspect (asked.named : get name)
+        case some written
+            give written : natural : orFail (refused_start "--{name} attend un nombre, pas « {written} »")
+        case none
+            give ok usual
+    end
+end
+
+arguments list of text : settings gives outcome of Settings, Trouble
+    asked is arguments : options.read ["port", "fichier", "connexions", "inactivite"], ["arret"]
+        : failAs (reason gives refused_start reason)
+        : try
+    when asked.values.length > 0
+        give fail (refused_start "« {asked.values[0]} » n'est pas une option")
+    end
+    port is asked : number "port", 0 : try
+    connections is asked : number "connexions", 0 : try
+    idle is asked : number "inactivite", 30000 : try
+    give ok (Settings at port = port, path = (asked.named : get "fichier"), connections = connections, idle = idle,
+        can_halt = (asked.flags : has "arret"))
+end
+
+// Rend le nombre de connexions finies.
+arguments list of text : run gives outcome of int, Trouble
+    settings is arguments : settings : try
+    state service is Service at settings = settings, scores = [], clients = map of int, Client, finished = 0, is_over = false
+    inspect settings.path
+        case some path
+            service.scores becomes path : loaded : try
+        case none
+    end
+    port is settings.port : net.listen : failAs (reason gives broken_down "port {settings.port} : {reason}") : try
+    "READY {port}" : show
+    pause is settings.idle / 2 : clamp 10, 1000
+    while not service.is_over and (settings.connections = 0 or service.finished < settings.connections)
+        service : handle (: net.next pause)
+        service : closeIdle
+    end
+    : net.stopListening
+    each client in (service.clients : keys)
+        client : net.close
+    end
+    give ok service.finished
+end
+
+inspect ((: program.arguments) : run)
+    case ok _
+    case fail trouble
+        inspect trouble
+            case refused_start reason
+                reason : warn
+                2 : program.exit
+            case broken_down reason
+                reason : warn
+                3 : program.exit
+        end
+end

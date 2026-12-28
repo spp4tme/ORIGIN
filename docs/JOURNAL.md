@@ -765,3 +765,11 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - Défauts trouvés par les attentes écrites à la main et corrigés : ligne d'un guillemet CSV jamais fermé, colonne de trois fautes JSON, message obscur pour `whole -3`.
 - `py -3 outils/next.py` : 186 cas, 0 écart. `py -3 outils/natif.py` : 116 programmes, 0 écart. `py -3 outils/historique.py` : 622 programmes, 0 écart.
 - NON TESTÉ : ces applications avec de vrais fichiers. L'étape « Applications » de `genesis.yml` le fait, avec une graine différente à chaque exécution.
+
+### 2026-12-28 | S03 | GEN2-05 validé, service de scores
+
+- [Exécution n°6](https://github.com/spp4tme/ORIGIN/actions/runs/52311967999), commit `b5d0f09` : RÉUSSIE sous Windows et Linux. Applications avec de vrais fichiers, graine 6 : 115 essais, 0 écart, interprétées et natives. Analyse native de 50 000 puis 500 000 lignes : 2,42 et 2,51 Mo au plus haut sous Linux, 4,23 et 4,23 Mo sous Windows. GEN2-05 passe à `VALIDE`.
+- `examples/next/scores` : `serveur.nova` et `client.nova`, deux programmes qui partagent `protocole.nova`. `classement.nova` contient la règle, sans réseau ni fichier. Une demande est un objet JSON dans un message précédé de sa longueur. Limites : 64 clients, 4 096 octets par message, 1 Mio en attente par client, une connexion muette est fermée.
+- `py -3 outils/service.py` : 86 essais au banc, échanges au hasard comparés à un témoin Python, un message coupé à chaque octet, client muet, client qui ne lit plus, fichier illisible, options, et toutes les réponses que le client peut recevoir. 0 écart, interprété et natif, graines 1 et 2.
+- Le pilote à vraies connexions de cet outil a été éprouvé face à un serveur et un client écrits en Python, hors du dépôt : 0 écart.
+- NON TESTÉ : le service NOVA avec de vraies connexions, l'étape « Service local » de `genesis.yml` le fait.

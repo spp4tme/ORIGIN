@@ -730,3 +730,13 @@ ok_list[0] becomes 5
 N421 3:18
 N421 4:18
 N404 6:8
+=== cas-dans-un-calcul | Un cas et sa valeur, au milieu d'un calcul, vont entre parenthèses
+nova next
+
+found maybe of int is some 5
+found = (some 5) : show
+found = some 5 : show
+found != ok_value 3 : show
+--- erreurs
+N302 5:9
+N302 6:10

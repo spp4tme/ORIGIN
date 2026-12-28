@@ -104,6 +104,15 @@ pub fn place(root: &Path, module: &str) -> PathBuf {
     root.join(module.split('/').collect::<PathBuf>())
 }
 
+/// Dossier de ce fichier. Les demandes du banc invité ont des « / », que son système ne lit pas
+/// comme des séparateurs.
+fn folder_of(path: &Path) -> PathBuf {
+    match path.to_str().and_then(|text| text.rsplit_once('/')) {
+        Some((folder, _)) if cfg!(target_os = "uefi") => PathBuf::from(folder),
+        _ => path.parent().unwrap_or(path).to_path_buf(),
+    }
+}
+
 struct Options {
     budget: Option<u64>,
     root: Option<PathBuf>,
@@ -328,8 +337,7 @@ impl<H: Host> Commands<'_, H> {
     /// Lit le fichier principal. Ses modules le seront pendant l'analyse.
     fn open<'a>(&mut self, main: &'a Path, options: &Options) -> Result<Sources<'a>, String> {
         let content = self.host.read(main, next::MAX_SOURCE_BYTES)?;
-        let beside = || main.parent().unwrap_or(main).to_path_buf();
-        let root = options.root.clone().unwrap_or_else(beside);
+        let root = options.root.clone().unwrap_or_else(|| folder_of(main));
         let project = Project::new(self.host.path_in_root(&root, main), content);
         Ok(Sources {
             main,

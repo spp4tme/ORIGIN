@@ -1,0 +1,129 @@
+nova next
+bring nova.json
+
+// Demandes et réponses du service de scores. Chacune est un objet JSON dans un message de
+// nova.frames. Le serveur et le client emploient ce même fichier.
+
+constant largest_message is 4096
+constant longest_player is 24
+constant largest_points is 1000000000
+// Un joueur prend au plus 130 octets : un classement entier tient dans un message.
+constant most_ranked is 30
+
+shape Score
+    player text
+    points int
+end
+
+choice Request
+    deposit score Score
+    ranking limit int
+    halt
+end
+
+choice Reply
+    // Rang obtenu, à partir de 1, et nombre de résultats.
+    placed rank int, total int
+    ranked scores list of Score, total int
+    halting
+    refused reason text
+end
+
+// --- Écrire ---
+
+score Score : asJson gives json.Json
+    give object [("joueur" : json.member (string score.player)), ("points" : json.member (whole score.points))]
+end
+
+request Request : encoded gives list of byte
+    inspect request
+        case deposit score
+            give object [("depot" : json.member (score : asJson))] : json.written : utf8
+        case ranking limit
+            give object [("classement" : json.member (whole limit))] : json.written : utf8
+        case halt
+            give object [("arret" : json.member (flag true))] : json.written : utf8
+    end
+end
+
+reply Reply : encodedReply gives list of byte
+    inspect reply
+        case placed rank, total
+            members is [("rang" : json.member (whole rank)), ("total" : json.member (whole total))]
+            give object members : json.written : utf8
+        case ranked scores, total
+            list_of is array (scores : map asJson)
+            members is [("classement" : json.member list_of), ("total" : json.member (whole total))]
+            give object members : json.written : utf8
+        case halting
+            give object [("arret" : json.member (flag true))] : json.written : utf8
+        case refused reason
+            give object [("refus" : json.member (string reason))] : json.written : utf8
+    end
+end
+
+// --- Lire ---
+
+content list of byte : tree gives outcome of json.Json, text
+    written is content : decodeUtf8 : orFail "UTF-8 incorrect" : try
+    give written : json.parsed : failAs (mistake gives "JSON incorrect, colonne {mistake.column} : {mistake.reason}")
+end
+
+// Un résultat déjà lu. Ses limites évitent qu'un client remplisse l'écran des autres.
+value json.Json : asScore gives outcome of Score, text
+    player is value : json.get "joueur" : otherwise null : json.asText : orFail "joueur absent" : try
+    points is value : json.get "points" : otherwise null : json.asInt : orFail "points absents" : try
+    when player = "" or player.chars > longest_player or not (player : isPrintable)
+        give fail "un joueur a de 1 à {longest_player} caractères affichables"
+    end
+    when points < 0 or points > largest_points
+        give fail "les points vont de 0 à {largest_points}"
+    end
+    give ok (Score at player = player, points = points)
+end
+
+content list of byte : request gives outcome of Request, text
+    value is content : tree : try
+    inspect (value : json.get "depot")
+        case some score
+            give ok (deposit (score : asScore : try))
+        case none
+    end
+    inspect (value : json.get "classement")
+        case some given
+            limit is given : json.asInt : orFail "classement attend un nombre" : try
+            when limit < 1 or limit > most_ranked
+                give fail "un classement a de 1 à {most_ranked} lignes"
+            end
+            give ok (ranking limit)
+        case none
+    end
+    give ok halt when (value : json.get "arret") = (some (flag true))
+        else (fail "demande inconnue")
+end
+
+content list of byte : reply gives outcome of Reply, text
+    value is content : tree : try
+    total is value : json.get "total" : otherwise null : json.asInt : otherwise 0
+    inspect (value : json.get "refus" : otherwise null)
+        case string reason
+            give ok (refused reason)
+        else
+    end
+    inspect (value : json.get "rang" : otherwise null)
+        case whole rank
+            give ok (placed rank, total)
+        else
+    end
+    inspect (value : json.get "classement" : otherwise null)
+        case array values
+            state scores list of Score is []
+            each one in values
+                scores : add (one : asScore : try)
+            end
+            give ok (ranked scores, total)
+        else
+    end
+    give ok halting when (value : json.get "arret") = (some (flag true))
+        else (fail "réponse inconnue")
+end

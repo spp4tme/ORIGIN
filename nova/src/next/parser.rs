@@ -1264,6 +1264,14 @@ impl<'s> Parser<'_, 's> {
             }
             Kind::Name(name) => {
                 self.advance();
+                let next = self.peek();
+                let is_operator = matches!(next.kind, Kind::Fixed("-" | "[" | "not"));
+                if next.starts_value() && !is_operator {
+                    let message = format!("« {name} » et sa valeur demandent ici des parenthèses");
+                    let error = start.place().error(Code::MissingSymbol, message);
+                    let help = format!("écrivez par exemple : x = ({name} 5)");
+                    return Err(self.fail(error.with_help(help)));
+                }
                 ExpressionKind::Name(word(name, start))
             }
             Kind::Text(_, Part::Whole | Part::Start) => self.nested(Self::text)?,
