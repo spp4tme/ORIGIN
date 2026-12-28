@@ -5,6 +5,12 @@ la main, sans l'aide du moteur. Chaque source accepté est ensuite présenté pa
 doit alors rester stable et donner les mêmes réponses. Sans exécutable, les cas passent par le
 banc invité : voir outils/invite.py. Python 3.8+, bibliothèque standard.
 
+Sections d'un cas, après le source : « module chemin » et « fichier chemin » pour ce qu'il peut
+lire, « arguments », « entree », « reseau » pour un scénario de connexions (voir reseau.py), puis
+ce qui est attendu : « sortie », « avertissements », « code », « erreurs » avant l'exécution,
+« arret » pendant, « produit chemin » pour un fichier écrit, « changements » pour les fichiers
+effacés et les dossiers ajoutés, « envoye 1 » pour les octets reçus par une connexion.
+
   py -3 outils/next.py                                banc invité
   py -3 outils/next.py --moteur target/release/nova   exécutable de ce PC
   py -3 outils/next.py --cas chaine                   seulement les cas dont le nom contient ce mot
@@ -18,6 +24,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import invite
+import reseau
 
 CORPUS = invite.RACINE / "corpus" / "next"
 PRINCIPAL = "principal.nova"
@@ -33,9 +40,32 @@ class Cas(NamedTuple):
         """Le source et ses modules. Le premier passage à la ligne après un titre n'en fait pas partie."""
         fichiers = {PRINCIPAL: self.sections["source"].encode("utf-8")}
         for titre, texte in self.sections.items():
-            if titre.startswith("module "):
-                fichiers[titre[7:]] = texte.encode("utf-8")
+            genre, _, chemin = titre.partition(" ")
+            if genre in ("module", "fichier"):
+                fichiers[chemin] = texte.encode("utf-8")
         return fichiers
+
+    @property
+    def donnees(self):
+        """Ce que le programme lit pendant son exécution, sans ses sources."""
+        sources = [PRINCIPAL] + [titre[7:] for titre in self.sections if titre.startswith("module ")]
+        return {nom: octets for nom, octets in self.demande.fichiers.items() if nom not in sources}
+
+    @property
+    def scenario(self):
+        return reseau.lire(self.sections.get("reseau", ""))
+
+    @property
+    def changements(self):
+        """Ce que le programme doit laisser derrière lui, comme invite.Reponse.ecrits."""
+        attendus = {ligne: b"" for ligne in self.sections.get("changements", "").splitlines()}
+        for titre, texte in self.sections.items():
+            genre, _, nom = titre.partition(" ")
+            if genre == "produit":
+                attendus[nom] = texte.encode("utf-8")
+            elif genre == "envoye":
+                attendus[reseau.NOM + "/" + nom] = b"".join(map(reseau.octets, texte.splitlines()))
+        return attendus
 
     @property
     def commande(self):
@@ -44,7 +74,10 @@ class Cas(NamedTuple):
     @property
     def demande(self):
         arguments = [self.commande, PRINCIPAL] + self.sections.get("arguments", "").splitlines()
-        return invite.Demande(arguments, self.fichiers, self.sections.get("entree", "").encode("utf-8"))
+        fichiers = dict(self.fichiers)
+        if self.scenario:
+            fichiers[reseau.NOM] = reseau.ecrire(self.scenario)
+        return invite.Demande(arguments, fichiers, self.sections.get("entree", "").encode("utf-8"))
 
     @property
     def code(self):
@@ -80,9 +113,10 @@ def situer(message):
     return lieux
 
 
-def juger(cas, code, sortie, erreur):
+def juger(cas, reponse):
     """Écarts entre la réponse et l'attente."""
     ecarts = []
+    code, sortie, erreur = reponse.code, reponse.texte, reponse.message
     if code != cas.code:
         ecarts.append("code %d au lieu de %d" % (code, cas.code))
     attendue = cas.sections.get("presente", cas.sections.get("sortie", ""))
@@ -93,23 +127,59 @@ def juger(cas, code, sortie, erreur):
         ecarts.append("erreurs %s au lieu de %s" % (situer(erreur), lieux))
     if not lieux and erreur != cas.sections.get("avertissements", ""):
         ecarts.append("sortie d'erreur %r" % erreur[:300])
+    # Le banc raconte aussi les appels au réseau et ses allocations.
+    laisses = {nom: contenu for nom, contenu in reponse.ecrits.items() if nom not in (reseau.NOM, "allocations")}
+    attendus = cas.changements
+    for nom in sorted(set(laisses) | set(attendus)):
+        if laisses.get(nom) != attendus.get(nom):
+            ecarts.append("%s : %r au lieu de %r" % (nom, laisses.get(nom), attendus.get(nom)))
     return ecarts
 
 
 def par_le_banc(demandes):
-    return [(reponse.code, reponse.texte, reponse.message) for reponse in invite.executer(demandes, delai=300)]
+    return invite.executer(demandes, delai=300)
+
+
+def contenu(dossier):
+    """Fichiers et dossiers présents : un dossier n'a pas de contenu."""
+    return {un.relative_to(dossier).as_posix(): un.read_bytes() if un.is_file() else None
+            for un in Path(dossier).rglob("*")}
+
+
+def changes(avant, apres):
+    """Différences, écrites comme celles du banc."""
+    ecrits = {nom: octets for nom, octets in apres.items() if octets is not None and avant.get(nom) != octets}
+    ecrits.update({"- " + nom: b"" for nom, octets in avant.items() if octets is not None and nom not in apres})
+    ecrits.update({"+ " + nom: b"" for nom, octets in apres.items() if octets is None and nom not in avant})
+    return ecrits
+
+
+def lancer(commande, dossier, demande, environnement=None):
+    """Lance un vrai processus dans ce dossier. Un scénario y joue l'autre côté du réseau."""
+    avant = contenu(dossier)
+    script = demande.fichiers.get(reseau.NOM)
+    if script is None:
+        proc = subprocess.run(commande, cwd=str(dossier), timeout=60, env=environnement,
+                              input=demande.entree, capture_output=True, check=False)
+        code, sortie, erreur, envoyes = proc.returncode, proc.stdout, proc.stderr, {}
+    else:
+        code, sortie, erreur, envoyes = reseau.jouer(commande, dossier, script, environnement)
+    return invite.Reponse(code, 0, sortie, erreur, {**changes(avant, contenu(dossier)), **envoyes})
+
+
+def deposer(fichiers, dossier):
+    for nom, octets in fichiers.items():
+        if nom != reseau.NOM:
+            fichier = Path(dossier) / nom
+            fichier.parent.mkdir(parents=True, exist_ok=True)
+            fichier.write_bytes(octets)
 
 
 def par_un_executable(moteur):
     def executer(demande):
         with tempfile.TemporaryDirectory() as dossier:
-            for nom, contenu in demande.fichiers.items():
-                fichier = Path(dossier) / nom
-                fichier.parent.mkdir(parents=True, exist_ok=True)
-                fichier.write_bytes(contenu)
-            proc = subprocess.run([str(moteur)] + demande.arguments, cwd=dossier, timeout=60,
-                                  input=demande.entree, capture_output=True, check=False)
-            return proc.returncode, proc.stdout.decode("utf-8"), proc.stderr.decode("utf-8")
+            deposer(demande.fichiers, dossier)
+            return lancer([str(moteur)] + demande.arguments, dossier, demande)
     return lambda demandes: [executer(demande) for demande in demandes]
 
 
@@ -118,20 +188,21 @@ def verifier_presentation(cas, executer):
     acceptes = [un for un in cas if un.code != 1]
     presentes = executer([invite.Demande(["fmt", PRINCIPAL], un.fichiers) for un in acceptes])
     demandes = []
-    for un, (_, texte, _) in zip(acceptes, presentes):
-        fichiers = {**un.fichiers, PRINCIPAL: texte.encode("utf-8")}
-        demandes += [invite.Demande(["fmt", "--check", PRINCIPAL], fichiers), un.demande._replace(fichiers=fichiers)]
+    for un, presente in zip(acceptes, presentes):
+        fichiers = {**un.demande.fichiers, PRINCIPAL: presente.sortie}
+        demandes += [invite.Demande(["fmt", "--check", PRINCIPAL], {PRINCIPAL: presente.sortie}),
+                     un.demande._replace(fichiers=fichiers)]
     reponses = executer(demandes)
     fautes = 0
     for un, presente, stable, rejoue in zip(acceptes, presentes, reponses[::2], reponses[1::2]):
         # Les positions changent avec la présentation, pas les codes.
-        codes = [lieu.split()[-2] for lieu in situer(rejoue[2])]
+        codes = [lieu.split()[-2] for lieu in situer(rejoue.message)]
         attendus = [lieu.split()[-2] for lieu in un.sections.get("arret", "").splitlines()]
         attendue = un.sections.get("presente", un.sections.get("sortie", ""))
-        if presente[0] or stable[0] or (rejoue[0], rejoue[1], codes) != (un.code, attendue, attendus):
+        if presente.code or stable.code or (rejoue.code, rejoue.texte, codes) != (un.code, attendue, attendus):
             fautes += 1
-            print("présentation de %s : codes %s, %s, %s" % (un.nom, presente[0], stable[0], rejoue[0]))
-            print("    " + (presente[2] + stable[2] + rejoue[2]).rstrip().replace("\n", "\n    "))
+            print("présentation de %s : codes %s, %s, %s" % (un.nom, presente.code, stable.code, rejoue.code))
+            print("    " + (presente.message + stable.message + rejoue.message).rstrip().replace("\n", "\n    "))
     print("Présentation : %d sources, %d écart(s)." % (len(acceptes), fautes))
     return fautes
 
@@ -144,7 +215,8 @@ def verifier_machine(cas, executer):
     acceptes = [un for un in cas if un.code != 1 and "presente" not in un.sections]
     comparaisons = executer([invite.Demande(["compare", PRINCIPAL], un.fichiers) for un in acceptes])
     passes = fautes = 0
-    for un, (code, texte, message) in zip(acceptes, comparaisons):
+    for un, reponse in zip(acceptes, comparaisons):
+        code, texte, message = reponse.code, reponse.texte, reponse.message
         est_refuse = code == 1 and all(lieu.split()[-2] == "N420" for lieu in situer(message))
         attendu = un.sections.get("machine")
         lignes = un.sections.get("sortie", "").count("\n")
@@ -171,12 +243,12 @@ def main():
     fautes = 0
     try:
         for un, reponse in zip(cas, executer([un.demande for un in cas])):
-            ecarts = juger(un, *reponse)
+            ecarts = juger(un, reponse)
             if ecarts:
                 fautes += 1
                 print("%s (%s) : %s" % (un.nom, un.intention, " ; ".join(ecarts)))
-                if reponse[2]:
-                    print("    " + reponse[2].rstrip().replace("\n", "\n    "))
+                if reponse.message:
+                    print("    " + reponse.message.rstrip().replace("\n", "\n    "))
         print("Corpus de l'édition moderne : %d cas, %d écart(s)." % (len(cas), fautes))
         fautes += verifier_presentation(cas, executer)
         fautes += verifier_machine(cas, executer)

@@ -4,7 +4,7 @@
 
 use std::rc::Rc;
 
-use super::library::Primitive;
+use super::library::{FOLDER, Primitive};
 use super::syntax::{Operator, Place};
 use super::types::{Ty, Types, Variant};
 
@@ -21,10 +21,15 @@ pub struct Program {
 }
 
 impl Program {
-    /// Vrai pour un endroit de `library.nova`, que personne ne voit : son rang suit celui du
-    /// dernier fichier du programme.
+    /// Vrai pour un endroit de la bibliothèque, que personne ne voit : un module du langage, ou
+    /// `library.nova`, dont le rang suit celui du dernier fichier du programme.
     pub(crate) fn is_library(&self, place: Place) -> bool {
-        usize::from(place.position.file) >= self.files.len()
+        let file = usize::from(place.position.file);
+        file > 0
+            && self
+                .files
+                .get(file)
+                .is_none_or(|path| path.starts_with(FOLDER))
     }
 }
 

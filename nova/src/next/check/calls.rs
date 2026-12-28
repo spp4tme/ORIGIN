@@ -3,7 +3,7 @@
 use super::statements::Body;
 use super::{Checker, Signature, Source, closest, plural};
 use crate::diagnostic::Code;
-use crate::next::library::{Need, Primitive, reads_as_list};
+use crate::next::library::{FOLDER, HOST, Need, Primitive, reads_as_list};
 use crate::next::syntax::{self, ExpressionKind, Place, Stage, StageKind, Word};
 use crate::next::typed::{Expression, Kind, Local};
 use crate::next::types::{self, Ty, Types};
@@ -124,6 +124,8 @@ impl Checker<'_> {
             }
             Some(module) => match scope.modules.get(&module.text) {
                 Some(other) => in_scope(*other),
+                // Le programme passe par les modules du langage, jamais dessous.
+                None if *module.text == *HOST && !scope.path.starts_with(FOLDER) => Vec::new(),
                 None => {
                     let name = format!("{}.{}", module.text, name.text);
                     self.library.get(&name).cloned().unwrap_or_default()
@@ -159,7 +161,8 @@ impl Checker<'_> {
                 names.map(String::from).collect()
             }
         };
-        if other.is_none() && known.is_empty() {
+        let is_hidden = *module.text == *HOST && !self.scopes[file].path.starts_with(FOLDER);
+        if other.is_none() && (known.is_empty() || is_hidden) {
             self.module(file, module);
             return;
         }

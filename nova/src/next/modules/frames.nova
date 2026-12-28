@@ -1,0 +1,68 @@
+nova next
+bring nova.bytes
+
+// Messages dans un flux d'octets. Chacun suit sa longueur, écrite sur quatre octets dans l'ordre
+// du réseau. Un flux peut couper un message n'importe où ou en réunir plusieurs : le lecteur garde
+// ce qui n'est pas encore complet, et rend les messages un par un.
+
+shape Reader
+    // Octets d'un message, au plus.
+    limit int
+    pending list of byte
+    // Octets de pending déjà rendus.
+    start int
+end
+
+choice Frame
+    // Il manque des octets.
+    waiting
+    message content list of byte
+    // La longueur annoncée dépasse la limite : rien ne dit plus où commence la suite.
+    oversized length int
+end
+
+limit int : reader gives Reader
+    give Reader at limit = limit, pending = [], start = 0
+end
+
+// Ajoute des octets reçus.
+state source Reader : feed content list of byte gives nothing
+    when source.start = source.pending.length
+        source.pending : clear
+        source.start becomes 0
+    end
+    when source.start > 65536
+        source.pending becomes source.pending : slice source.start, source.pending.length
+        source.start becomes 0
+    end
+    source.pending becomes source.pending + content
+end
+
+// Prochain message complet.
+state source Reader : next gives Frame
+    inspect (source.pending : bytes.bigNat32 source.start)
+        case none
+            give waiting
+        case some announced
+            length is announced : int
+            when length > source.limit
+                give oversized length
+            end
+            first is source.start + 4
+            when source.pending.length - first < length
+                give waiting
+            end
+            source.start becomes first + length
+            give message (source.pending : slice first, first + length)
+    end
+end
+
+// Vrai si le flux s'est arrêté au milieu d'un message.
+source Reader : isCut gives bool
+    give source.start < source.pending.length
+end
+
+// Un message précédé de sa longueur, prêt à être envoyé.
+content list of byte : framed gives list of byte
+    give (content.length : nat32 : bytes.bigEndian) + content
+end

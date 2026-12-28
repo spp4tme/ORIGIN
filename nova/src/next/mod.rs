@@ -15,12 +15,17 @@ mod portable;
 mod primitives;
 mod project;
 mod runtime;
+mod serve;
 mod syntax;
 mod typed;
 mod types;
 mod value;
 
-// Joints tels quels aux programmes natifs. Ici, seuls leurs tests les emploient.
+// Joints tels quels aux programmes natifs, comme `runtime`. Le second réalise le premier sur un PC.
+pub mod host;
+pub mod services;
+
+// De même. Ici, seuls leurs tests les emploient.
 #[cfg(test)]
 #[allow(dead_code)]
 mod platform;

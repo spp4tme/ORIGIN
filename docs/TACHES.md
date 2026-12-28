@@ -53,9 +53,9 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | GEN2-00 | VALIDE | NOVA-18 | Base isolée de l'édition moderne, commandes historiques rejouées, premier essai moderne refusé par la base | oui | oui | oui | oui |
 | GEN2-01 | VALIDE | GEN2-00 | Édition `nova next` : chaîne, déclarations, affichage, messages, présentation. `points` donne 42, 63 et 72 par l'interpréteur et la machine virtuelle | oui | oui | oui | oui |
 | GEN2-02 | VALIDE | GEN2-01 | Choix, boucles, listes, `each`, règles et modules | oui | oui | oui | oui |
-| GEN2-03 | EN_COURS | GEN2-02 | Exécutable natif complet, déplacé, avec des entrées inconnues à la compilation | non | non | non | non |
-| GEN2-04 | ATTENTE | GEN2-03 | Valeurs composées, résultats typés, mémoire explicite, collections | non | non | non | non |
-| GEN2-05 | ATTENTE | GEN2-04 | Services de l'hôte et applications : journaux, puis maintenance de bout en bout | non | non | non | non |
+| GEN2-03 | A_VALIDER | GEN2-02 | Exécutable natif complet, déplacé, avec des entrées inconnues à la compilation | oui | oui | oui | non |
+| GEN2-04 | A_VALIDER | GEN2-03 | Valeurs composées, résultats typés, mémoire explicite, collections | oui | oui | oui | oui |
+| GEN2-05 | EN_COURS | GEN2-04 | Services de l'hôte et applications : journaux, puis maintenance de bout en bout | non | non | non | non |
 | GEN2-06 | ATTENTE | GEN2-05 | Simulation déterministe, mesures et premier rapport face à Rust | non | non | non | non |
 | GEN2-07 | ATTENTE | GEN2-05 | Service local en réseau : client et serveur écrits en NOVA | non | non | non | non |
 | GEN2-08 | ATTENTE | GEN2-06 | Jeu jouable et sa simulation contrôlée | non | non | non | non |

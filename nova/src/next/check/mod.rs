@@ -373,7 +373,8 @@ impl<'u> Checker<'u> {
             Some(result) => {
                 let ty = self.resolve(file, result, &mut names);
                 let is_user = matches!(source, Source::Rule(_));
-                if is_user && self.contains_action(ty) {
+                let is_stream = matches!(self.types.kind(ty), Kind::Stream(_));
+                if is_user && !is_stream && self.contains_action(ty) {
                     let message = format!("une règle ne donne pas « {} »", self.types.name(ty));
                     self.fail(result.place, Code::WrongType, message);
                 }

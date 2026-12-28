@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use super::syntax::{Bring, Unit};
-use super::{MAX_PROGRAM_BYTES, MAX_SOURCE_BYTES, lexer, parser};
+use super::{MAX_PROGRAM_BYTES, MAX_SOURCE_BYTES, lexer, library, parser};
 use crate::diagnostic::{Code, Diagnostic};
 use crate::edition::Edition;
 use crate::lexer::decode_within;
@@ -106,12 +106,21 @@ impl<R: FnMut(&str) -> Result<Vec<u8>, Unreadable>> Walk<'_, R> {
             let message = format!("plus de {MAX_MODULES} modules");
             return refuse(Code::TooManySources, message, "réunissez de petits modules");
         }
-        let content = (self.read)(&path).map_err(|reason| {
-            let message = format!("module « {written} » : {}", reason.message);
-            let mut error = bring.place().error(Code::UnreadableModule, message);
-            error.help = reason.help;
-            vec![error]
-        })?;
+        let own = library::module(&path).map(|own| match own {
+            Ok(source) => Ok(source.as_bytes().to_vec()),
+            Err(known) => Err(Unreadable {
+                message: "le langage n'a pas ce module".to_string(),
+                help: Some(known),
+            }),
+        });
+        let content = own
+            .unwrap_or_else(|| (self.read)(&path))
+            .map_err(|reason| {
+                let message = format!("module « {written} » : {}", reason.message);
+                let mut error = bring.place().error(Code::UnreadableModule, message);
+                error.help = reason.help;
+                vec![error]
+            })?;
         self.bytes += content.len();
         if self.bytes > MAX_PROGRAM_BYTES {
             let message =

@@ -1,0 +1,56 @@
+nova next
+
+// Connexions TCP sur la boucle locale de ce PC, et seulement elle. Le programme attend le
+// prochain événement, y répond, puis attend le suivant : plusieurs clients avancent ainsi sans
+// que l'un bloque les autres.
+
+choice Event
+    // Rien n'est arrivé pendant le délai.
+    quiet
+    opened client int
+    // Quelques octets, dans l'ordre. Un message peut arriver en plusieurs fois, et plusieurs
+    // messages en une seule.
+    received client int, content list of byte
+    // La raison est vide si l'autre côté a fini normalement.
+    closed client int, reason text
+end
+
+// Écoute sur ce port, ou sur un port libre si c'est 0. Donne le port choisi.
+port int : listen gives outcome of int, text
+    give port : host.netListen
+end
+
+// N'accepte plus de nouvelle connexion et libère le port. Celles qui sont ouvertes continuent.
+: stopListening gives nothing
+    : host.netStop
+end
+
+// Se connecte à un service de ce PC. Donne le numéro de la connexion.
+port int : connect milliseconds int gives outcome of int, text
+    give port : host.netConnect milliseconds
+end
+
+// Prochain événement, attendu au plus ce délai.
+: next milliseconds int gives Event
+    inspect (: host.netNext milliseconds)
+        case 1
+            give opened (: host.netClient)
+        case 2
+            give received (: host.netClient), (: host.netContent)
+        case 3
+            give closed (: host.netClient), (: host.netReason)
+        else
+            give quiet
+    end
+end
+
+// Confie ces octets à l'envoi, dans l'ordre. Échoue si l'autre côté ne lit plus et que trop
+// d'octets attendent déjà.
+client int : send content list of byte gives outcome of int, text
+    give client : host.netSend content
+end
+
+// Finit les envois en attente, puis ferme.
+client int : close gives nothing
+    client : host.netClose
+end

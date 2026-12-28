@@ -3,15 +3,20 @@
 //! mise au point. `outils/invite.py` prépare les demandes et lit les réponses.
 
 mod machine;
+mod memory;
+mod request;
 
-use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use nova::Unreadable;
 use nova::command::{self, Host, STACK_BYTES};
+use nova::next::services::{self, Services};
 use nova::next::{Produced, System};
+
+use memory::{Memory, plain};
+use request::Requests;
 
 /// Processeur virtuel : la fréquence importe peu, seul l'ordre des instants compte.
 const TICKS_PER_NANOSECOND: u64 = 2;
@@ -27,100 +32,43 @@ extern "C" fn work() {
         machine::stop();
     }));
     let mut requests = Requests(machine::requests());
-    let count = requests.number();
-    for _ in 0..count {
-        let arguments: Vec<OsString> = requests.list().into_iter().map(OsString::from).collect();
-        let names = requests.list();
-        let files = names.into_iter().map(|name| (name, requests.bytes()));
-        let mut memory = Memory {
-            files: files.collect(),
-            input: requests.bytes(),
-            ..Memory::default()
+    for _ in 0..requests.number() {
+        let request = requests.request();
+        let arguments: Vec<OsString> = request.arguments.into_iter().map(OsString::from).collect();
+        let mut computer = Computer {
+            memory: Memory::new(request.files),
+            input: request.input,
+            output: Vec::new(),
+            error: Vec::new(),
         };
         let start = machine::ticks();
-        let code = command::execute(&arguments, &mut memory);
-        memory.answer(code, machine::ticks() - start);
+        let code = command::execute(&arguments, &mut computer);
+        let ticks = machine::ticks() - start;
+        let files = computer.memory.changes();
+        let parts = [&computer.output[..], &computer.error];
+        machine::send(&request::answer(code, ticks, parts, &files));
     }
     machine::stop();
 }
 
-/// Demandes encore à lire. Chaque nombre a 8 octets, chaque suite d'octets suit sa longueur.
-struct Requests(&'static [u8]);
-
-impl Requests {
-    fn take(&mut self, length: usize) -> &'static [u8] {
-        let (taken, rest) = self.0.split_at(length);
-        self.0 = rest;
-        taken
-    }
-
-    fn number(&mut self) -> usize {
-        let mut bytes = [0; 8];
-        bytes.copy_from_slice(self.take(8));
-        u64::from_le_bytes(bytes) as usize
-    }
-
-    fn bytes(&mut self) -> Vec<u8> {
-        let length = self.number();
-        self.take(length).to_vec()
-    }
-
-    fn list(&mut self) -> Vec<String> {
-        let count = self.number();
-        let texts = (0..count).map(|_| String::from_utf8_lossy(&self.bytes()).into_owned());
-        texts.collect()
-    }
-}
-
 /// Un PC réduit à sa mémoire. Les chemins s'y écrivent avec des `/`.
-#[derive(Default)]
-struct Memory {
-    files: BTreeMap<String, Vec<u8>>,
-    written: Vec<String>,
-    input: Vec<u8>,
-    /// Octets de l'entrée déjà lus.
-    read: usize,
+struct Computer {
+    memory: Memory,
+    input: &'static [u8],
     output: Vec<u8>,
     error: Vec<u8>,
 }
 
-impl Memory {
-    fn answer(self, code: u8, ticks: u64) {
-        let mut answer = Vec::new();
-        let number = |value: u64, answer: &mut Vec<u8>| {
-            answer.extend_from_slice(&value.to_le_bytes());
-        };
-        number(u64::from(code), &mut answer);
-        number(ticks, &mut answer);
-        for part in [&self.output, &self.error] {
-            number(part.len() as u64, &mut answer);
-            answer.extend_from_slice(part);
-        }
-        number(self.written.len() as u64, &mut answer);
-        for name in &self.written {
-            let content = self.files.get(name).map_or(&[][..], |content| content);
-            for part in [name.as_bytes(), content] {
-                number(part.len() as u64, &mut answer);
-                answer.extend_from_slice(part);
-            }
-        }
-        machine::send(&answer);
-    }
-}
-
-/// Chemin écrit avec des `/`, sans dossier courant.
 fn name(path: &Path) -> String {
-    let path = path.to_string_lossy().replace('\\', "/");
-    let names = path.split('/').filter(|name| !matches!(*name, "" | "."));
-    names.collect::<Vec<_>>().join("/")
+    plain(&path.to_string_lossy())
 }
 
-impl System for Memory {
+impl System for Computer {
     fn read_input(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        let rest = &self.input[self.read..];
-        let count = rest.len().min(buffer.len());
-        buffer[..count].copy_from_slice(&rest[..count]);
-        self.read += count;
+        let count = self.input.len().min(buffer.len());
+        let (read, rest) = self.input.split_at(count);
+        buffer[..count].copy_from_slice(read);
+        self.input = rest;
         Ok(count)
     }
 
@@ -135,17 +83,23 @@ impl System for Memory {
     }
 
     fn nanoseconds(&mut self) -> i64 {
-        (machine::ticks() / TICKS_PER_NANOSECOND) as i64
+        (machine::ticks() / TICKS_PER_NANOSECOND) as i64 + self.memory.waited * 1_000_000
+    }
+
+    fn services(&mut self) -> &mut dyn Services {
+        &mut self.memory
     }
 }
 
-impl Host for Memory {
+impl Host for Computer {
     fn read(&mut self, path: &Path, limit: usize) -> Result<Vec<u8>, String> {
-        let content = self.files.get(&name(path)).ok_or_else(|| {
+        let content = self.memory.file_read(&name(path), usize::MAX);
+        let mut content = content.map_err(|_| {
             let path = path.display();
             format!("lecture de « {path} » impossible : fichier absent de la demande")
         })?;
-        Ok(content[..content.len().min(limit + 1)].to_vec())
+        content.truncate(limit + 1);
+        Ok(content)
     }
 
     fn read_module(
@@ -163,9 +117,9 @@ impl Host for Memory {
 
     fn find(&mut self, root: &Path, file: &str) -> Result<PathBuf, Unreadable> {
         let place = command::place(root, file);
-        match self.files.contains_key(&name(&place)) {
-            true => Ok(place),
-            false => Err(Unreadable {
+        match self.memory.file_kind(&name(&place)) {
+            1 => Ok(place),
+            _ => Err(Unreadable {
                 message: format!("aucun fichier {file}"),
                 help: Some(format!("cherché dans « {} »", root.display())),
             }),
@@ -181,10 +135,12 @@ impl Host for Memory {
     }
 
     fn write(&mut self, path: &Path, content: &[u8]) -> io::Result<()> {
-        let name = name(path);
-        self.written.push(name.clone());
-        self.files.insert(name, content.to_vec());
-        Ok(())
+        let path = name(path);
+        // Le dossier d'arrivée peut manquer : la demande ne donne que des fichiers.
+        let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
+        let written = self.memory.folder_create(folder);
+        let written = written.and_then(|_| self.memory.file_write(&path, content, false));
+        written.map_err(io::Error::other)
     }
 
     fn build(&mut self, _: &[Produced], _: &Path) -> Result<(), String> {

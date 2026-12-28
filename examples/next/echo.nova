@@ -1,0 +1,52 @@
+nova next
+bring nova.frames
+bring nova.net
+
+// Service local : renvoie chaque message tel qu'il arrive. Un message suit sa longueur, écrite sur
+// quatre octets, et en a 4096 au plus. Le port est choisi par le système et affiché.
+//
+//     nova run examples/next/echo.nova        jusqu'à Ctrl+C
+//     nova run examples/next/echo.nova 5      s'arrête après cinq connexions
+
+constant largest is 4096
+
+// Répond à chaque message complet. Faux si la suite du flux n'a plus de sens.
+state source frames.Reader : answered client int gives bool
+    while true
+        inspect (source : frames.next)
+            case message content
+                when (client : net.send (content : frames.framed)) : isFail
+                    give false
+                end
+            case waiting
+                give true
+            case oversized _
+                give false
+        end
+    end
+end
+
+wanted is (: program.arguments) : first : otherwise "0" : natural : otherwise 0
+state sources is map of int, frames.Reader
+state finished is 0
+port is 0 : net.listen : try
+"READY {port}" : show
+while wanted = 0 or finished < wanted
+    inspect (: net.next 1000)
+        case opened client
+            sources[client] becomes largest : frames.reader
+        case received client, content
+            sources[client] : frames.feed content
+            when not (sources[client] : answered client)
+                client : net.close
+                sources : remove client : ignore
+                finished becomes finished + 1
+            end
+        case closed client, _
+            sources : remove client : ignore
+            finished becomes finished + 1
+        case quiet
+            skip
+    end
+end
+: net.stopListening

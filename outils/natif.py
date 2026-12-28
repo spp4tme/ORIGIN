@@ -23,7 +23,9 @@ import invite
 import next as corpus
 
 DOSSIER = invite.RACINE / "target" / "natif"
-MODULES = "mod platform;\nmod runtime;\nmod support;\nmod texts;\n\n"
+# Le banc a sa propre « platform », et des fichiers en mémoire à la place de « host ».
+COMMUNS = ("runtime", "services", "support", "texts")
+MODULES = "".join("mod %s;\n" % nom for nom in sorted(COMMUNS + ("host", "platform")))
 # Une référence Rust lit et écrit par le banc, avec les mêmes tampons que chez elle.
 REFERENCE = """
 struct Bench;
@@ -63,10 +65,11 @@ def reunir(produits, references=()):
         shutil.rmtree(str(DOSSIER))
     DOSSIER.mkdir(parents=True)
     invite_natif = invite.RACINE / "guest" / "native"
-    for fichier in [*sorted(invite_natif.glob("*.rs")), invite.RACINE / "guest" / "src" / "machine.rs"]:
+    partages = [invite.RACINE / "guest" / "src" / nom for nom in ("machine.rs", "memory.rs", "request.rs")]
+    for fichier in [*sorted(invite_natif.glob("*.rs")), *partages]:
         shutil.copyfile(str(fichier), str(DOSSIER / fichier.name))
-    for nom in ("runtime.rs", "support.rs", "texts.rs"):
-        (DOSSIER / nom).write_bytes(produits[0]["rust/" + nom])
+    for nom in COMMUNS:
+        (DOSSIER / (nom + ".rs")).write_bytes(produits[0]["rust/%s.rs" % nom])
     (DOSSIER / "cases").mkdir()
     noms = []
     for rang, produit in enumerate(produits):
@@ -97,14 +100,10 @@ def compiler(niveau):
     return programme
 
 
-def demander(rang, arguments, entree):
-    morceaux = [invite.nombre(rang), invite.nombre(len(arguments))]
-    return b"".join(morceaux + [invite.octets(un) for un in arguments] + [invite.octets(entree)])
-
-
 def lancer(programme, demandes, delai=300, compter=False):
-    """Exécute des programmes réunis par « reunir » : rang, arguments et entrée de chacun."""
-    contenu = invite.nombre(len(demandes)) + b"".join(demander(*une) for une in demandes)
+    """Exécute des programmes réunis par « reunir » : le rang et la demande de chacun."""
+    contenu = invite.nombre(len(demandes)) + b"".join(
+        invite.nombre(rang) + invite.ecrire_une(demande) for rang, demande in demandes)
     recu, trace = invite.demarrer(programme, invite.nombre(len(contenu)) + contenu, delai, compter)
     reponses = invite.lire(recu, len(demandes))
     if len(reponses) < len(demandes):
@@ -123,7 +122,8 @@ def par_le_banc(cas, niveau):
         raise invite.Panne("%d programme(s) sans traduction" % len(ecartes))
     reunir([produit.ecrits for produit in produits])
     programme = compiler(niveau)
-    demandes = [(rang, un.demande.arguments[2:], un.demande.entree) for rang, un in enumerate(cas)]
+    demandes = [(rang, un.demande._replace(arguments=un.demande.arguments[2:], fichiers=un.donnees))
+                for rang, un in enumerate(cas)]
     return lancer(programme, demandes), attendues
 
 
@@ -135,27 +135,22 @@ def par_un_executable(cas, moteur):
         """Construit, déplace l'exécutable dans un dossier vide, l'exécute là."""
         with tempfile.TemporaryDirectory(prefix="départ é ") as sources, \
                 tempfile.TemporaryDirectory(prefix="arrivée à ") as ailleurs:
-            for nom, contenu in un.fichiers.items():
-                fichier = Path(sources) / nom
-                fichier.parent.mkdir(parents=True, exist_ok=True)
-                fichier.write_bytes(contenu)
+            corpus.deposer(un.fichiers, sources)
             produit = Path(sources) / ("produit" + (".exe" if os.name == "nt" else ""))
             proc = subprocess.run([str(moteur), "build", corpus.PRINCIPAL, produit.name], cwd=sources,
                                   capture_output=True, check=False, timeout=300)
             if proc.returncode or not produit.is_file():
                 raise invite.Panne("%s : nova build, code %d\n%s" % (
                     un.nom, proc.returncode, proc.stderr.decode("utf-8", "replace")[:3000]))
-            attendue = subprocess.run([str(moteur)] + un.demande.arguments, cwd=sources, timeout=60,
-                                      input=un.demande.entree, capture_output=True, check=False)
+            attendue = corpus.lancer([str(moteur)] + un.demande.arguments, sources, un.demande)
             deplace = Path(ailleurs) / produit.name
             shutil.move(str(produit), str(deplace))
             shutil.rmtree(sources, ignore_errors=True)
-            proc = subprocess.run([str(deplace)] + un.demande.arguments[2:], cwd=ailleurs, timeout=60,
-                                  env=presque_rien, input=un.demande.entree, capture_output=True, check=False)
-
-            def reponse(resultat):
-                return invite.Reponse(resultat.returncode, 0, resultat.stdout, resultat.stderr, {})
-            return reponse(proc), reponse(attendue)
+            # Ses données le suivent, jamais ses sources.
+            corpus.deposer(un.donnees, ailleurs)
+            environnement = {**presque_rien, **{nom: ailleurs for nom in ("TEMP", "TMP", "TMPDIR")}}
+            reponse = corpus.lancer([str(deplace)] + un.demande.arguments[2:], ailleurs, un.demande, environnement)
+            return reponse, attendue
     with ThreadPoolExecutor(os.cpu_count()) as ouvriers:
         paires = list(ouvriers.map(construire, cas))
     return [paire[0] for paire in paires], [paire[1] for paire in paires]
@@ -192,6 +187,30 @@ def verifier_construction(moteur):
     return fautes
 
 
+def verifier_deplacement(moteur):
+    """Un seul exécutable, seul dans un dossier neuf : deux entrées, puis une faute, sans le refaire."""
+    source = invite.RACINE / "examples" / "next" / "creneaux.nova"
+    essais = [  # entrée, code, sortie, erreur
+        (b"30 4 12 90\n", 0, "96 5 -6\n", ""),
+        (b"30 5 12 90\r\n30 4 12 10\r\n1 1 1 1", 0, "72 5 18\n96 -1 -86\n1 1 0\n", ""),
+        (b"7 2 3 100\n30 0 12 90\n", 1, "12 1 88\n", "ligne 2 : quatre entiers positifs attendus\n"),
+    ]
+    fautes = 0
+    with tempfile.TemporaryDirectory(prefix="arrivée à ") as dossier:
+        produit = Path(dossier) / ("créneaux" + (".exe" if os.name == "nt" else ""))
+        subprocess.run([str(moteur), "build", str(source), str(produit)], check=True, timeout=300)
+        environnement = {nom: os.environ[nom] for nom in ("SYSTEMROOT",) if nom in os.environ}
+        for entree, code, sortie, erreur in essais:
+            proc = subprocess.run([str(produit)], cwd=dossier, env=environnement, input=entree,
+                                  capture_output=True, check=False, timeout=60)
+            recu = (proc.returncode, proc.stdout.decode("utf-8"), proc.stderr.decode("utf-8"))
+            if recu != (code, sortie, erreur):
+                fautes += 1
+                print("déplacement, entrée %r : %r au lieu de %r" % (entree, recu, (code, sortie, erreur)))
+    print("Exécutable déplacé : %d entrées sans le refaire, %d écart(s)." % (len(essais), fautes))
+    return fautes
+
+
 def main():
     options = argparse.ArgumentParser(description="Éprouve les programmes natifs de l'édition moderne.")
     options.add_argument("--moteur", type=Path, metavar="NOVA", help="exécutable de nova, sinon le banc invité")
@@ -206,14 +225,14 @@ def main():
         if choix.moteur:
             moteur = choix.moteur.resolve()
             reponses, attendues = par_un_executable(cas, moteur)
-            fautes += verifier_construction(moteur)
+            fautes += verifier_construction(moteur) + verifier_deplacement(moteur)
         else:
             reponses, attendues = par_le_banc(cas, choix.niveau)
     except invite.Panne as panne:
         print(panne, file=sys.stderr)
         return 3
     for un, reponse, attendue in zip(cas, reponses, attendues):
-        ecarts = corpus.juger(un, reponse.code, reponse.texte, reponse.message)
+        ecarts = corpus.juger(un, reponse)
         if "arret" in un.sections and premiere_ligne(reponse.message) != premiere_ligne(attendue.message):
             ecarts.append("message %r au lieu de %r" % (
                 premiere_ligne(reponse.message), premiere_ligne(attendue.message)))

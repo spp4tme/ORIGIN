@@ -13,6 +13,7 @@ use std::rc::Rc;
 
 use super::platform;
 use super::runtime::{self as rt, Fault, Key, Lines, MAX_LENGTH, Row, Table, mix};
+use super::services::{Answer, Event, Rows, Services};
 use super::texts::{Text, Written, digits, push_int, push_real, push_real32};
 
 // --- Début, fautes et fin ---
@@ -25,6 +26,8 @@ type Places = (&'static [Site], &'static [&'static str]);
 
 thread_local! {
     static PLACES: Cell<Places> = const { Cell::new((&[], &[])) };
+    /// Dernier geste d'un programme qui a employé le réseau.
+    static LAST: Cell<Option<fn()>> = const { Cell::new(None) };
 }
 
 /// Premier geste du programme.
@@ -34,18 +37,23 @@ pub fn begin(sites: &'static [Site], files: &'static [&'static str]) {
         console.output.clear();
         console.lines = Lines::default();
         console.line = 0;
+        console.is_interactive = platform::is_interactive();
     });
+    LAST.set(None);
 }
 
 /// Affiche ce qui attend et finit normalement.
 pub fn finish() {
     flush();
+    if let Some(last) = LAST.get() {
+        last();
+    }
 }
 
 pub fn exit(code: i64, site: u32) -> ! {
     match u8::try_from(code) {
         Ok(code) => {
-            flush();
+            finish();
             platform::exit(code)
         }
         Err(_) => stop(rt::out_of_type(code, "byte"), site),
@@ -55,7 +63,7 @@ pub fn exit(code: i64, site: u32) -> ! {
 #[cold]
 #[inline(never)]
 pub fn stop(fault: Fault, site: u32) -> ! {
-    flush();
+    finish();
     let (sites, files) = PLACES.get();
     let (file, line, column) = sites[site as usize];
     let (file, Fault { code, message }) = (files[usize::from(file)], &fault);
@@ -108,6 +116,8 @@ struct Console {
     line: u64,
     /// Dernière ligne lue. Sa place ressert si le programme n'en a rien gardé.
     text: Rc<String>,
+    /// Vrai si quelqu'un lit la sortie à mesure : rien n'y attend alors.
+    is_interactive: bool,
 }
 
 thread_local! {
@@ -116,6 +126,7 @@ thread_local! {
         lines: Lines::default(),
         line: 0,
         text: Rc::default(),
+        is_interactive: false,
     });
 }
 
@@ -144,7 +155,7 @@ pub fn flush() {
 fn with_output(write: impl FnOnce(&mut Vec<u8>)) {
     CONSOLE.with_borrow_mut(|console| {
         write(&mut console.output);
-        if console.output.len() >= OUTPUT_BYTES {
+        if console.is_interactive || console.output.len() >= OUTPUT_BYTES {
             drain(&mut console.output);
         }
     });
@@ -185,10 +196,12 @@ fn write_error_bytes(bytes: &[u8]) {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Valeurs lues une par une.
 pub enum Stream {
     Lines,
     Rows(usize),
+    /// Fichier, et sa dernière ligne lue, comme pour la console.
+    File(Rows, Rc<String>),
 }
 
 pub fn rows(limit: i64, site: u32) -> Stream {
@@ -243,11 +256,20 @@ pub fn next_line(site: u32) -> Option<Text> {
     }
 }
 
-/// Prochaine ligne de `console.rows`, ou la raison pour laquelle elle est incorrecte.
-pub fn next_row(stream: Stream, site: u32) -> Option<Result<Text, Text>> {
+/// De même pour un flux rendu par une règle.
+pub fn next_text(_: &mut Stream, site: u32) -> Option<Text> {
+    next_line(site)
+}
+
+/// Prochaine ligne de la console ou d'un fichier, ou la raison pour laquelle elle est incorrecte.
+pub fn next_row(stream: &mut Stream, site: u32) -> Option<Result<Text, Text>> {
     let limit = match stream {
         Stream::Lines => MAX_LINE,
-        Stream::Rows(limit) => limit,
+        Stream::Rows(limit) => *limit,
+        Stream::File(rows, text) => {
+            let row = rows.row()?;
+            return Some(row.map(|line| kept(text, line)).map_err(Text::Owned));
+        }
     };
     next(limit, site).map(|(row, _)| row.map_err(Text::Static))
 }
@@ -258,6 +280,149 @@ pub fn arguments() -> Vec<Text> {
 
 pub fn nanoseconds() -> i64 {
     platform::nanoseconds()
+}
+
+// --- Fichiers, connexions et attente ---
+
+fn said<T>(answer: Answer<T>) -> Result<T, Text> {
+    answer.map_err(Text::Owned)
+}
+
+/// Octets écrits ou envoyés, une fois que c'est fait.
+fn counted(answer: Answer<()>, content: &[u8]) -> Result<i64, Text> {
+    said(answer).map(|()| content.len() as i64)
+}
+
+pub fn sleep(milliseconds: i64) {
+    flush();
+    platform::with_services(|services| services.sleep(milliseconds));
+}
+
+pub fn file_kind(path: &str) -> i64 {
+    platform::with_services(|services| services.file_kind(path))
+}
+
+pub fn file_size(path: &str) -> Result<i64, Text> {
+    said(platform::with_services(|services| services.file_size(path)))
+}
+
+pub fn file_read(path: &str, limit: i64, site: u32) -> Result<Vec<u8>, Text> {
+    let limit = or_stop(rt::length_of(limit, MAX_LENGTH), site);
+    said(platform::with_services(|services| {
+        services.file_read(path, limit)
+    }))
+}
+
+pub fn file_rows(path: &str, limit: i64, site: u32) -> Stream {
+    let limit = or_stop(rt::length_of(limit, MAX_LENGTH), site);
+    let source = platform::with_services(|services| services.file_open(path));
+    Stream::File(Rows::new(source, limit), Rc::default())
+}
+
+pub fn file_write(path: &str, content: &[u8], is_added: bool) -> Result<i64, Text> {
+    let written = platform::with_services(|services| services.file_write(path, content, is_added));
+    counted(written, content)
+}
+
+pub fn file_move(path: &str, target: &str) -> Result<i64, Text> {
+    let moved = platform::with_services(|services| services.file_move(path, target));
+    said(moved).map(|()| 0)
+}
+
+pub fn file_remove(path: &str) -> Result<i64, Text> {
+    let removed = platform::with_services(|services| services.file_remove(path));
+    said(removed).map(|()| 0)
+}
+
+pub fn folder_list(path: &str, limit: i64, site: u32) -> Result<Vec<Text>, Text> {
+    let limit = or_stop(rt::length_of(limit, MAX_LENGTH), site);
+    let names = platform::with_services(|services| services.folder_list(path, limit));
+    said(names).map(|names| names.into_iter().map(Text::Owned).collect())
+}
+
+pub fn folder_create(path: &str) -> Result<bool, Text> {
+    said(platform::with_services(|services| {
+        services.folder_create(path)
+    }))
+}
+
+pub fn folder_temporary(prefix: &str) -> Result<Text, Text> {
+    let path = platform::with_services(|services| services.folder_temporary(prefix));
+    said(path).map(Text::Owned)
+}
+
+thread_local! {
+    /// Dernier événement du réseau.
+    static EVENT: RefCell<Event> = const { RefCell::new(Event::Quiet) };
+}
+
+/// Le programme emploie le réseau : ses envois devront finir avant lui.
+fn connect() {
+    LAST.set(Some(|| platform::with_services(Services::finish)));
+}
+
+pub fn net_listen(port: i64) -> Result<i64, Text> {
+    connect();
+    said(platform::with_services(|services| {
+        services.net_listen(port)
+    }))
+}
+
+pub fn net_stop() {
+    platform::with_services(Services::net_stop);
+}
+
+pub fn net_connect(port: i64, milliseconds: i64) -> Result<i64, Text> {
+    connect();
+    flush();
+    said(platform::with_services(|services| {
+        services.net_connect(port, milliseconds)
+    }))
+}
+
+pub fn net_send(client: i64, content: &[u8]) -> Result<i64, Text> {
+    let sent = platform::with_services(|services| services.net_send(client, content));
+    counted(sent, content)
+}
+
+pub fn net_close(client: i64) {
+    platform::with_services(|services| services.net_close(client));
+}
+
+/// Attend un événement et rend son genre. Les trois suivantes en donnent le contenu.
+pub fn net_next(milliseconds: i64) -> i64 {
+    flush();
+    let event = platform::with_services(|services| services.net_next(milliseconds));
+    let kind = match &event {
+        Event::Quiet => 0,
+        Event::Opened(_) => 1,
+        Event::Received(..) => 2,
+        Event::Closed(..) => 3,
+    };
+    EVENT.set(event);
+    kind
+}
+
+pub fn net_client() -> i64 {
+    EVENT.with_borrow(|event| match event {
+        Event::Quiet => 0,
+        Event::Opened(client) | Event::Received(client, _) | Event::Closed(client, _) => *client,
+    })
+}
+
+/// Donne les octets reçus, sans les copier.
+pub fn net_content() -> Vec<u8> {
+    EVENT.with_borrow_mut(|event| match event {
+        Event::Received(_, content) => std::mem::take(content),
+        _ => Vec::new(),
+    })
+}
+
+pub fn net_reason() -> Text {
+    EVENT.with_borrow_mut(|event| match event {
+        Event::Closed(_, reason) => Text::Owned(std::mem::take(reason)),
+        _ => Text::Static(""),
+    })
 }
 
 // --- Entiers ---

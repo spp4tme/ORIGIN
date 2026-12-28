@@ -1,0 +1,129 @@
+=== reseau-trames | Messages coupés à chaque octet, réunis, vides, puis au milieu d'un caractère
+nova next
+bring nova.frames
+bring nova.net
+
+state source is 100 : frames.reader
+port is 0 : net.listen : try
+"READY {port}" : show
+state is_over is false
+while not is_over
+    inspect (: net.next 5000)
+        case opened client
+            "connexion {client}" : show
+        case received client, content
+            source : frames.feed content
+            while true
+                inspect (source : frames.next)
+                    case message found
+                        found : decodeUtf8 : show
+                        client : net.send (found : reversed : frames.framed) : isFail : ignore
+                    case oversized length
+                        "trop long : {length}" : show
+                        client : net.close
+                        is_over becomes true
+                        stop
+                    case waiting
+                        stop
+                end
+            end
+        case closed _, reason
+            "fin {reason} {source : frames.isCut}" : show
+            is_over becomes true
+        case quiet
+            "rien" : show
+    end
+end
+--- reseau
+ouvre 1
+recoit 1 00
+recoit 1 0000
+recoit 1 03
+recoit 1 61
+recoit 1 "bc"
+message 1 ""
+message 1 "été"
+recoit 1 00000005c3
+recoit 1 a97e
+recoit 1 7e7e0000
+finit 1
+--- sortie
+READY 40000
+connexion 1
+some "abc"
+some ""
+some "été"
+some "é~~~"
+fin  true
+--- envoye 1
+00000003636261
+00000000
+00000005a9c374a9c3
+000000057e7e7ea9c3
+=== reseau-trop-long | Une longueur interdite est refusée sans attendre la suite
+nova next
+bring nova.frames
+bring nova.net
+
+state source is 4 : frames.reader
+port is 0 : net.listen : try
+"READY {port}" : show
+inspect (: net.next 5000)
+    case opened client
+        inspect (: net.next 5000)
+            case received _, content
+                source : frames.feed content
+                source : frames.next : show
+                source : frames.next : show
+                client : net.close
+            else
+                "?" : show
+        end
+    else
+        "?" : show
+end
+: net.stopListening
+--- reseau
+ouvre 1
+recoit 1 00000005
+finit 1
+--- sortie
+READY 40000
+oversized 5
+oversized 5
+=== reseau-refus | Port incorrect, écoute déjà ouverte, connexion inconnue
+nova next
+bring nova.net
+
+70000 : net.listen : show
+(0 - 1) : net.connect 100 : show
+9 : net.send [(1 : byte)] : show
+9 : net.close
+(: net.next 0) : show
+--- sortie
+fail "70000 n'est pas un port, entre 0 et 65535 attendu"
+fail "-1 n'est pas un port, entre 0 et 65535 attendu"
+fail "connexion fermée"
+quiet
+=== octets-nombres | Nombres rangés dans les deux ordres, et octets qui manquent
+nova next
+bring nova.bytes
+
+(258 : nat16) : bytes.bigEndian : show
+(258 : nat16) : bytes.littleEndian : show
+(4278190081 : nat32) : bytes.bigEndian : show
+(4278190081 : nat32) : bytes.littleEndian : show
+content is [1, 2, 255, 254, 253] : map (n gives n : byte)
+[0, 1, 2, -1, 9223372036854775807] : map (rank gives content : bytes.bigNat32 rank) : show
+[0, 1, 3, 4, -1] : map (rank gives content : bytes.bigNat16 rank) : show
+content : bytes.littleNat32 1 : show
+content : bytes.littleNat16 1 : show
+--- sortie
+[1, 2]
+[2, 1]
+[255, 0, 0, 1]
+[1, 0, 0, 255]
+[some 16973822, some 50331389, none, none, none]
+[some 258, some 767, some 65277, none, none]
+some 4261347074
+some 65282

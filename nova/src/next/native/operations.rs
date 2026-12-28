@@ -38,7 +38,7 @@ impl<'p> Body<'_, 'p> {
         }
         macro_rules! site {
             () => {
-                self.site(value)
+                self.site(value.place)
             };
         }
         match primitive {
@@ -189,6 +189,29 @@ impl<'p> Body<'_, 'p> {
             Arguments => "arguments()".to_string(),
             Exit => format!("exit({}, {})", own!(0), site!()),
             Nanoseconds => "nanoseconds()".to_string(),
+
+            ConsoleLines => "Stream::Lines".to_string(),
+            ConsoleRows => format!("rows({}, {})", own!(0), site!()),
+            Sleep => format!("sleep({})", own!(0)),
+            FileKind => format!("file_kind({})", text!(0)),
+            FileSize => format!("file_size({})", text!(0)),
+            FileRead => format!("file_read({}, {}, {})", text!(0), own!(1), site!()),
+            FileRows => format!("file_rows({}, {}, {})", text!(0), own!(1), site!()),
+            FileWrite => format!("file_write({}, {}, {})", text!(0), view!(1), own!(2)),
+            FileMove => format!("file_move({}, {})", text!(0), text!(1)),
+            FileRemove => format!("file_remove({})", text!(0)),
+            FolderList => format!("folder_list({}, {}, {})", text!(0), own!(1), site!()),
+            FolderCreate => format!("folder_create({})", text!(0)),
+            FolderTemporary => format!("folder_temporary({})", text!(0)),
+            NetListen => format!("net_listen({})", own!(0)),
+            NetStop => "net_stop()".to_string(),
+            NetConnect => format!("net_connect({}, {})", own!(0), own!(1)),
+            NetSend => format!("net_send({}, {})", own!(0), view!(1)),
+            NetClose => format!("net_close({})", own!(0)),
+            NetNext => format!("net_next({})", own!(0)),
+            NetClient => "net_client()".to_string(),
+            NetContent => "net_content()".to_string(),
+            NetReason => "net_reason()".to_string(),
             other => unreachable!("{other:?} est traitée ailleurs"),
         }
     }
@@ -243,7 +266,7 @@ impl<'p> Body<'_, 'p> {
             names.push(self.fresh("a"));
             given.push(names[names.len() - 1].clone());
         }
-        let site = self.site(value);
+        let site = self.site(value.place);
         let call = match primitive {
             Add => format!("{place}.push({})", given[0]),
             Insert => format!("insert(&mut {place}, {}, {}, {site})", given[0], given[1]),

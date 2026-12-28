@@ -142,6 +142,7 @@ impl<'p, S: System> Machine<'p, S> {
                 return Ok(texts(&arguments));
             }
             Nanoseconds => return Ok(Value::Int(self.system().nanoseconds())),
+            _ if primitive >= Sleep => return self.serve(primitive, &values, place),
             Keep | Map | Reduce | Count | Any | All | SortedBy => {
                 return self.walk(primitive, values, place);
             }

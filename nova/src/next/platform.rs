@@ -1,11 +1,23 @@
 //! Contacts d'un programme natif avec le système. `nova build` joint ce fichier au programme
 //! produit. Le banc invité en a un autre, pour une machine sans système.
 
-use std::io::{self, Read, Write};
+use std::cell::RefCell;
+use std::io::{self, IsTerminal, Read, Write};
 use std::process;
 use std::sync::OnceLock;
 use std::thread;
 use std::time::Instant;
+
+use super::host::Computer;
+
+thread_local! {
+    static COMPUTER: RefCell<Computer> = RefCell::default();
+}
+
+/// Donne accès aux fichiers, aux dossiers et aux connexions.
+pub fn with_services<T>(work: impl FnOnce(&mut Computer) -> T) -> T {
+    COMPUTER.with_borrow_mut(work)
+}
 
 /// Assez pour les règles récursives les plus profondes. Cette mémoire est réservée, pas
 /// occupée.
@@ -39,6 +51,11 @@ pub fn write_output(bytes: &[u8]) -> io::Result<()> {
 
 pub fn write_error(bytes: &[u8]) -> io::Result<()> {
     io::stderr().write_all(bytes)
+}
+
+/// Vrai si quelqu'un lit la sortie à mesure.
+pub fn is_interactive() -> bool {
+    io::stdout().is_terminal()
 }
 
 pub fn arguments() -> Vec<String> {

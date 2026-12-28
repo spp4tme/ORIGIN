@@ -6,13 +6,18 @@ use std::vec::IntoIter;
 
 use super::body::{Body, Variable, matched};
 use super::occurrences;
-use crate::next::syntax::Operator;
+use crate::next::syntax::{Operator, Place};
 use crate::next::typed::{Expression, Kind, Measure, Role};
 use crate::next::types::{self, Ty, Types};
 
 impl<'p> Body<'_, 'p> {
-    pub(super) fn site(&mut self, value: &Expression) -> usize {
-        self.emitter.site(value.place)
+    /// Rang de l'endroit d'une faute. Dans une règle du langage, c'est celui de son appel, reçu
+    /// sous le nom `at` : le programme ne montre que ses propres lignes.
+    pub(super) fn site(&mut self, place: Place) -> String {
+        match self.emitter.program.is_library(place) {
+            true => "at".to_string(),
+            false => self.emitter.site(place).to_string(),
+        }
     }
 
     pub(super) fn integer(&self, value: i64, ty: Ty) -> String {
@@ -70,7 +75,7 @@ impl<'p> Body<'_, 'p> {
                 }
             }
             Kind::Negate(operand) => {
-                let (operand, site) = (self.own(operand), self.site(value));
+                let (operand, site) = (self.own(operand), self.site(value.place));
                 match self.emitter.types().is_real(value.ty) {
                     true => format!("(-{operand})"),
                     false => format!("negate({operand}, {site})"),
@@ -88,7 +93,7 @@ impl<'p> Body<'_, 'p> {
                 let (first, last) = (self.own(first), self.own(last));
                 format!("Span {{ first: {first}, last: {last}, is_inclusive: {is_inclusive} }}")
             }
-            Kind::Call(rule, arguments) => self.call(*rule, arguments),
+            Kind::Call(rule, arguments) => self.call(*rule, arguments, value.place),
             Kind::Invoke(local, arguments) => {
                 let name = self.variables[*local].name.clone();
                 let arguments: Vec<String> = arguments.iter().map(|one| self.read(one)).collect();
@@ -259,7 +264,7 @@ impl<'p> Body<'_, 'p> {
         base: &'p Expression,
         index: &'p Expression,
     ) -> String {
-        let site = self.site(value);
+        let site = self.site(value.place);
         let owner = self.view(base);
         if let types::Kind::Map(key, _) = self.emitter.types().kind(base.ty) {
             let writer = self.emitter.writer(*key);
@@ -311,7 +316,7 @@ impl<'p> Body<'_, 'p> {
             Kind::Index(base, _) => {
                 let owner = self.exclusive(base, names);
                 let index = names.next().unwrap_or_default();
-                let site = self.site(target);
+                let site = self.site(target.place);
                 if let types::Kind::Map(key, _) = self.emitter.types().kind(base.ty) {
                     let writer = self.emitter.writer(*key);
                     return format!("(*entry_mut({owner}, {index}, {writer}, {site}))");
@@ -370,7 +375,7 @@ impl<'p> Body<'_, 'p> {
             };
             return format!("({} {symbol} {})", read(self, left), read(self, right));
         }
-        let site = self.site(value);
+        let site = self.site(value.place);
         match types.kind(ty) {
             types::Kind::Text => format!("join({}, {})", self.text(left), self.text(right)),
             types::Kind::List(_) => format!("chained({}, {})", self.own(left), self.view(right)),
@@ -450,7 +455,7 @@ impl<'p> Body<'_, 'p> {
     fn attempt(&mut self, value: &'p Expression, outcome: &'p Expression) -> String {
         let result = self.own(outcome);
         let reason = self.emitter.program.members[outcome.ty.rank()][1].fields[0].ty;
-        let site = self.site(value);
+        let site = self.site(value.place);
         if self.is_script() {
             let text = self.fresh("t");
             let push = match reason {
@@ -467,14 +472,11 @@ impl<'p> Body<'_, 'p> {
 
     // --- Appels ---
 
-    fn call(&mut self, rank: usize, arguments: &'p [Expression]) -> String {
+    fn call(&mut self, rank: usize, arguments: &'p [Expression], place: Place) -> String {
         let rule = &self.emitter.program.rules[rank];
         let owned = self.taken(rank, arguments);
         let name = self.emitter.rule(rank, owned);
-        let mut given = Vec::new();
-        if self.emitter.has_depth[rank] {
-            given.push("depth".to_string());
-        }
+        let mut given = self.context(rank, place);
         if !rule.is_state {
             for (place, (argument, local)) in arguments.iter().zip(&rule.locals).enumerate() {
                 given.push(match place < 32 && owned >> place & 1 == 1 {
@@ -499,6 +501,19 @@ impl<'p> Body<'_, 'p> {
             given.push(names[names.len() - 1].clone());
         }
         matched(&names, &values, &format!("{name}({})", given.join(", ")))
+    }
+
+    /// Ce qu'une règle reçoit avant les valeurs du programme : la profondeur des règles en cours et
+    /// l'endroit de l'appel, si elle les emploie.
+    fn context(&mut self, rank: usize, place: Place) -> Vec<String> {
+        let mut context = Vec::new();
+        if self.emitter.has_depth[rank] {
+            context.push("depth".to_string());
+        }
+        if self.emitter.is_library(rank) {
+            context.push(self.site(place));
+        }
+        context
     }
 
     /// Valeurs à donner en propre à cette règle, un bit pour chacune : celles qu'elle garde, si
@@ -563,16 +578,9 @@ impl<'p> Body<'_, 'p> {
                 format!("{}({})", self.variables[*local].name, names.join(", "))
             }
             Kind::Rule(rank) => {
-                let depth = if self.emitter.has_depth[*rank] {
-                    "depth, "
-                } else {
-                    ""
-                };
-                format!(
-                    "{}({depth}{})",
-                    self.emitter.rule(*rank, 0),
-                    names.join(", ")
-                )
+                let mut given = self.context(*rank, action.place);
+                given.extend_from_slice(names);
+                format!("{}({})", self.emitter.rule(*rank, 0), given.join(", "))
             }
             other => unreachable!("{other:?} n'est pas une action"),
         }

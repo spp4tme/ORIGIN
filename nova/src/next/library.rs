@@ -6,6 +6,33 @@ use super::types::{Kind, Ty, Types};
 /// Règles écrites en NOVA, disponibles partout.
 pub(crate) const SOURCE: &str = include_str!("library.nova");
 
+/// Dossier réservé aux modules du langage : `bring nova.files` ne lit rien sur le disque.
+pub(crate) const FOLDER: &str = "nova/";
+
+/// Ces modules, écrits en NOVA.
+const MODULES: [(&str, &str); 4] = [
+    ("bytes", include_str!("modules/bytes.nova")),
+    ("files", include_str!("modules/files.nova")),
+    ("frames", include_str!("modules/frames.nova")),
+    ("net", include_str!("modules/net.nova")),
+];
+
+/// Source du module que désigne ce chemin, ou le nom de ceux qui existent.
+pub(crate) fn module(path: &str) -> Option<Result<&'static str, String>> {
+    let name = path.strip_prefix(FOLDER)?.strip_suffix(".nova")?;
+    let found = MODULES.iter().find(|(known, _)| *known == name);
+    Some(found.map(|(_, source)| *source).ok_or_else(|| {
+        let known: Vec<String> = MODULES
+            .iter()
+            .map(|(name, _)| format!("nova.{name}"))
+            .collect();
+        format!("le langage a : {}", known.join(", "))
+    }))
+}
+
+/// Module des opérations qui touchent au système. Seuls les modules du langage l'emploient.
+pub(crate) const HOST: &str = "host";
+
 macro_rules! library {
     ($($module:literal { $($primitive:ident $signature:literal)* })*) => {
         /// Opération que chaque moteur réalise lui-même.
@@ -133,6 +160,28 @@ library! {
     }
     "clock" {
         Nanoseconds ": nanoseconds gives int"
+        Sleep "milliseconds int : sleep gives nothing"
+    }
+    "host" {
+        FileKind "path text : fileKind gives int"
+        FileSize "path text : fileSize gives outcome of int, text"
+        FileRead "path text : fileRead limit int gives outcome of list of byte, text"
+        FileRows "path text : fileRows limit int gives stream of row"
+        FileWrite "path text : fileWrite content list of byte, added bool gives outcome of int, text"
+        FileMove "path text : fileMove target text gives outcome of int, text"
+        FileRemove "path text : fileRemove gives outcome of int, text"
+        FolderList "path text : folderList limit int gives outcome of list of text, text"
+        FolderCreate "path text : folderCreate gives outcome of bool, text"
+        FolderTemporary "prefix text : folderTemporary gives outcome of text, text"
+        NetListen "port int : netListen gives outcome of int, text"
+        NetStop ": netStop gives nothing"
+        NetConnect "port int : netConnect milliseconds int gives outcome of int, text"
+        NetSend "client int : netSend content list of byte gives outcome of int, text"
+        NetClose "client int : netClose gives nothing"
+        NetNext ": netNext milliseconds int gives int"
+        NetClient ": netClient gives int"
+        NetContent ": netContent gives list of byte"
+        NetReason ": netReason gives text"
     }
 }
 

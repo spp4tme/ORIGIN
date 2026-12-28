@@ -1,0 +1,58 @@
+nova next
+
+// Nombres rangés dans des octets. Dans l'ordre « bigEndian », celui du réseau, l'octet le plus fort
+// vient d'abord. Dans l'ordre « littleEndian », il vient à la fin.
+
+value nat16 : bigEndian gives list of byte
+    give [(value : shiftRight 8 : wrapByte), (value : wrapByte)]
+end
+
+value nat32 : bigEndian gives list of byte
+    high is value : shiftRight 16 : wrapNat16 : bigEndian
+    give high + (value : wrapNat16 : bigEndian)
+end
+
+value nat16 : littleEndian gives list of byte
+    give value : bigEndian : reversed
+end
+
+value nat32 : littleEndian gives list of byte
+    give value : bigEndian : reversed
+end
+
+// Nombre qui commence à ce rang, ou none s'il manque des octets.
+content list of byte : bigNat16 rank int gives maybe of nat16
+    when rank < 0 or content.length < 2 or rank > content.length - 2
+        give none
+    end
+    give some (content[rank] : nat16) * 256 + (content[rank + 1] : nat16)
+end
+
+content list of byte : bigNat32 rank int gives maybe of nat32
+    when rank < 0 or content.length < 4 or rank > content.length - 4
+        give none
+    end
+    state value nat32 is 0
+    each one in rank until rank + 4
+        value becomes value * 256 + (content[one] : nat32)
+    end
+    give some value
+end
+
+content list of byte : littleNat16 rank int gives maybe of nat16
+    when rank < 0 or content.length < 2 or rank > content.length - 2
+        give none
+    end
+    give some (content[rank + 1] : nat16) * 256 + (content[rank] : nat16)
+end
+
+content list of byte : littleNat32 rank int gives maybe of nat32
+    when rank < 0 or content.length < 4 or rank > content.length - 4
+        give none
+    end
+    state value nat32 is 0
+    each back in 1 to 4
+        value becomes value * 256 + (content[rank + 4 - back] : nat32)
+    end
+    give some value
+end

@@ -1,16 +1,16 @@
 # ORIGIN | Point de reprise
 
-Cible : GEN2-03
+Cible : GEN2-05
 
 ## Session S03, PC-A, branche `genesis/nova-language-v2`
 
 Mission d'Anthony : construire l'édition moderne de NOVA (`nova next`), du langage à l'exécutable natif, aux outils et à un jeu. Lots GEN2-00 à GEN2-10 dans [TACHES](TACHES.md). Ne pas toucher `main`.
 
-**Fait.** Langage, types, interpréteur, présentation, bytecode : 151 cas, 0 écart. 622 programmes historiques sans écart. `nova build` traduit en Rust puis compile (D-042) : 88 programmes natifs sans écart dans le banc invité.
+**Fait.** Langage, types, interpréteur, présentation, bytecode, exécutables natifs par Rust (D-042) : 169 cas, 103 natifs, 0 écart. Trois charges comparées à Rust, première optimisation : voir le journal.
 
-**En cours.** GEN2-03 : lire l'étape « Programmes natifs » de `genesis.yml`, puis première comparaison avec Rust.
+**En cours.** GEN2-05 : fichiers et réseau local écrits (`services.rs`, `host.rs`, modules `nova.*`). Lire l'exécution GitHub du dernier commit, puis applications : journaux avec chemin et filtre, maintenance de bout en bout, classement de fichiers.
 
-**Ensuite.** Applications de la mission : journaux, maintenance, balles, service local (GEN2-05 à GEN2-07).
+**Ensuite.** GEN2-07 service local, GEN2-08 jeu, GEN2-06 rapport de mesures, documentation `docs/NOVA-NEXT.md`.
 
 ## Commandes utiles
 

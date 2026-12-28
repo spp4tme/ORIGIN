@@ -10,6 +10,7 @@ use nova_vm::{Machine, Stop};
 
 use super::interpreter::{Ending, Settings, System, interpret};
 use super::runtime::mix;
+use super::services::Services;
 use super::typed::Program;
 
 /// Octets de chaque sortie gardés pour montrer une différence.
@@ -63,6 +64,10 @@ impl System for Reply {
 
     fn nanoseconds(&mut self) -> i64 {
         0
+    }
+
+    fn services(&mut self) -> &mut dyn Services {
+        unreachable!("un programme de la machine virtuelle n'a aucun service")
     }
 }
 

@@ -61,17 +61,20 @@ def octets(valeur):
     return nombre(len(valeur)) + valeur
 
 
+def ecrire_une(demande):
+    """Une demande telle que guest/src/request.rs la lit."""
+    morceaux = [nombre(len(demande.arguments))]
+    morceaux.extend(octets(str(argument)) for argument in demande.arguments)
+    morceaux.append(nombre(len(demande.fichiers)))
+    for nom, contenu in demande.fichiers.items():
+        morceaux.extend([octets(nom), octets(contenu)])
+    morceaux.append(octets(demande.entree))
+    return b"".join(morceaux)
+
+
 def ecrire(demandes):
-    """Demandes telles que guest/src/main.rs les lit, précédées de leur taille."""
-    morceaux = [nombre(len(demandes))]
-    for demande in demandes:
-        morceaux.append(nombre(len(demande.arguments)))
-        morceaux.extend(octets(str(argument)) for argument in demande.arguments)
-        morceaux.append(nombre(len(demande.fichiers)))
-        morceaux.extend(octets(nom) for nom in demande.fichiers)
-        morceaux.extend(octets(contenu) for contenu in demande.fichiers.values())
-        morceaux.append(octets(demande.entree))
-    contenu = b"".join(morceaux)
+    """Demandes précédées de leur nombre et de leur taille."""
+    contenu = nombre(len(demandes)) + b"".join(map(ecrire_une, demandes))
     return nombre(len(contenu)) + contenu
 
 

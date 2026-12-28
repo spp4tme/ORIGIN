@@ -23,9 +23,11 @@ pub struct Produced {
     pub text: String,
 }
 
-const SUPPORT: [(&str, &str); 4] = [
+const SUPPORT: [(&str, &str); 6] = [
+    ("host.rs", include_str!("../host.rs")),
     ("platform.rs", include_str!("../platform.rs")),
     ("runtime.rs", include_str!("../runtime.rs")),
+    ("services.rs", include_str!("../services.rs")),
     ("support.rs", include_str!("../support.rs")),
     ("texts.rs", include_str!("../texts.rs")),
 ];
@@ -48,8 +50,10 @@ pub fn translate(program: &Program, main: &str) -> Vec<Produced> {
 
     let mut text = format!("//! Produit par « nova build » depuis {main}.\n");
     text += "#![forbid(unsafe_code)]\n#![allow(warnings)]\n\n";
-    text += "mod platform;\nmod runtime;\nmod support;\nmod texts;\n\n";
-    text += "use std::collections::VecDeque;\n\n";
+    for (name, _) in SUPPORT {
+        let _ = writeln!(text, "mod {};", name.trim_end_matches(".rs"));
+    }
+    text += "\nuse std::collections::VecDeque;\n\n";
     text += "use crate::runtime::{self as rt, Key, Table, mix};\n";
     text += "use crate::support::*;\nuse crate::texts::*;\n\n";
     let _ = write!(
@@ -164,6 +168,11 @@ impl<'p> Emitter<'p> {
         &self.program.types
     }
 
+    /// Vrai pour une règle du langage : ses fautes se montrent là où le programme l'appelle.
+    fn is_library(&self, rank: usize) -> bool {
+        self.program.is_library(self.program.rules[rank].place)
+    }
+
     /// Rang d'un endroit où une faute peut arriver.
     fn site(&mut self, place: Place) -> usize {
         let position = place.position;
@@ -174,13 +183,14 @@ impl<'p> Emitter<'p> {
         })
     }
 
-    /// Nom de la fonction Rust d'une règle. Seuls les noms du programme finissent par « _ » et
-    /// un rang : aucun ne peut être confondu avec un mot de Rust ou un nom de la traduction.
+    /// Nom de la fonction Rust d'une règle. Il finit par « _r » et un rang, celui d'une variable
+    /// par « _ » et un rang : aucun ne peut être confondu avec l'autre, avec un mot de Rust ou avec
+    /// un nom de la traduction.
     fn rule_name(&self, rank: usize, owned: u32) -> String {
         let name = &self.program.rules[rank].name;
         match owned {
-            0 => format!("{name}_{rank}"),
-            _ => format!("{name}_{rank}m{owned}"),
+            0 => format!("{name}_r{rank}"),
+            _ => format!("{name}_r{rank}m{owned}"),
         }
     }
 

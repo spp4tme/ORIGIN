@@ -538,3 +538,16 @@ a
 5
 3
 3.5
+=== noms-partages | Une variable et une règle de même nom, dans le même calcul
+nova next
+
+n int : read gives int
+    give n + 1
+end
+
+read is 5
+read : read : show
+[1, read] : map (one gives one : read) : show
+--- sortie
+6
+[2, 6]

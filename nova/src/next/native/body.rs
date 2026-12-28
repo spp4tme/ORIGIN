@@ -130,6 +130,9 @@ impl<'e, 'p> Body<'e, 'p> {
         if self.emitter.has_depth[rank] {
             parameters.push("depth: u32".to_string());
         }
+        if self.emitter.is_library(rank) {
+            parameters.push("at: u32".to_string());
+        }
         for local in 0..rule.parameters {
             let Variable { name, ty, role, .. } = self.variables[local].clone();
             let kind = self.emitter.received(ty, role, rule.is_recursive);
@@ -140,7 +143,7 @@ impl<'e, 'p> Body<'e, 'p> {
             ty => format!(" -> {}", self.emitter.type_name(ty)),
         };
         if rule.is_recursive {
-            let site = self.emitter.site(rule.place);
+            let site = self.site(rule.place);
             self.line(&format!("let depth = deeper(depth, {site});"));
         }
         self.block(&rule.body);
@@ -414,18 +417,26 @@ impl<'e, 'p> Body<'e, 'p> {
                 self.each_integer(each, first, last, *is_inclusive);
             }
             Kind::Primitive(Primitive::ConsoleLines, _) => {
-                let site = self.emitter.site(each.source.place);
+                let site = self.site(each.source.place);
                 self.each_received(each, &format!("next_line({site})"));
             }
-            Kind::Primitive(Primitive::ConsoleRows, limit) => {
-                let (limit, site) = (self.own(&limit[0]), self.emitter.site(each.source.place));
-                let rows = self.fresh("r");
-                self.open("{");
-                self.line(&format!("let {rows} = rows({limit}, {site});"));
-                self.each_received(each, &format!("next_row({rows}, {site})"));
-                self.close("}");
-            }
-            _ => self.each_value(each),
+            _ => match self.emitter.types().kind(each.source.ty) {
+                types::Kind::Stream(one) => {
+                    let next = if *one == Ty::TEXT {
+                        "next_text"
+                    } else {
+                        "next_row"
+                    };
+                    let (stream, rows) = (self.own(&each.source), self.fresh("r"));
+                    let site = self.site(each.source.place);
+                    // Un fichier est fermé à la fin du bloc, quelle que soit la façon d'en sortir.
+                    self.open("{");
+                    self.line(&format!("let mut {rows} = {stream};"));
+                    self.each_received(each, &format!("{next}(&mut {rows}, {site})"));
+                    self.close("}");
+                }
+                _ => self.each_value(each),
+            },
         }
     }
 

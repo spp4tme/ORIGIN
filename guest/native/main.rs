@@ -5,8 +5,11 @@
 mod allocations;
 mod cases;
 mod machine;
+mod memory;
 mod platform;
+mod request;
 mod runtime;
+mod services;
 mod support;
 mod texts;
 

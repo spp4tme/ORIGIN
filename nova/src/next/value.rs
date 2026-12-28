@@ -6,6 +6,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use super::runtime::{self as rt, Key, Shown, Table};
+use super::syntax::Place;
 use super::typed::{Expression, Program};
 use super::types::{Kind, Ty, Variant};
 
@@ -37,11 +38,14 @@ pub(super) enum Stream {
     Lines,
     /// Lignes de l'entrée ou raison de leur refus, avec leurs octets permis.
     Rows(usize),
+    /// De même pour un fichier, désigné par son rang.
+    File(usize),
 }
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Action<'p> {
-    Rule(usize),
+    /// Rang de la règle, et endroit où elle est donnée.
+    Rule(usize, Place),
     /// Calcul écrit dans la règle dont les variables commencent à ce rang.
     Lambda {
         parameters: &'p [usize],

@@ -43,6 +43,16 @@ value reading of any T : otherwise other T gives T
     end
 end
 
+// Vrai si l'opération a échoué. inspect et try en donnent la raison.
+value outcome of any T, any E : isFail gives bool
+    inspect value
+    case ok _
+        give false
+    case fail _
+        give true
+    end
+end
+
 // Une valeur absente ou illisible devient un échec, avec sa raison.
 value maybe of any T : orFail reason any E gives outcome of T, E
     inspect value

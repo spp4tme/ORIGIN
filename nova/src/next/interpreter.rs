@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use super::library::Primitive;
 use super::runtime::{self as rt, Fault, Lines, MAX_CALLS, MAX_LENGTH, Row};
+use super::services::{Event, Rows, Services};
 use super::syntax::{Operator, Place};
 use super::typed::{Each, Expression, Inspect, Kind, Measure, Pattern, Program, Rule, Statement};
 use super::types::{self, Ty};
@@ -23,6 +24,12 @@ pub trait System {
     fn write_error(&mut self, bytes: &[u8]) -> io::Result<()>;
     /// Temps écoulé depuis un instant quelconque, qui ne recule jamais.
     fn nanoseconds(&mut self) -> i64;
+    /// Fichiers, dossiers et connexions.
+    fn services(&mut self) -> &mut dyn Services;
+    /// Vrai si quelqu'un lit la sortie à mesure : rien n'y attend alors.
+    fn is_interactive(&mut self) -> bool {
+        false
+    }
 }
 
 /// Façon dont un programme finit.
@@ -77,6 +84,13 @@ pub(super) struct Machine<'p, S> {
     lines: Lines,
     /// Lignes déjà lues, pour situer une ligne incorrecte.
     line: u64,
+    /// Fichiers parcourus. Une place se vide à la fin de son parcours.
+    pub readers: Vec<Option<Rows>>,
+    /// Dernier événement du réseau.
+    pub event: Event,
+    is_interactive: bool,
+    /// Vrai si le programme a employé le réseau : ses envois doivent finir avant lui.
+    pub is_connected: bool,
 }
 
 /// Ce qui interrompt un calcul.
@@ -89,7 +103,7 @@ pub(super) enum Unwind<'p> {
     Output(io::Error),
 }
 
-type Run<'p, T> = Result<T, Unwind<'p>>;
+pub(super) type Run<'p, T> = Result<T, Unwind<'p>>;
 
 /// Suite d'une instruction.
 enum Flow<'p> {
@@ -99,7 +113,7 @@ enum Flow<'p> {
     Give(Value<'p>),
 }
 
-fn fail<'p>(fault: Fault, place: Place) -> Unwind<'p> {
+pub(super) fn fail<'p>(fault: Fault, place: Place) -> Unwind<'p> {
     Unwind::Fault(Box::new((fault, place)))
 }
 
@@ -122,6 +136,7 @@ impl<S: System> Read for Input<'_, S> {
 
 impl<'p, S: System> Machine<'p, S> {
     pub(super) fn new(program: &'p Program, system: &'p mut S, settings: &'p Settings) -> Self {
+        let is_interactive = system.is_interactive();
         Machine {
             program,
             system,
@@ -134,6 +149,10 @@ impl<'p, S: System> Machine<'p, S> {
             output: Vec::new(),
             lines: Lines::default(),
             line: 0,
+            readers: Vec::new(),
+            event: Event::Quiet,
+            is_interactive,
+            is_connected: false,
         }
     }
 
@@ -141,6 +160,9 @@ impl<'p, S: System> Machine<'p, S> {
     pub(super) fn end(mut self, result: Run<'p, Value<'p>>) -> Ending {
         if let Err(error) = self.flush() {
             return Ending::Output(error);
+        }
+        if self.is_connected {
+            self.system.services().finish();
         }
         match result {
             Ok(_) | Err(Unwind::Give(_)) => Ending::Done(0),
@@ -158,7 +180,7 @@ impl<'p, S: System> Machine<'p, S> {
         }
     }
 
-    fn flush(&mut self) -> io::Result<()> {
+    pub(super) fn flush(&mut self) -> io::Result<()> {
         if self.output.is_empty() {
             return Ok(());
         }
@@ -366,10 +388,23 @@ impl<'p, S: System> Machine<'p, S> {
             }
             Value::Stream(stream) => {
                 let mut rank = 0;
-                while let Some(value) = self.next(stream, each.source.place)? {
-                    follow!(turn(self, rank, value, None)?);
-                    rank += 1;
+                let flow = loop {
+                    let next = match self.next(stream, each.source.place) {
+                        Ok(Some(value)) => turn(self, rank, value, None),
+                        Ok(None) => break Ok(Flow::Next),
+                        Err(unwind) => break Err(unwind),
+                    };
+                    match next {
+                        Ok(Flow::Next | Flow::Skip) => rank += 1,
+                        Ok(Flow::Stop) => break Ok(Flow::Next),
+                        flow => break flow,
+                    }
+                };
+                // Le fichier parcouru est fermé, quelle que soit la façon d'en sortir.
+                if let Stream::File(rank) = stream {
+                    self.readers[rank] = None;
                 }
+                return flow;
             }
             other => unreachable!("{other:?} ne se parcourt pas"),
         }
@@ -419,6 +454,13 @@ impl<'p, S: System> Machine<'p, S> {
         let limit = match stream {
             Stream::Lines => MAX_LINE,
             Stream::Rows(limit) => limit,
+            Stream::File(rank) => {
+                let row = self.readers[rank].as_mut().and_then(Rows::row);
+                return Ok(row.map(|row| match row {
+                    Ok(line) => Value::data(0, vec![Value::text(line)]),
+                    Err(reason) => Value::data(1, vec![Value::text(&reason)]),
+                }));
+            }
         };
         let mut input = Input {
             system: &mut *self.system,
@@ -434,10 +476,8 @@ impl<'p, S: System> Machine<'p, S> {
                 let reason = format!("ligne {}, {}", self.line, row.reason());
                 return Err(fail(rt::unreadable(reason), place));
             }
-            (Some(Row::Line(line)), Stream::Rows(_)) => {
-                Some(Value::data(0, vec![Value::text(line)]))
-            }
-            (Some(row), Stream::Rows(_)) => Some(Value::data(1, vec![Value::text(row.reason())])),
+            (Some(Row::Line(line)), _) => Some(Value::data(0, vec![Value::text(line)])),
+            (Some(row), _) => Some(Value::data(1, vec![Value::text(row.reason())])),
         })
     }
 
@@ -619,7 +659,7 @@ impl<'p, S: System> Machine<'p, S> {
                 }
                 Value::text(&text)
             }
-            Kind::Rule(rule) => Value::Action(Action::Rule(*rule)),
+            Kind::Rule(rule) => Value::Action(Action::Rule(*rule, place)),
             Kind::Action(local) => self.stack[self.base + local].clone(),
             Kind::Lambda(parameters, body) => Value::Action(Action::Lambda {
                 parameters,
@@ -776,11 +816,11 @@ impl<'p, S: System> Machine<'p, S> {
     ) -> Run<'p, Value<'p>> {
         self.step(place)?;
         match action {
-            Action::Rule(rule) => {
+            Action::Rule(rule, given) => {
                 let base = self.stack.len();
                 self.stack.extend(values);
                 let result = self.run(&self.program.rules[rule], base);
-                let result = result.map_err(|unwind| self.seen_from(place, unwind))?;
+                let result = result.map_err(|unwind| self.seen_from(given, unwind))?;
                 self.stack.truncate(base);
                 Ok(result)
             }
@@ -833,7 +873,7 @@ impl<'p, S: System> Machine<'p, S> {
     }
 
     fn drain(&mut self) -> Run<'p, ()> {
-        if self.output.len() >= OUTPUT_BYTES {
+        if self.is_interactive || self.output.len() >= OUTPUT_BYTES {
             self.flush().map_err(Unwind::Output)?;
         }
         Ok(())

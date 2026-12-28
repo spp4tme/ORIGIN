@@ -5,7 +5,7 @@ mod toolchain;
 
 use std::env;
 use std::ffi::OsString;
-use std::io::{self, Read, Write};
+use std::io::{self, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
@@ -13,7 +13,8 @@ use std::{fs, panic, thread};
 
 use nova::Unreadable;
 use nova::command::{self, Host};
-use nova::next::{Produced, System};
+use nova::next::services::Services;
+use nova::next::{Produced, System, host};
 
 fn main() -> ExitCode {
     let worker = thread::Builder::new().stack_size(command::STACK_BYTES);
@@ -21,6 +22,7 @@ fn main() -> ExitCode {
         let arguments: Vec<OsString> = env::args_os().skip(1).collect();
         let mut computer = Computer {
             start: Instant::now(),
+            services: host::Computer::default(),
         };
         command::execute(&arguments, &mut computer)
     });
@@ -35,6 +37,7 @@ fn main() -> ExitCode {
 /// Ce PC, avec les droits de la personne qui lance la commande.
 struct Computer {
     start: Instant,
+    services: host::Computer,
 }
 
 impl System for Computer {
@@ -54,6 +57,14 @@ impl System for Computer {
 
     fn nanoseconds(&mut self) -> i64 {
         i64::try_from(self.start.elapsed().as_nanos()).unwrap_or(i64::MAX)
+    }
+
+    fn services(&mut self) -> &mut dyn Services {
+        &mut self.services
+    }
+
+    fn is_interactive(&mut self) -> bool {
+        io::stdout().is_terminal()
     }
 }
 

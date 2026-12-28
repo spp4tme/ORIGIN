@@ -737,3 +737,21 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - `py -3 outils/next.py` : 151 cas, 0 écart. `py -3 outils/historique.py` : 622 programmes, 0 écart. Clippy et `cargo fmt --check` : rien.
 - NON TESTÉ : de vrais exécutables produits par `nova build`. L'étape « Programmes natifs » de `genesis.yml` les construit, les déplace seuls dans un dossier vide et les exécute sans autre variable d'environnement.
 - Prochain geste : lire cette exécution, puis écrire en NOVA les charges de la mission et leurs références Rust.
+
+### 2026-12-28 | S03 | Vrais exécutables natifs, trois charges face à Rust, première optimisation
+
+- [Exécution n°2](https://github.com/spp4tme/ORIGIN/actions/runs/52295869004), commit `a64d56e` : ÉCHEC de l'étape « Programmes natifs ». Les 88 exécutables produits sous Windows et sous Linux donnent la bonne réponse. Deux essais de construction de l'outil employaient un source faux (`show 42`). Corrigés.
+- `examples/next/creneaux.nova`, `journaux.nova` et `rebonds.nova` : trois charges de la mission, écrites en NOVA. Leurs références Rust sont dans `outils/mesures`. `outils/mesurer.py` compare les réponses, puis les temps par paires alternées, trois graines, dix paires chacune, médiane des rapports et intervalle à 95 %. `--banc` compte les instructions et les allocations dans la machine virtuelle.
+- Les trois programmes passent les scénarios du contrôleur de la mission, interprétés et natifs : 63 chacun, 0 écart. Ce contrôleur n'est pas dans le dépôt.
+- [Exécution n°3](https://github.com/spp4tme/ORIGIN/actions/runs/52297264986), commit `d9414df` : RÉUSSIE. 151 cas, 88 programmes natifs, 0 écart sous les deux systèmes. Retards constatés avant optimisation, plus grande taille, Windows puis Linux : créneaux 2,57 et 1,96 fois le temps de Rust, journaux 3,02 et 2,65, rebonds 1,15 et 0,88.
+- Causes trouvées en comptant les instructions : une copie de chaque ligne et de chaque morceau de texte, une valeur prêtée puis recopiée par la règle qui la garde, l'UTF-8 contrôlé ligne par ligne. Remèdes : textes partagés (`texts.rs`), valeurs données en propre à leur dernier emploi, contrôle par blocs de 64 Kio. Allocations pour 20 000 lignes : créneaux de 97 440 à 20 009, journaux de 40 005 à 3.
+- [Exécution n°4](https://github.com/spp4tme/ORIGIN/actions/runs/52300006250), commit `d8b8f5a` : RÉUSSIE. Mêmes contrôles, 0 écart. Après optimisation : créneaux 1,27 et 1,18, journaux 1,48 et 1,80, rebonds 1,06 et 0,83. Le détail est dans la page de cette exécution. NOVA reste derrière Rust sur les textes, à parité ou devant sur les rebonds selon le système.
+
+### 2026-12-28 | S03 | Fichiers, dossiers et connexions locales
+
+- `bring nova.files`, `nova.net`, `nova.bytes` et `nova.frames` : modules écrits en NOVA et livrés avec le langage. Dessous, 19 opérations du système (`services.rs`), réalisées sur le PC par `host.rs`, le même code pour l'interpréteur et pour un exécutable natif. La machine virtuelle et ORIGIN OS les refusent (N420).
+- Une écriture passe par un fichier voisin, un échec laisse donc l'ancien contenu. Un déplacement ne remplace jamais un fichier. Le réseau n'écoute et n'appelle que `127.0.0.1`.
+- Dans le banc, les fichiers et les connexions sont en mémoire (`guest/src/memory.rs`), et un scénario donne les événements du réseau un par un.
+- `py -3 outils/next.py` : 169 cas, 0 écart. `py -3 outils/natif.py` : 103 programmes, 0 écart. Le serveur `examples/next/echo.nova` passe dans le banc un scénario de cinq connexions : trame coupée à chaque octet, trames réunies, longueur interdite, message coupé, en-tête coupé, message de 4 096 octets.
+- Deux défauts trouvés et corrigés : une variable et une règle de même nom et de même rang se confondaient dans le Rust produit, une faute dans un module du langage montrait une ligne que le programme n'a pas.
+- NON TESTÉ : `host.rs` lui-même, que ce PC ne peut pas exécuter. Ses tests et les cas du corpus avec de vrais fichiers et de vraies connexions attendent GitHub.

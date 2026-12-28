@@ -1,0 +1,281 @@
+=== fichier-lire | Contenu entier, taille et genre, avec leurs échecs
+nova next
+bring nova.files
+
+"data/notes.txt" : files.read 100 : show
+"data/notes.txt" : files.read 5 : show
+"data/notes.txt" : files.read 19 : show
+"data/notes.txt" : files.size : show
+"data/absent.txt" : files.read 100 : show
+"data" : files.read 100 : show
+"data" : files.size : show
+["data", "data/notes.txt", "data/absent.txt"] : map files.kind : show
+--- fichier data/notes.txt
+un
+deux
+été, fin
+--- sortie
+ok "un\ndeux\nété, fin\n"
+fail "plus de 5 octets"
+ok "un\ndeux\nété, fin\n"
+ok 19
+fail "introuvable"
+fail "est un dossier"
+fail "est un dossier"
+[folder, file, absent]
+=== fichier-lignes | Lignes d'un fichier, sans le garder, et raison d'une ligne refusée
+nova next
+bring nova.files
+
+path text : lengths gives list of int
+    state found list of int is []
+    each given in (path : files.rows 8)
+        inspect given
+            case line content
+                found : add content.chars
+            case broken reason
+                "{path} : {reason}" : show
+                found : add -1
+        end
+    end
+    give found
+end
+
+"a.txt" : lengths : show
+"vide.txt" : lengths : show
+"absent.txt" : lengths : show
+--- fichier a.txt
+un
+
+une ligne trop longue
+été
+fin sans retour
+--- fichier vide.txt
+--- sortie
+a.txt : ligne trop longue
+a.txt : ligne trop longue
+[2, 0, -1, 3, -1]
+[]
+absent.txt : introuvable
+[-1]
+=== fichier-lignes-arret | Quitter le parcours ferme le fichier, qui peut alors être déplacé
+nova next
+bring nova.files
+
+path text : opening gives outcome of text, text
+    each given in (path : files.rows 100)
+        inspect given
+            case line content
+                give ok content
+            case broken reason
+                give fail reason
+        end
+    end
+    give fail "fichier vide"
+end
+
+"a.txt" : opening : show
+each _, rank in ("a.txt" : files.rows 100)
+    when rank = 1
+        "deuxième ligne" : show
+        stop
+    end
+end
+"a.txt" : files.moveTo "b.txt" : show
+"a.txt" : opening : show
+"b.txt" : opening : show
+--- fichier a.txt
+premier
+second
+--- sortie
+ok "premier"
+deuxième ligne
+ok "b.txt"
+fail "introuvable"
+ok "premier"
+--- changements
+- a.txt
+--- produit b.txt
+premier
+second
+=== fichier-ecrire | Un fichier créé, remplacé, allongé, et un dossier qui manque
+nova next
+bring nova.files
+
+"b.txt" : files.write "bonjour\n" : show
+"b.txt" : files.append "été\n" : show
+"a.txt" : files.write "neuf\n" : show
+"absent/b.txt" : files.write "x" : show
+"b.txt" : files.read 100 : show
+"c.bin" : files.writeBytes [(200 : byte), (10 : byte), (0 : byte)] : show
+"c.bin" : files.read 10 : show
+"c.bin" : files.readBytes 10 : show
+"c.bin" : files.remove : show
+"c.bin" : files.remove : show
+--- fichier a.txt
+ancien, plus long
+--- sortie
+ok 8
+ok 6
+ok 5
+fail "introuvable"
+ok "bonjour\nété\n"
+ok 3
+fail "UTF-8 incorrect"
+ok [200, 10, 0]
+ok "c.bin"
+fail "introuvable"
+--- produit a.txt
+neuf
+--- produit b.txt
+bonjour
+été
+=== fichier-deplacer | Un déplacement ne remplace jamais un fichier
+nova next
+bring nova.files
+
+"a.txt" : files.moveTo "b.txt" : show
+"a.txt" : files.moveTo "a.txt" : show
+"a.txt" : files.moveTo "absent/a.txt" : show
+"absent.txt" : files.moveTo "c.txt" : show
+"a.txt" : files.moveTo "rangé/a.txt" : show
+["a.txt", "b.txt", "rangé/a.txt"] : map files.kind : show
+--- fichier a.txt
+A
+--- fichier b.txt
+B
+--- fichier rangé/z.txt
+Z
+--- sortie
+fail "existe déjà"
+fail "existe déjà"
+fail "dossier d'arrivée introuvable"
+fail "introuvable"
+ok "rangé/a.txt"
+[absent, file, file]
+--- changements
+- a.txt
+--- produit rangé/a.txt
+A
+=== fichier-dossiers | Noms triés, dossiers créés une fois, dossier plein conservé
+nova next
+bring nova.files
+
+"data" : files.list 10 : show
+"data" : files.list 2 : show
+"data/b.txt" : files.list 2 : show
+"absent" : files.list 2 : show
+"data/sous/plus" : files.createFolder : show
+"data/sous/plus" : files.createFolder : show
+"data" : files.list 10 : show
+"data" : files.remove : show
+"data/sous/plus" : files.remove : show
+"data/b.txt" : files.createFolder : show
+--- fichier data/b.txt
+b
+--- fichier data/a.txt
+a
+--- fichier data/é/c.txt
+c
+--- sortie
+ok ["a.txt", "b.txt", "é"]
+fail "plus de 2 noms"
+fail "n'est pas un dossier"
+fail "introuvable"
+ok true
+ok false
+ok ["a.txt", "b.txt", "sous", "é"]
+fail "n'est pas vide"
+ok "data/sous/plus"
+fail "existe déjà"
+--- changements
++ data/sous
+=== fichier-temporaire | Un dossier neuf, employé puis effacé
+nova next
+bring nova.files
+
+prefix text : tried gives outcome of int, text
+    folder is prefix : files.temporaryFolder : try
+    path is folder : files.slash "essai.txt"
+    path : files.write "42" : try : ignore
+    count is folder : files.list 10 : try
+    path : files.remove : try : ignore
+    folder : files.remove : try : ignore
+    give ok count.length
+end
+
+"essai" : tried : show
+"nom interdit/x" : tried : show
+--- sortie
+ok 1
+fail "nom incorrect"
+=== fichier-noms | Parties d'un chemin
+nova next
+bring nova.files
+
+["a/b.txt", "b", "C:\\x\\y.tar.gz", "dossier/", ""] : map files.name : show
+["a/b.txt", "b", "x.tar.gz", ".profil", "a.d/b", "fin."] : map files.extension : show
+"" : files.slash "a" : show
+"b" : files.slash "a" : show
+"b/" : files.slash "a" : show
+--- sortie
+["b.txt", "b", "y.tar.gz", "", ""]
+["txt", "", "gz", "", "", ""]
+a
+b/a
+b/a
+=== fichier-limite-negative | Une limite négative arrête le programme là où elle est écrite
+nova next
+bring nova.files
+
+"début" : show
+"a.txt" : files.read (0 - 1) : show
+--- fichier a.txt
+a
+--- sortie
+début
+--- arret
+N504 5:11
+=== fichier-flux-garde | Un flux se parcourt, il ne se garde pas
+nova next
+bring nova.files
+
+rows is "a.txt" : files.rows 10
+--- erreurs
+N405 4:19
+=== fichier-service-cache | Le programme passe par les modules du langage, jamais dessous
+nova next
+
+"a.txt" : host.fileKind : show
+--- erreurs
+N401 3:11
+=== module-du-langage-absent | Le langage n'a pas ce module
+nova next
+bring nova.fichiers
+
+1 : show
+--- erreurs
+N701 2:7
+=== faute-dans-le-langage | Une faute d'une règle du langage se montre là où le programme la donne ou l'appelle
+nova next
+bring nova.files
+
+state read is 0
+each limit in [5, 0]
+    inspect ("a.txt" : files.read limit)
+        case ok content
+            read becomes read + content.bytes
+        case fail reason
+            reason : show
+    end
+end
+read : show
+sizes is ["a.txt", "b.txt"] : map (path gives path : files.read (path : files.size : otherwise -1))
+sizes : show
+--- fichier a.txt
+abc
+--- sortie
+plus de 0 octet
+4
+--- arret
+N504 14:54
