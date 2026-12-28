@@ -725,3 +725,15 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - Défauts trouvés et corrigés : un texte avec un signe de commande donnait un bytecode refusé, une case absente était située après le crochet dans la machine, une faute à l'intérieur de `library.nova` n'avait pas d'endroit montrable.
 - `.github/workflows/genesis.yml` : validation propre à la branche, sous Windows et Linux, sans toucher à `validation.yml`. Lecture avec `py -3 outils/validation.py --serie genesis`.
 - Prochain geste : lire cette première exécution, puis l'exécutable natif (GEN2-03).
+
+### 2026-12-28 | S03 | GEN2-01 et GEN2-02 validés, premier exécutable natif
+
+- [Exécution n°1](https://github.com/spp4tme/ORIGIN/actions/runs/52291688185) de `genesis.yml`, commit `70c934e` : RÉUSSIE sous Windows et Linux. Tests Rust : 0 échec. Corpus moderne avec les vrais exécutables : 132 cas, 73 sources présentés, 29 programmes de la machine virtuelle, 0 écart. GEN2-01 et GEN2-02 passent à `VALIDE`.
+- Correction : la première entrée du 28 décembre annonçait dix témoins Python rejoués. Neuf l'avaient été. Le dixième, `outils/temoin_nvc.py`, vient de l'être : 36 programmes valides, 38 fichiers invalides, 0 écart.
+- `nova build source.nova sortie` : le programme contrôlé est traduit en Rust (`nova/src/next/native`), puis compilé par `rustc`. `--rust dossier` écrit seulement ce Rust. Le programme produit n'a aucun code `unsafe`, et garde les contrôles de NOVA même sans ceux de `rustc`. Choix dans D-042.
+- `corpus/next/memoire.txt` : 18 cas sur les copies, les alias, l'ordre des calculs, les échecs et les sorties de boucle, écrits avant le passage au natif. Le corpus a maintenant 151 cas.
+- `py -3 outils/natif.py` : 88 programmes traduits, compilés pour le banc invité et exécutés, 0 écart avec les réponses écrites à la main, mêmes messages d'erreur que l'interpréteur. Trois défauts introduits exprès (addition sans contrôle, endroit décalé, intervalle sans sa fin) sont vus.
+- Défaut trouvé : `line becomes line + line` donnait un Rust refusé par `rustc`. Corrigé, le cas est gardé.
+- `py -3 outils/next.py` : 151 cas, 0 écart. `py -3 outils/historique.py` : 622 programmes, 0 écart. Clippy et `cargo fmt --check` : rien.
+- NON TESTÉ : de vrais exécutables produits par `nova build`. L'étape « Programmes natifs » de `genesis.yml` les construit, les déplace seuls dans un dossier vide et les exécute sans autre variable d'environnement.
+- Prochain geste : lire cette exécution, puis écrire en NOVA les charges de la mission et leurs références Rust.

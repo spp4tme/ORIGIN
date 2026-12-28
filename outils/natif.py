@@ -1,0 +1,212 @@
+"""Éprouve les programmes natifs que « nova build » produit pour l'édition moderne.
+
+Chaque programme du corpus est traduit en Rust, compilé, puis exécuté. Ses réponses sont
+comparées à celles du corpus, écrites à la main, et ses messages d'erreur à ceux de
+l'interpréteur. Deux façons de le faire :
+
+  py -3 outils/natif.py                                banc invité, sans exécuter de fichier neuf ici
+  py -3 outils/natif.py --moteur target/release/nova   vrais exécutables de ce système
+
+Avec --moteur, chaque exécutable est seul dans un dossier vide quand il s'exécute, et des
+contrôles de construction s'ajoutent. Python 3.8+, bibliothèque standard, rustc.
+"""
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import invite
+import next as corpus
+
+DOSSIER = invite.RACINE / "target" / "natif"
+MODULES = "mod platform;\nmod runtime;\nmod support;\n\n"
+
+
+def premiere_ligne(message):
+    """Endroit et message d'une faute, le chemin écrit avec des « / »."""
+    chemin, separateur, suite = message.split("\n", 1)[0].partition(": erreur[")
+    return chemin.replace("\\", "/") + separateur + suite
+
+
+def traduire(cas):
+    """Rust produit pour chaque programme, par le banc invité, et réponses de l'interpréteur."""
+    demandes = []
+    for un in cas:
+        demandes.append(invite.Demande(["build", "--rust", "rust", corpus.PRINCIPAL], un.fichiers))
+        demandes.append(un.demande)
+    reponses = invite.executer(demandes, delai=300)
+    return reponses[::2], reponses[1::2]
+
+
+def reunir(produits):
+    """Écrit un seul programme invité qui contient tous les autres."""
+    if DOSSIER.exists():
+        shutil.rmtree(str(DOSSIER))
+    DOSSIER.mkdir(parents=True)
+    invite_natif = invite.RACINE / "guest" / "native"
+    for fichier in (invite_natif / "main.rs", invite_natif / "platform.rs",
+                    invite.RACINE / "guest" / "src" / "machine.rs"):
+        shutil.copyfile(str(fichier), str(DOSSIER / fichier.name))
+    for nom in ("runtime.rs", "support.rs"):
+        (DOSSIER / nom).write_bytes(produits[0]["rust/" + nom])
+    (DOSSIER / "cases").mkdir()
+    noms = []
+    for rang, produit in enumerate(produits):
+        texte = produit["rust/main.rs"].decode("utf-8")
+        if texte.count(MODULES) != 1:
+            raise invite.Panne("le Rust produit n'a plus la forme attendue")
+        noms.append("case_%d" % rang)
+        (DOSSIER / "cases" / (noms[-1] + ".rs")).write_text(
+            texte.replace(MODULES, ""), encoding="utf-8", newline="\n")
+    lignes = ["mod %s;" % nom for nom in noms]
+    lignes.append("pub static CASES: [fn(); %d] = [%s];" % (
+        len(noms), ", ".join(nom + "::main" for nom in noms)))
+    (DOSSIER / "cases.rs").write_text("\n".join(lignes) + "\n", encoding="utf-8", newline="\n")
+
+
+def compiler(niveau):
+    programme = DOSSIER / "natif.efi"
+    commande = ["rustc", "--edition=2024", "--target", invite.CIBLE, "-Copt-level=%s" % niveau,
+                "-Cpanic=abort", "-Coverflow-checks=off", "-Awarnings", "-o", str(programme), "main.rs"]
+    proc = subprocess.run(commande, cwd=str(DOSSIER), capture_output=True, check=False)
+    if proc.returncode:
+        raise invite.Panne("rustc refuse le Rust produit\n" + proc.stderr.decode("utf-8", "replace")[:6000])
+    return programme
+
+
+def demander(rang, arguments, entree):
+    morceaux = [invite.nombre(rang), invite.nombre(len(arguments))]
+    return b"".join(morceaux + [invite.octets(un) for un in arguments] + [invite.octets(entree)])
+
+
+def lancer(programme, demandes, delai=300):
+    """Exécute des programmes réunis par « reunir » : rang, arguments et entrée de chacun."""
+    contenu = invite.nombre(len(demandes)) + b"".join(demander(*une) for une in demandes)
+    recu, trace = invite.demarrer(programme, invite.nombre(len(contenu)) + contenu, delai)
+    reponses = invite.lire(recu, len(demandes))
+    if len(reponses) < len(demandes):
+        raise invite.Panne("l'invité s'est arrêté pendant le programme %d\n%s" % (
+            demandes[len(reponses)][0], trace.replace("\x1b", "")[-2000:]))
+    return reponses
+
+
+def par_le_banc(cas, niveau):
+    produits, attendues = traduire(cas)
+    ecartes = [un for un, produit in zip(cas, produits) if produit.code]
+    for un, produit in zip(cas, produits):
+        if produit.code:
+            print("%s : traduction refusée, code %d\n    %s" % (un.nom, produit.code, produit.message))
+    if ecartes:
+        raise invite.Panne("%d programme(s) sans traduction" % len(ecartes))
+    reunir([produit.ecrits for produit in produits])
+    programme = compiler(niveau)
+    demandes = [(rang, un.demande.arguments[2:], un.demande.entree) for rang, un in enumerate(cas)]
+    return lancer(programme, demandes), attendues
+
+
+def par_un_executable(cas, moteur):
+    # Rien de ce PC n'aide l'exécutable, pas même le chemin d'un compilateur.
+    presque_rien = {nom: os.environ[nom] for nom in ("SYSTEMROOT",) if nom in os.environ}
+
+    def construire(un):
+        """Construit, déplace l'exécutable dans un dossier vide, l'exécute là."""
+        with tempfile.TemporaryDirectory(prefix="départ é ") as sources, \
+                tempfile.TemporaryDirectory(prefix="arrivée à ") as ailleurs:
+            for nom, contenu in un.fichiers.items():
+                fichier = Path(sources) / nom
+                fichier.parent.mkdir(parents=True, exist_ok=True)
+                fichier.write_bytes(contenu)
+            produit = Path(sources) / ("produit" + (".exe" if os.name == "nt" else ""))
+            proc = subprocess.run([str(moteur), "build", corpus.PRINCIPAL, produit.name], cwd=sources,
+                                  capture_output=True, check=False, timeout=300)
+            if proc.returncode or not produit.is_file():
+                raise invite.Panne("%s : nova build, code %d\n%s" % (
+                    un.nom, proc.returncode, proc.stderr.decode("utf-8", "replace")[:3000]))
+            attendue = subprocess.run([str(moteur)] + un.demande.arguments, cwd=sources, timeout=60,
+                                      input=un.demande.entree, capture_output=True, check=False)
+            deplace = Path(ailleurs) / produit.name
+            shutil.move(str(produit), str(deplace))
+            shutil.rmtree(sources, ignore_errors=True)
+            proc = subprocess.run([str(deplace)] + un.demande.arguments[2:], cwd=ailleurs, timeout=60,
+                                  env=presque_rien, input=un.demande.entree, capture_output=True, check=False)
+
+            def reponse(resultat):
+                return invite.Reponse(resultat.returncode, 0, resultat.stdout, resultat.stderr, {})
+            return reponse(proc), reponse(attendue)
+    with ThreadPoolExecutor(os.cpu_count()) as ouvriers:
+        paires = list(ouvriers.map(construire, cas))
+    return [paire[0] for paire in paires], [paire[1] for paire in paires]
+
+
+def verifier_construction(moteur):
+    """« nova build » n'écrit rien s'il échoue, et ne laisse pas passer un ancien exécutable."""
+    bon = "nova next\n\nshow 42\n"
+    mauvais = "nova next\n\nshow missing\n"
+    essais = [  # source, réglage de rustc, code attendu, l'exécutable présent doit changer
+        ("bon", bon, None, 0, True),
+        ("source refusé", mauvais, None, 1, False),
+        ("sans compilateur", bon, "rustc-absent", 3, False),
+        ("source historique", "nova 4\n\nshow(42)\n", None, 2, False),
+    ]
+    fautes = 0
+    for nom, source, rustc, code, change in essais:
+        with tempfile.TemporaryDirectory() as dossier:
+            dossier = Path(dossier)
+            (dossier / "source.nova").write_text(source, encoding="utf-8", newline="\n")
+            (dossier / "programme").write_bytes(b"ancien")
+            environnement = dict(os.environ)
+            if rustc:
+                environnement["NOVA_RUSTC"] = str(dossier / rustc)
+            proc = subprocess.run([str(moteur), "build", "source.nova", "programme"], cwd=str(dossier),
+                                  env=environnement, capture_output=True, check=False, timeout=300)
+            est_change = (dossier / "programme").read_bytes() != b"ancien"
+            restes = sorted(un.name for un in dossier.iterdir())
+            if (proc.returncode, est_change, restes) != (code, change, ["programme", "source.nova"]):
+                fautes += 1
+                print("construction, %s : code %d, exécutable changé : %s, fichiers %s\n%s" % (
+                    nom, proc.returncode, est_change, restes, proc.stderr.decode("utf-8", "replace")))
+    print("Construction : %d essais, %d écart(s)." % (len(essais), fautes))
+    return fautes
+
+
+def main():
+    options = argparse.ArgumentParser(description="Éprouve les programmes natifs de l'édition moderne.")
+    options.add_argument("--moteur", type=Path, metavar="NOVA", help="exécutable de nova, sinon le banc invité")
+    options.add_argument("--cas", default="", metavar="MOT", help="seulement les cas dont le nom contient ce mot")
+    options.add_argument("--niveau", default="1", help="optimisation du banc invité, 1 par défaut")
+    choix = options.parse_args()
+    cas = [un for un in corpus.lire_corpus(choix.cas) if un.code != 1 and "presente" not in un.sections]
+    if not cas:
+        raise SystemExit("aucun cas")
+    fautes = 0
+    try:
+        if choix.moteur:
+            moteur = choix.moteur.resolve()
+            reponses, attendues = par_un_executable(cas, moteur)
+            fautes += verifier_construction(moteur)
+        else:
+            reponses, attendues = par_le_banc(cas, choix.niveau)
+    except invite.Panne as panne:
+        print(panne, file=sys.stderr)
+        return 3
+    for un, reponse, attendue in zip(cas, reponses, attendues):
+        ecarts = corpus.juger(un, reponse.code, reponse.texte, reponse.message)
+        if "arret" in un.sections and premiere_ligne(reponse.message) != premiere_ligne(attendue.message):
+            ecarts.append("message %r au lieu de %r" % (
+                premiere_ligne(reponse.message), premiere_ligne(attendue.message)))
+        if ecarts:
+            fautes += 1
+            print("%s (%s) : %s" % (un.nom, un.intention, " ; ".join(ecarts)))
+    print("Programmes natifs : %d cas, %d écart(s)." % (len(cas), fautes))
+    return 1 if fautes else 0
+
+
+if __name__ == "__main__":
+    for flux in sys.stdout, sys.stderr:
+        if hasattr(flux, "reconfigure"):
+            flux.reconfigure(errors="replace")
+    raise SystemExit(main())

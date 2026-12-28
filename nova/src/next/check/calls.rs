@@ -5,7 +5,7 @@ use super::{Checker, Signature, Source, closest, plural};
 use crate::diagnostic::Code;
 use crate::next::library::{Need, Primitive, reads_as_list};
 use crate::next::syntax::{self, ExpressionKind, Place, Stage, StageKind, Word};
-use crate::next::typed::{Expression, Kind};
+use crate::next::typed::{Expression, Kind, Local};
 use crate::next::types::{self, Ty, Types};
 
 /// Valeur qui arrive à une étape.
@@ -543,7 +543,7 @@ impl Checker<'_> {
                     place,
                     starts_line: false,
                 };
-                self.named_action(body.file, &operation, &parameters, result, bound)
+                self.named_action(body, &operation, &parameters, result, bound)
             }
             ExpressionKind::Field { base, name } => match &base.kind {
                 ExpressionKind::Name(module) => {
@@ -553,7 +553,7 @@ impl Checker<'_> {
                         place,
                         starts_line: false,
                     };
-                    self.named_action(body.file, &operation, &parameters, result, bound)
+                    self.named_action(body, &operation, &parameters, result, bound)
                 }
                 _ => self.not_an_action(place),
             },
@@ -574,7 +574,7 @@ impl Checker<'_> {
 
     fn named_action(
         &mut self,
-        file: usize,
+        body: &mut Body,
         operation: &Operation<'_>,
         parameters: &[Ty],
         result: Ty,
@@ -586,9 +586,9 @@ impl Checker<'_> {
             ty: Ty::UNKNOWN,
             place,
         };
-        let candidates = self.candidates(file, operation.module, operation.name);
+        let candidates = self.candidates(body.file, operation.module, operation.name);
         if candidates.is_empty() {
-            self.unknown_operation(file, operation);
+            self.unknown_operation(body.file, operation);
             return unknown;
         }
         if parameters.contains(&Ty::UNKNOWN) {
@@ -614,7 +614,32 @@ impl Checker<'_> {
             let value = self.finish_call(operation, rank, &signature, &own, Vec::new(), place);
             let kind = match value.kind {
                 Kind::Call(rule, _) => Kind::Rule(rule),
-                Kind::Primitive(primitive, _) => Kind::Operation(primitive),
+                // Comme si l'action était écrite sur place : (value gives value : operation).
+                Kind::Primitive(primitive, _) => {
+                    let first = body.locals.len();
+                    for ty in parameters {
+                        body.locals.push(Local {
+                            name: "value".into(),
+                            ty: *ty,
+                            role: self.reading_role(*ty),
+                        });
+                    }
+                    let locals = first..body.locals.len();
+                    let values = locals
+                        .clone()
+                        .zip(parameters)
+                        .map(|(local, ty)| Expression {
+                            kind: Kind::Local(local),
+                            ty: *ty,
+                            place,
+                        });
+                    let applied = Expression {
+                        kind: Kind::Primitive(primitive, values.collect()),
+                        ty: given,
+                        place,
+                    };
+                    Kind::Lambda(locals.collect(), Box::new(applied))
+                }
                 other => other,
             };
             let ty = types::Kind::Action(parameters.to_vec(), given);

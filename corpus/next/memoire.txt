@@ -1,0 +1,540 @@
+=== valeurs-independantes | Une copie ne partage jamais ses changements
+nova next
+shape Bag
+    name text
+    items list of int
+end
+state first is [1, 2]
+second is first
+first : add 3
+first : show
+second : show
+state bags is [(Bag at name = "a", items = first), (Bag at name = "b", items = second)]
+saved is bags
+bags[0].items : add 4
+bags[1].name becomes "z"
+bags[1].items[0] becomes 9
+bags : show
+saved : show
+first : show
+--- sortie
+[1, 2, 3]
+[1, 2]
+[(Bag at name = "a", items = [1, 2, 3, 4]), (Bag at name = "z", items = [9, 2])]
+[(Bag at name = "a", items = [1, 2, 3]), (Bag at name = "b", items = [1, 2])]
+[1, 2, 3]
+=== ordre-et-cibles | Les indices, puis la valeur, de gauche à droite
+nova next
+n int : seen gives int
+    "vu {n}" : show
+    give n
+end
+state items is [10, 20, 30]
+items[(1 : seen)] becomes 5 : seen
+items[(0 : seen)] + items[(2 : seen)] * (2 : seen) : show
+items : insert (1 : seen), (7 : seen)
+items : show
+state table is map of text, int
+table["a"] becomes items[(3 : seen)]
+table : show
+state grid is [[1, 2], [3, 4]]
+grid[(1 : seen)][(0 : seen)] becomes grid[0][(1 : seen)] + 5
+grid : show
+--- sortie
+vu 1
+vu 5
+vu 0
+vu 2
+vu 2
+70
+vu 1
+vu 7
+[10, 7, 5, 30]
+vu 3
+map ["a" = 30]
+vu 1
+vu 0
+vu 1
+[[1, 2], [7, 4]]
+=== case-absente-a-ecrire | La valeur est calculée avant que la case manque
+nova next
+n int : seen gives int
+    "vu {n}" : show
+    give n
+end
+state items is [1]
+items[(3 : seen)] becomes 4 : seen
+--- sortie
+vu 3
+vu 4
+--- arret
+N503 7:6
+=== acces-imbriques | Une règle change une partie d'une valeur
+nova next
+shape Player
+    name text
+    scores list of int
+end
+state counter int : bump by int gives int
+    counter becomes counter + by
+    give counter * 10
+end
+state player Player : win points int gives nothing
+    player.scores : add points
+    player.scores[0] : bump 1 : ignore
+    player.name becomes player.name + "!"
+end
+state players is [(Player at name = "a", scores = [1]), (Player at name = "b", scores = [5, 6])]
+players[1] : win 7
+players[0].scores[0] : bump 2 : show
+players : show
+state best is map of text, Player
+best["x"] becomes players[0]
+best["x"] : win 3
+best["x"].scores[1] becomes 4
+best : show
+players[0] : show
+--- sortie
+30
+[(Player at name = "a", scores = [3]), (Player at name = "b!", scores = [6, 6, 7])]
+map ["x" = (Player at name = "a!", scores = [4, 4])]
+Player at name = "a", scores = [3]
+=== cas-et-changement | Changer ce qu'on examine ne change pas le cas en cours
+nova next
+choice Step
+    waiting items list of int
+    finished message text
+end
+state current is waiting [1, 2]
+inspect current
+    case waiting values
+        current becomes finished "oui"
+        values : show
+    case finished message
+        message : show
+end
+current : show
+state found maybe of text is some "a"
+inspect found
+    case some name
+        found becomes some (name + "b")
+        found becomes none when name = "z" else found
+        name : show
+    case none
+        "rien" : show
+end
+found : show
+--- sortie
+[1, 2]
+finished "oui"
+a
+some "ab"
+=== valeurs-qui-partent | Une valeur employée une seule fois, dans une boucle ou non
+nova next
+words list of text : tail gives list of text
+    kept is words : slice 1, words.length
+    give kept
+end
+name text : twice gives list of text
+    full is name + "!"
+    state result is list of text
+    each i in 1 to 2
+        result : add full
+    end
+    give result
+end
+name text : choose flag bool gives text
+    left is name + "<"
+    right is name + ">"
+    when flag
+        give left
+    end
+    give right
+end
+["a", "b", "c"] : tail : show
+"x" : twice : show
+"x" : choose true : show
+"x" : choose false : show
+state kept is list of list of text
+line is ["p", "q"]
+each i in 1 to 2
+    row is line + ["{i}"]
+    kept : add row
+end
+kept : show
+line : show
+state n is 0
+state log is ""
+while n < 3
+    piece is "<{n}>"
+    log becomes log + piece
+    n becomes n + 1
+end
+log : show
+--- sortie
+["b", "c"]
+["x!", "x!"]
+x<
+x>
+[["p", "q", "1"], ["p", "q", "2"]]
+["p", "q"]
+<0><1><2>
+=== actions-profondes | Une action traverse des règles, même récursives
+nova next
+depth int : applied change (int gives int) gives int
+    when depth = 0
+        give 0 : change
+    end
+    give depth - 1 : applied (n gives (n : change) + 1)
+end
+values list of int : total weight (int gives int) gives int
+    give values : map weight : sum
+end
+3 : applied (n gives n * 2 + 100) : show
+factor is 3
+[1, 2] : total (n gives n * factor) : show
+--- sortie
+103
+9
+=== actions-et-textes | Une action lit des textes et des formes
+nova next
+shape User
+    name text
+    age int
+end
+prefix is "Mme "
+users is [
+    (User at name = "Ada", age = 36),
+    (User at name = "Grace", age = 85),
+    (User at name = "Eve", age = 5)
+]
+users : keep (u gives u.age > 10) : map (u gives prefix + u.name) : show
+users : sortedBy (u gives u.name) : map (u gives u.name) : joined "," : show
+users : map (u gives u with age = u.age + 1) : last : show
+users : reduce "", (all, u gives all + (u.name : slice 0, 1)) : show
+users : any (u gives u.name = "Eve") : show
+users : map (u gives [u.name, "{u.age}"]) : show
+names is users : map (u gives u.name)
+names : find "Eve" : show
+names : contains "Bob" : show
+--- sortie
+["Mme Ada", "Mme Grace"]
+Ada,Eve,Grace
+some (User at name = "Eve", age = 6)
+AGE
+true
+[["Ada", "36"], ["Grace", "85"], ["Eve", "5"]]
+some 2
+false
+=== collections-composees | Des collections dans des collections, et des clés composées
+nova next
+state groups is map of text, list of int
+each pair in [["a", "1"], ["b", "2"], ["a", "3"]]
+    when not (groups : has pair[0])
+        groups[pair[0]] becomes []
+    end
+    groups[pair[0]] : add (pair[1] : decimal : otherwise 0)
+end
+groups : show
+groups["a"][1] becomes 30
+state total is 0
+each name, values in groups
+    total becomes total + (values : sum)
+end
+total : show
+state seen is set of list of int
+seen : add [1, 2]
+seen : add [1, 2]
+seen : add [2, 1]
+seen.length : show
+state kinds is map of maybe of int, text
+kinds[none] becomes "rien"
+kinds[some 1] becomes "un"
+kinds[some 1] becomes kinds[some 1] + "!"
+kinds : show
+kinds : remove none : show
+kinds : get (some 2) : show
+kinds[some 2] : show
+--- sortie
+map ["a" = [1, 3], "b" = [2]]
+33
+2
+map [none = "rien", some 1 = "un!"]
+some "rien"
+none
+--- arret
+N503 28:6
+=== parcours-aux-limites | Les plus grands entiers se parcourent
+nova next
+each n in 9223372036854775806 to 9223372036854775807
+    n : show
+end
+state count is 0
+each n, rank in -2 to 2
+    when n = 0
+        skip
+    end
+    count becomes count + rank
+end
+count : show
+top is 3
+each n in 1 to top
+    when n = 2
+        stop
+    end
+    n : show
+end
+each n in 1 until 1
+    "jamais" : show
+end
+span is 2 to 4
+span : show
+each n in span
+    n : show
+end
+state again is 5
+each n in 1 to again
+    again becomes again - 1
+end
+again : show
+--- sortie
+9223372036854775806
+9223372036854775807
+8
+1
+2 to 4
+2
+3
+4
+0
+=== textes-qui-grandissent | Ajouter à un texte ne change pas ses copies
+nova next
+state line is "a"
+copy is line
+line becomes line + "b"
+line becomes line + "c" + copy
+line : show
+copy : show
+parts is line : split "b"
+state head is parts[0]
+head becomes head + parts[1]
+head : show
+parts : show
+line becomes "<" + line + ">"
+line : show
+state lines is ["x"]
+lines[0] becomes lines[0] + lines[0]
+lines[0] becomes "{lines[0]}-{lines.length}"
+lines : show
+line becomes line + line
+line : show
+state twice is [1]
+twice becomes twice + twice + [2]
+twice : show
+--- sortie
+abca
+a
+aca
+["a", "ca"]
+<abca>
+["xx-1"]
+<abca><abca>
+[1, 1, 2]
+=== echecs-composes | Un échec traverse des boucles et des listes
+nova next
+choice Problem
+    missing
+    wrong word text, rank int
+end
+line text : numbers gives outcome of list of int, Problem
+    when line = ""
+        give fail missing
+    end
+    state found is list of int
+    each word, rank in (line : split ",")
+        value is word : decimal : orFail (wrong word, rank) : try
+        found : add value
+    end
+    give ok found
+end
+"1,2,3" : numbers : show
+"" : numbers : show
+"1,x,3" : numbers : show
+"1,x,3" : numbers : otherwise [0] : show
+inspect ("4,y" : numbers)
+    case ok values
+        values : show
+    case fail problem
+        inspect problem
+            case missing
+                "vide" : show
+            case wrong word, rank
+                "{word} en {rank}" : show
+        end
+end
+"7,z" : numbers : try : show
+--- sortie
+ok [1, 2, 3]
+fail missing
+fail (wrong "x", 1)
+[0]
+y en 1
+--- arret
+N506 32:19
+=== recursion-et-acces | Une règle récursive change ce qu'elle reçoit
+nova next
+state moves list of text : hanoi count int, start text, goal text, spare text gives nothing
+    when count = 0
+        give
+    end
+    moves : hanoi count - 1, start, spare, goal
+    moves : add "{start}{goal}"
+    moves : hanoi count - 1, spare, goal, start
+end
+state moves is list of text
+moves : hanoi 3, "a", "c", "b"
+moves : joined " " : show
+--- sortie
+ac ab cb ac ba bc ac
+=== sorties-de-boucles | stop et skip visent la boucle la plus proche
+nova next
+state found is list of text
+each row in 1 to 3
+    each column in 1 to 3
+        inspect row * 10 + column
+            case 12
+                skip
+            case 22
+                stop
+            else
+                found : add "{row}{column}"
+        end
+    end
+    when row = 2
+        found : add "fin"
+    end
+end
+found : joined " " : show
+state n is 0
+while true
+    n becomes n + 1
+    when n % 2 = 0
+        skip
+    end
+    when n > 6
+        stop
+    end
+    n : show
+end
+--- sortie
+11 13 21 fin 31 32 33
+1
+3
+5
+=== listes-etroites | Des nombres étroits en liste
+nova next
+state bytes list of byte is [200, 50]
+bytes : add 5
+bytes : show
+bytes : map (b gives b : int) : sum : show
+bytes[0] becomes bytes[0] - 100
+bytes : sum : show
+state reals list of real32 is [0.5, 1.5]
+reals : sum : show
+reals[0] becomes reals[0] * 3.0
+reals : show
+"é" : utf8 : show
+"é" : utf8 : decodeUtf8 : show
+bytes : add 200
+bytes : sum : show
+--- sortie
+[200, 50, 5]
+255
+155
+2.0
+[1.5, 1.5]
+[195, 169]
+some "é"
+--- arret
+N501 15:9
+=== corps-sur-place | Changer chaque forme d'une liste
+nova next
+shape Body
+    x real
+    speed real
+    trail list of real
+end
+state body Body : advance seconds real gives nothing
+    body.trail : add body.x
+    body.x becomes body.x + body.speed * seconds
+end
+state bodies is [(Body at x = 0.0, speed = 2.0, trail = []), (Body at x = 1.0, speed = -1.0, trail = [])]
+each state body in bodies
+    body : advance 0.5
+    body.speed becomes -body.speed when body.x < 1.0 else body.speed
+end
+bodies : show
+each body in bodies
+    body.x + body.trail[0] : show
+end
+--- sortie
+[(Body at x = 1.0, speed = 2.0, trail = [0.0]), (Body at x = 0.5, speed = 1.0, trail = [1.0])]
+1.0
+1.5
+=== noms-de-rust | Les noms du programme ne gênent pas la traduction
+nova next
+shape Vec
+    self_0 int
+    type int
+end
+choice Option
+    some_1 value int
+    none_1
+end
+value list of int : write match int gives list of int
+    fn is match + 1
+    let is [fn]
+    give value + let
+end
+value int : script sites int gives int
+    give value * sites
+end
+state mut is [1]
+mut becomes mut : write 5
+mut : show
+struct is Vec at self_0 = 1, type = 2
+struct : show
+(some_1 3) : show
+[none_1, some_1 4] : show
+2 : script 4 : show
+t1 is "a"
+v1 is t1 + "b"
+"{t1}{v1}" : show
+--- sortie
+[1, 6]
+Vec at self_0 = 1, type = 2
+some_1 3
+[none_1, some_1 4]
+8
+aab
+=== tris-et-reels | L'ordre des réels, des textes et des valeurs égales
+nova next
+[2.5, 0.0 / 0.0, -1.0, 1.0 / 0.0] : sorted : show
+["b", "é", "a", "B"] : sorted : show
+["bb", "a", "cc", "d"] : sortedBy (word gives word.chars) : show
+[3, 1, 2] : sortedBy (n gives n : real) : show
+1.5 : max 2.5 : show
+"b" : min "a" : show
+7 : clamp 1, 5 : show
+-3 : abs : show
+-3.5 : abs : show
+--- sortie
+[-1.0, 2.5, infinite, nan]
+["B", "a", "b", "é"]
+["a", "d", "bb", "cc"]
+[1, 2, 3]
+2.5
+a
+5
+3
+3.5

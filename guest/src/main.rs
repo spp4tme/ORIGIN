@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use nova::Unreadable;
 use nova::command::{self, Host, STACK_BYTES};
-use nova::next::System;
+use nova::next::{Produced, System};
 
 /// Processeur virtuel : la fréquence importe peu, seul l'ordre des instants compte.
 const TICKS_PER_NANOSECOND: u64 = 2;
@@ -185,5 +185,9 @@ impl Host for Memory {
         self.written.push(name.clone());
         self.files.insert(name, content.to_vec());
         Ok(())
+    }
+
+    fn build(&mut self, _: &[Produced], _: &Path) -> Result<(), String> {
+        Err("cette machine n'a pas de compilateur".to_string())
     }
 }

@@ -161,6 +161,23 @@ client 1
 40 octets de 1
 arrêt
 [connected 1, (received 1, 40), stopped]
+=== variante-sans-nom | Chaque valeur d'une variante a un nom
+nova next
+choice Step
+    waiting list of int
+    moved x int, int
+    finished
+end
+choice Only
+    finished text
+end
+shape Empty
+end
+--- erreurs
+N304 3:13
+N304 4:18
+N304 8:14
+N304 10:7
 === cas-oublie | Tous les cas doivent être traités
 nova next
 choice Light

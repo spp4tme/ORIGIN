@@ -173,8 +173,6 @@ pub(crate) enum Kind {
     Join(Vec<Expression>),
     /// Règle donnée comme action.
     Rule(usize),
-    /// Primitive donnée comme action.
-    Operation(Primitive),
     /// Action reçue, transmise telle quelle.
     Action(usize),
     /// Action écrite sur place : ses variables, puis son calcul.
@@ -225,7 +223,6 @@ impl Expression {
             | Kind::Local(_)
             | Kind::Empty
             | Kind::Rule(_)
-            | Kind::Operation(_)
             | Kind::Action(_) => Vec::new(),
             Kind::Field(one, _)
             | Kind::Measure(_, one)

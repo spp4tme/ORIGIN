@@ -305,6 +305,7 @@ impl<'s> Parser<'_, 's> {
         let name = self.declared_type()?;
         let parameters = self.type_parameters()?;
         self.end_line()?;
+        let known_errors = self.errors.len();
         let mut fields = Vec::new();
         while !self.closes_declaration() {
             let field = self
@@ -316,7 +317,7 @@ impl<'s> Parser<'_, 's> {
             }
         }
         self.close(opening, "shape");
-        if fields.is_empty() {
+        if fields.is_empty() && self.errors.len() == known_errors {
             let error = name
                 .place
                 .error(Code::ExpectedName, "une forme a au moins un champ");
@@ -334,6 +335,7 @@ impl<'s> Parser<'_, 's> {
         let name = self.declared_type()?;
         let parameters = self.type_parameters()?;
         self.end_line()?;
+        let known_errors = self.errors.len();
         let mut variants = Vec::new();
         while !self.closes_declaration() {
             match self.variant_declaration() {
@@ -342,7 +344,7 @@ impl<'s> Parser<'_, 's> {
             }
         }
         self.close(opening, "choice");
-        if variants.is_empty() {
+        if variants.is_empty() && self.errors.len() == known_errors {
             let error = name
                 .place
                 .error(Code::ExpectedName, "un choix a au moins une variante");
@@ -360,13 +362,27 @@ impl<'s> Parser<'_, 's> {
         let name = self.name("nom de variante attendu")?;
         let mut fields = Vec::new();
         if !matches!(self.peek().kind, Kind::NewLine | Kind::End) {
-            fields.push(self.field()?);
+            fields.push(self.variant_field()?);
             while self.accept(",").is_some() {
-                fields.push(self.field()?);
+                fields.push(self.variant_field()?);
             }
         }
         self.end_line()?;
         Ok(Variant { name, fields })
+    }
+
+    /// Champ d'une variante, dont le nom est facile à oublier.
+    fn variant_field(&mut self) -> Parsed<Field> {
+        let (word, next) = (self.peek(), self.peek_at(1));
+        let is_alone = matches!(next.kind, Kind::NewLine | Kind::End);
+        if matches!(word.kind, Kind::Name(_)) && (is_alone || next.is(",") || next.is("of")) {
+            let error = word
+                .place()
+                .error(Code::ExpectedName, "cette valeur n'a pas de nom");
+            let help = "chaque valeur d'une variante a un nom, puis un type : moved x int, y int";
+            return Err(self.fail(error.with_help(help)));
+        }
+        self.field()
     }
 
     fn field(&mut self) -> Parsed<Field> {

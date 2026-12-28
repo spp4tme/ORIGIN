@@ -439,3 +439,17 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Limites.** Ce banc ne prouve rien de l'exécutable Windows ou Linux, ni de ses durées. Les tests Rust et les exécutables restent vérifiés par GitHub. `nova compare` demande deux fils, que cette machine n'a pas : le banc emploie `compile` puis `exec`.
 - **Écarté.** Déplacer ou renommer les exécutables, ou demander une exception : ce serait contourner la règle. Traduire le moteur en Python : ce serait un autre programme.
 - **À revoir** si PC-A autorise un jour ces exécutables.
+
+## D-042 | Adopté le 2026-12-28 | Produire un exécutable en passant par Rust
+
+- **Problème.** Un programme moderne doit devenir un exécutable qui se déplace seul. Les PC du projet ont `rustc` et son éditeur de liens, déjà nécessaires pour construire NOVA, mais ni compilateur C, ni LLVM séparé. D-007 écarte toute dépendance.
+- **Choix.**
+  1. `nova build` traduit le programme contrôlé (`typed.rs`) en Rust, puis lance `rustc`. **Ce n'est pas un générateur de code machine indépendant** : la qualité finale vient de LLVM. Une comparaison avec Rust mesure donc surtout ce que la traduction ajoute.
+  2. Le Rust produit interdit `unsafe`. Une erreur de possession ou d'emprunt dans la traduction est alors refusée par `rustc`, au lieu de donner un exécutable faux.
+  3. Les règles de NOVA (débordement, case absente, division, conversion, profondeur) sont écrites dans le programme. Les contrôles de `rustc` sont coupés, pour que rien ne dépende de son profil.
+  4. `runtime.rs` (affichage, textes, tables, messages) est le même fichier pour l'interpréteur et pour les exécutables. Il est joint tel quel.
+  5. La construction a lieu dans un dossier temporaire. Le résultat n'est mis à sa place qu'en cas de succès : un exécutable plus ancien n'est ni modifié, ni lancé à sa place.
+  6. Sur PC-A, `outils/natif.py` réunit les programmes produits dans une seule image pour QEMU (D-041). GitHub exécute les vrais fichiers.
+- **Limites.** `rustc` est nécessaire sur le PC qui construit, pas sur celui qui exécute. Une faute nomme le fichier source, sans son dossier.
+- **Écarté.** Émettre du C : aucun compilateur ici, et il faudrait neutraliser ses comportements non définis. Écrire un générateur x86-64 et ses formats d'exécutable : bien plus long, pour un premier résultat plus lent. Cranelift : une dépendance.
+- **À revoir** quand un PC sans Rust doit construire, ou si ORIGIN OS doit charger du code machine (NOVA-07).

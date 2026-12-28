@@ -13,7 +13,7 @@ use nova_vm::{DEFAULT_BUDGET, Machine, Program, Stop};
 use crate::answer::{self, Answer, Fault};
 use crate::diagnostic::{Diagnostic, Position};
 use crate::layout::match_layout;
-use crate::next::{self, Ending, Settings, System};
+use crate::next::{self, Ending, Produced, Settings, System};
 use crate::{Agreement, Edition, MAX_SOURCE_BYTES, Project, Refusal, RunError, Suite, Unreadable};
 
 /// Ce que les commandes demandent à la machine qui les exécute, en plus de ce que demande un
@@ -35,6 +35,8 @@ pub trait Host: System {
     fn path_in_root(&mut self, root: &Path, main: &Path) -> Option<String>;
     /// Crée ce fichier, ou remplace son contenu.
     fn write(&mut self, path: &Path, content: &[u8]) -> io::Result<()>;
+    /// Compile le Rust produit par `nova build` en un exécutable.
+    fn build(&mut self, sources: &[Produced], target: &Path) -> Result<(), String>;
 }
 
 const USAGE: &str = "\
@@ -44,6 +46,8 @@ Utilisation :
   nova compile [options] <source.nova> <sortie.nvc>
                                                  traduit un source en bytecode
   nova exec [options] <fichier.nvc>              exécute un bytecode avec la machine virtuelle
+  nova build <source.nova> <sortie>              produit un exécutable de ce système, avec rustc
+  nova build --rust <dossier> <source.nova>      écrit seulement le Rust dont il viendrait
   nova dump <fichier.nvc>                        montre les instructions d'un bytecode
   nova call [options] <fichier.nova> <fonction> [valeur ...]
                                                  calcule une fonction avec ces valeurs
@@ -56,10 +60,11 @@ Utilisation :
 
 Options, toujours avant le fichier :
   --budget <étapes>    run, exec, call, compare  étapes accordées au programme
-  --root <dossier>     run, check, compile, call, test, compare
+  --root <dossier>     run, check, compile, build, call, test, compare
                                                  où chercher les modules, sinon le dossier du source
   --json               check, call               répond par un objet JSON
   --check              fmt                       dit seulement si le source est déjà bien présenté
+  --rust <dossier>     build                     où écrire le Rust produit, au lieu de le compiler
 
 Un source qui commence par « nova next » suit l'édition moderne, les autres l'édition historique.
 ";
@@ -102,6 +107,8 @@ pub fn place(root: &Path, module: &str) -> PathBuf {
 struct Options {
     budget: Option<u64>,
     root: Option<PathBuf>,
+    /// Dossier où écrire le Rust produit.
+    rust: Option<PathBuf>,
     json: bool,
     check: bool,
 }
@@ -226,6 +233,7 @@ impl<H: Host> Commands<'_, H> {
                 "run" | "compare" => &["--budget", "--root"],
                 "check" => &["--root", "--json"],
                 "compile" | "test" => &["--root"],
+                "build" => &["--root", "--rust"],
                 "exec" => &["--budget"],
                 "call" => &["--budget", "--root", "--json"],
                 "fmt" => &["--check"],
@@ -239,6 +247,12 @@ impl<H: Host> Commands<'_, H> {
             ("check", [source]) => self.check(Path::new(source), &options),
             ("compile", [source, target]) => {
                 self.compile(Path::new(source), Path::new(target), &options)
+            }
+            ("build", [source]) if options.rust.is_some() => {
+                self.build(Path::new(source), None, &options)
+            }
+            ("build", [source, target]) if options.rust.is_none() => {
+                self.build(Path::new(source), Some(Path::new(target)), &options)
             }
             ("exec", [file]) => self.exec(Path::new(file), options.steps()),
             ("dump", [file]) => self.dump(Path::new(file)),
@@ -265,6 +279,7 @@ impl<H: Host> Commands<'_, H> {
         let mut options = Options {
             budget: None,
             root: None,
+            rust: None,
             json: false,
             check: false,
         };
@@ -288,6 +303,10 @@ impl<H: Host> Commands<'_, H> {
                 }
                 (Some("--root"), [root, after @ ..]) => {
                     options.root = Some(PathBuf::from(root));
+                    after
+                }
+                (Some("--rust"), [folder, after @ ..]) => {
+                    options.rust = Some(PathBuf::from(folder));
                     after
                 }
                 _ => return Err(self.misuse()),
@@ -449,6 +468,43 @@ impl<H: Host> Commands<'_, H> {
             );
             self.fail(exit::INPUT_OUTPUT, &message)
         })
+    }
+
+    /// Produit un exécutable, ou seulement le Rust dont il viendrait.
+    fn build(
+        &mut self,
+        path: &Path,
+        target: Option<&Path>,
+        options: &Options,
+    ) -> Result<(), Failed> {
+        let mut sources = self.open_or_fail(path, options)?;
+        if sources.project.edition() == Edition::Historical {
+            let message = "nova: « nova build » demande un source qui commence par « nova next »\n";
+            return Err(self.fail(exit::USAGE, message));
+        }
+        let program = sources.analyze_next(self.host);
+        let program =
+            program.map_err(|errors| self.fail(exit::REFUSED, &sources.render_all(&errors)))?;
+        // Une faute nomme le fichier, sans révéler le dossier où il a été compilé.
+        let main = path.file_name().unwrap_or_default().to_string_lossy();
+        let produced = next::translate(&program, &main);
+        if let Some(target) = target {
+            return self.host.build(&produced, target).map_err(|message| {
+                let kept =
+                    "Aucun exécutable n'a été écrit, un fichier déjà présent n'a pas changé.";
+                self.fail(exit::INPUT_OUTPUT, &format!("nova: {message}\n{kept}\n"))
+            });
+        }
+        let folder = options.rust.clone().unwrap_or_default();
+        for Produced { name, text } in &produced {
+            let place = folder.join(name);
+            self.host.write(&place, text.as_bytes()).map_err(|error| {
+                let place = place.display();
+                let message = format!("nova: écriture de « {place} » impossible : {error}\n");
+                self.fail(exit::INPUT_OUTPUT, &message)
+            })?;
+        }
+        Ok(())
     }
 
     fn call(

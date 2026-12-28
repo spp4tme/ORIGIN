@@ -620,12 +620,6 @@ impl<'p, S: System> Machine<'p, S> {
                 Value::text(&text)
             }
             Kind::Rule(rule) => Value::Action(Action::Rule(*rule)),
-            Kind::Operation(primitive) => match self.program.types.kind(value.ty) {
-                types::Kind::Action(parameters, result) => {
-                    Value::Action(Action::Primitive(*primitive, parameters, *result))
-                }
-                _ => unreachable!("une primitive donnée comme action a le type d'une action"),
-            },
             Kind::Action(local) => self.stack[self.base + local].clone(),
             Kind::Lambda(parameters, body) => Value::Action(Action::Lambda {
                 parameters,
@@ -789,10 +783,6 @@ impl<'p, S: System> Machine<'p, S> {
                 let result = result.map_err(|unwind| self.seen_from(place, unwind))?;
                 self.stack.truncate(base);
                 Ok(result)
-            }
-            Action::Primitive(primitive, parameters, result) => {
-                let received = parameters.first().copied().unwrap_or(Ty::NOTHING);
-                self.operate(primitive, received, result, values, place)
             }
             Action::Lambda {
                 parameters,

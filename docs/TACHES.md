@@ -51,8 +51,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | APP-01 | VALIDE | NOVA-14 | Fenêtre de maintenance de sites fictifs, calculée en NOVA | oui | oui | oui | oui |
 | DEMO-02 | VALIDE | DEMO-01, APP-01 | Dossier de démonstration Windows, sans connexion | oui | oui | oui | oui |
 | GEN2-00 | VALIDE | NOVA-18 | Base isolée de l'édition moderne, commandes historiques rejouées, premier essai moderne refusé par la base | oui | oui | oui | oui |
-| GEN2-01 | A_VALIDER | GEN2-00 | Édition `nova next` : chaîne, déclarations, affichage, messages, présentation. `points` donne 42, 63 et 72 par l'interpréteur et la machine virtuelle | oui | oui | oui | oui |
-| GEN2-02 | A_VALIDER | GEN2-01 | Choix, boucles, listes, `each`, règles et modules | oui | oui | oui | oui |
+| GEN2-01 | VALIDE | GEN2-00 | Édition `nova next` : chaîne, déclarations, affichage, messages, présentation. `points` donne 42, 63 et 72 par l'interpréteur et la machine virtuelle | oui | oui | oui | oui |
+| GEN2-02 | VALIDE | GEN2-01 | Choix, boucles, listes, `each`, règles et modules | oui | oui | oui | oui |
 | GEN2-03 | EN_COURS | GEN2-02 | Exécutable natif complet, déplacé, avec des entrées inconnues à la compilation | non | non | non | non |
 | GEN2-04 | ATTENTE | GEN2-03 | Valeurs composées, résultats typés, mémoire explicite, collections | non | non | non | non |
 | GEN2-05 | ATTENTE | GEN2-04 | Services de l'hôte et applications : journaux, puis maintenance de bout en bout | non | non | non | non |

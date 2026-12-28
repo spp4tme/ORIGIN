@@ -1,0 +1,597 @@
+//! Règles et instructions.
+
+use std::fmt::Write as _;
+
+use super::{Emitter, count_uses, occurrences};
+use crate::next::library::Primitive;
+use crate::next::syntax::Operator;
+use crate::next::typed::{Each, Expression, Inspect, Kind, Pattern, Role, Rule, Statement};
+use crate::next::types::{self, Ty};
+
+/// Variable de la règle en cours, ou valeur nommée par la traduction.
+#[derive(Clone)]
+pub(super) struct Variable {
+    pub name: String,
+    pub ty: Ty,
+    pub role: Role,
+    /// Boucles ouvertes à sa déclaration.
+    pub loops: usize,
+}
+
+pub(super) struct Body<'e, 'p> {
+    pub emitter: &'e mut Emitter<'p>,
+    pub rule: &'p Rule,
+    /// Rang de la règle, ou rien pour les instructions du programme.
+    rank: Option<usize>,
+    text: String,
+    indent: usize,
+    pub variables: Vec<Variable>,
+    /// Apparitions de chaque variable dans toute la règle.
+    pub uses: Vec<usize>,
+    /// Pour chaque boucle ouverte, les instructions Rust de `stop` et de `skip`.
+    loops: Vec<(String, String)>,
+    /// Noms déjà donnés par la traduction.
+    names: usize,
+    /// Variables parcourues ou examinées par un bloc ouvert : elles ne peuvent pas partir.
+    pub borrowed: Vec<usize>,
+    /// Actions en cours d'écriture. Ce qu'elles emploient reste à la règle.
+    pub lambdas: usize,
+    /// Calcul rendu par la règle : ce qu'il emploie une seule fois peut partir.
+    pub given: Option<&'p Expression>,
+}
+
+impl<'e, 'p> Body<'e, 'p> {
+    pub(super) fn new(emitter: &'e mut Emitter<'p>, rank: Option<usize>) -> Self {
+        let program = emitter.program;
+        let rule = rank.map_or(&program.script, |rank| &program.rules[rank]);
+        let variables = rule.locals.iter().enumerate();
+        let variables = variables.map(|(rank, local)| Variable {
+            name: format!("{}_{rank}", local.name),
+            ty: local.ty,
+            role: local.role,
+            loops: 0,
+        });
+        Body {
+            rule,
+            rank,
+            text: String::new(),
+            indent: 1,
+            variables: variables.collect(),
+            uses: count_uses(&rule.body, rule.locals.len()),
+            loops: Vec::new(),
+            names: 0,
+            borrowed: Vec::new(),
+            lambdas: 0,
+            given: None,
+            emitter,
+        }
+    }
+
+    pub(super) fn function(mut self) -> String {
+        let rank = self.rank.unwrap_or_default();
+        let rule = self.rule;
+        let mut parameters = Vec::new();
+        if self.emitter.has_depth[rank] {
+            parameters.push("depth: u32".to_string());
+        }
+        for local in 0..rule.parameters {
+            let Variable { name, ty, role, .. } = self.variables[local].clone();
+            let kind = self.emitter.received(ty, role, rule.is_recursive);
+            parameters.push(format!("{name}: {kind}"));
+        }
+        let result = match rule.result {
+            Ty::NOTHING => String::new(),
+            ty => format!(" -> {}", self.emitter.type_name(ty)),
+        };
+        if rule.is_recursive {
+            let site = self.emitter.site(rule.place);
+            self.line(&format!("let depth = deeper(depth, {site});"));
+        }
+        self.block(&rule.body);
+        if rule.result != Ty::NOTHING {
+            self.line("never()");
+        }
+        let name = self.emitter.rule_name(rank);
+        let parameters = parameters.join(", ");
+        format!("fn {name}({parameters}){result} {{\n{}}}\n\n", self.text)
+    }
+
+    pub(super) fn script(mut self) -> String {
+        self.line("begin(&SITES, &FILES);");
+        self.line("let depth: u32 = 0;");
+        self.block(&self.rule.body);
+        self.line("finish();");
+        format!("fn script() {{\n{}}}\n\n", self.text)
+    }
+
+    pub(super) fn line(&mut self, text: &str) {
+        for _ in 0..self.indent {
+            self.text.push_str("    ");
+        }
+        self.text.push_str(text);
+        self.text.push('\n');
+    }
+
+    fn open(&mut self, text: &str) {
+        self.line(text);
+        self.indent += 1;
+    }
+
+    fn close(&mut self, text: &str) {
+        self.indent -= 1;
+        self.line(text);
+    }
+
+    /// Nom qu'aucune variable du source ne peut avoir : les siennes finissent par un rang.
+    pub(super) fn fresh(&mut self, prefix: &str) -> String {
+        self.names += 1;
+        format!("{prefix}{}", self.names)
+    }
+
+    pub(super) fn open_loops(&self) -> usize {
+        self.loops.len()
+    }
+
+    /// Vrai si la valeur est un simple booléen écrit.
+    fn is_always(value: &Expression) -> bool {
+        matches!(value.kind, Kind::Boolean(true))
+    }
+
+    // --- Instructions ---
+
+    fn block(&mut self, statements: &'p [Statement]) {
+        for statement in statements {
+            self.statement(statement);
+        }
+    }
+
+    fn statement(&mut self, statement: &'p Statement) {
+        match statement {
+            Statement::Declare { local, value } => {
+                let value = self.own(value);
+                self.variables[*local].loops = self.loops.len();
+                let Variable { name, ty, role, .. } = self.variables[*local].clone();
+                let kind = self.emitter.type_name(ty);
+                let word = match role {
+                    Role::Owned { is_state: true } => "let mut",
+                    _ => "let",
+                };
+                self.line(&format!("{word} {name}: {kind} = {value};"));
+            }
+            Statement::Change { target, value } => self.change(target, value),
+            Statement::Evaluate(value) => {
+                let value = self.own(value);
+                self.line(&format!("{value};"));
+            }
+            Statement::Give { value: Some(value) } => {
+                self.given = Some(value);
+                let value = self.own(value);
+                self.given = None;
+                self.line(&format!("return {value};"));
+            }
+            Statement::Give { value: None } => self.line("return;"),
+            Statement::When {
+                branches,
+                otherwise,
+            } => {
+                for (rank, (condition, body)) in branches.iter().enumerate() {
+                    let condition = self.own(condition);
+                    if rank == 0 {
+                        self.open(&format!("if {condition} {{"));
+                    } else {
+                        self.indent -= 1;
+                        self.open(&format!("}} else if {condition} {{"));
+                    }
+                    self.block(body);
+                }
+                if !otherwise.is_empty() {
+                    self.indent -= 1;
+                    self.open("} else {");
+                    self.block(otherwise);
+                }
+                self.close("}");
+            }
+            Statement::While {
+                condition, body, ..
+            } => {
+                let label = self.fresh("'l");
+                // Rust sait qu'un `loop` sans sortie n'a pas de suite.
+                let is_always = Self::is_always(condition);
+                self.enter_loop(&label);
+                match is_always {
+                    true => self.open(&format!("{label}: loop {{")),
+                    false => {
+                        let condition = self.own(condition);
+                        self.open(&format!("{label}: while {condition} {{"));
+                    }
+                }
+                self.block(body);
+                self.close("}");
+                self.loops.pop();
+            }
+            Statement::Each(each) => self.each(each),
+            Statement::Inspect(inspect) => self.inspect(inspect),
+            Statement::Stop => {
+                let (stop, _) = self.loops[self.loops.len() - 1].clone();
+                self.line(&stop);
+            }
+            Statement::Skip => {
+                let (_, skip) = self.loops[self.loops.len() - 1].clone();
+                self.line(&skip);
+            }
+        }
+    }
+
+    fn enter_loop(&mut self, label: &str) {
+        self.loops
+            .push((format!("break {label};"), format!("continue {label};")));
+    }
+
+    fn change(&mut self, target: &'p Expression, value: &'p Expression) {
+        if let Some((local, added)) = self.added_to(target, value) {
+            return self.append(target, local, &added);
+        }
+        if let Kind::Index(base, key) = &target.kind {
+            if let types::Kind::Map(..) = self.emitter.types().kind(base.ty) {
+                let (mut names, mut values) = self.indices(base);
+                let (key_name, value_name) = (self.fresh("k"), self.fresh("v"));
+                values.push(self.own(key));
+                values.push(self.own(value));
+                let table = self.exclusive(base, &mut names.clone().into_iter());
+                names.extend([key_name.clone(), value_name.clone()]);
+                let call = format!("{{ ({table}).insert({key_name}, {value_name}); }}");
+                let change = matched(&names, &values, &call);
+                return self.line(&format!("{change};"));
+            }
+        }
+        let (mut names, mut values) = self.indices(target);
+        if names.is_empty() {
+            let value = self.own(value);
+            let target = self.path(target, &mut names.into_iter());
+            return self.line(&format!("{target} = {value};"));
+        }
+        let place = self.path(target, &mut names.clone().into_iter());
+        let name = self.fresh("v");
+        values.push(self.own(value));
+        names.push(name.clone());
+        let change = matched(&names, &values, &format!("{{ {place} = {name}; }}"));
+        self.line(&format!("{change};"));
+    }
+
+    /// Valeurs ajoutées si l'instruction s'écrit `x becomes x + a + b`, pour un texte ou une
+    /// liste.
+    fn added_to(
+        &self,
+        target: &Expression,
+        value: &'p Expression,
+    ) -> Option<(usize, Vec<&'p Expression>)> {
+        let Kind::Local(local) = target.kind else {
+            return None;
+        };
+        let is_list = matches!(self.emitter.types().kind(target.ty), types::Kind::List(_));
+        if target.ty != Ty::TEXT && !is_list {
+            return None;
+        }
+        let mut added = Vec::new();
+        let mut current = value;
+        while let Kind::Calculate(Operator::Add, left, right) = &current.kind {
+            added.push(&**right);
+            current = left;
+        }
+        added.reverse();
+        let is_same = matches!(current.kind, Kind::Local(first) if first == local);
+        (is_same && !added.is_empty()).then_some((local, added))
+    }
+
+    /// Ajoute à la fin sans refaire le début. Les valeurs sont toutes calculées avant.
+    fn append(&mut self, target: &'p Expression, local: usize, added: &[&'p Expression]) {
+        let place = self.path(target, &mut Vec::new().into_iter());
+        let is_text = target.ty == Ty::TEXT;
+        let (mut names, mut values) = (Vec::new(), Vec::new());
+        let mut calls = String::new();
+        for one in added {
+            let name = self.fresh("v");
+            let _ = match (&one.kind, is_text) {
+                (Kind::List(items), false) if items.len() == 1 => {
+                    values.push(self.own(&items[0]));
+                    write!(calls, "{place}.push({name}); ")
+                }
+                // Un texte ne peut pas être lu pendant qu'il grandit.
+                (_, true) if occurrences(one, local) > 0 => {
+                    values.push(self.own(one));
+                    write!(calls, "{place}.append(&{name}); ")
+                }
+                (_, true) => {
+                    values.push(self.text(one));
+                    write!(calls, "{place}.append({name}); ")
+                }
+                (_, false) => {
+                    values.push(self.own(one));
+                    write!(calls, "{place}.extend({name}); ")
+                }
+            };
+            names.push(name);
+        }
+        let change = matched(&names, &values, &format!("{{ {calls}}}"));
+        self.line(&format!("{change};"));
+    }
+
+    // --- Parcours ---
+
+    fn each(&mut self, each: &'p Each) {
+        self.loops_reset(each);
+        match &each.source.kind {
+            Kind::Range(first, last, is_inclusive) => {
+                self.each_integer(each, first, last, *is_inclusive);
+            }
+            Kind::Primitive(Primitive::ConsoleLines, _) => {
+                let site = self.emitter.site(each.source.place);
+                self.each_received(each, &format!("next_line({site})"));
+            }
+            Kind::Primitive(Primitive::ConsoleRows, limit) => {
+                let (limit, site) = (self.own(&limit[0]), self.emitter.site(each.source.place));
+                let rows = self.fresh("r");
+                self.open("{");
+                self.line(&format!("let {rows} = rows({limit}, {site});"));
+                self.each_received(each, &format!("next_row({rows}, {site})"));
+                self.close("}");
+            }
+            _ => self.each_value(each),
+        }
+    }
+
+    /// Les variables du parcours naissent dans la boucle.
+    fn loops_reset(&mut self, each: &Each) {
+        for local in each.locals.into_iter().flatten() {
+            self.variables[local].loops = self.loops.len() + 1;
+        }
+    }
+
+    fn each_integer(
+        &mut self,
+        each: &'p Each,
+        first: &'p Expression,
+        last: &'p Expression,
+        is_inclusive: bool,
+    ) {
+        let label = self.fresh("'l");
+        let name = |body: &Self, rank: usize| {
+            each.locals[rank].map(|local| body.variables[local].name.clone())
+        };
+        let (value, rank) = (name(self, 0), name(self, 1));
+        // La fin d'une boucle de Rust est exclue. Une borne connue peut l'être aussi.
+        let end = match last.kind {
+            Kind::Integer(last) if is_inclusive && last < i64::MAX => {
+                Some(self.integer(last + 1, Ty::INT))
+            }
+            _ if is_inclusive => None,
+            _ => Some(self.own(last)),
+        };
+        let first = self.own(first);
+        if let Some(end) = end {
+            let value = value.unwrap_or_else(|| "_".to_string());
+            self.enter_loop(&label);
+            if let Some(rank) = rank {
+                let counter = self.fresh("n");
+                self.open(&format!(
+                    "{label}: for ({counter}, {value}) in ({first}..{end}).enumerate() {{"
+                ));
+                self.line(&format!("let {rank}: i64 = {counter} as i64;"));
+            } else {
+                self.open(&format!("{label}: for {value} in {first}..{end} {{"));
+            }
+            self.block(&each.body);
+            self.close("}");
+            self.loops.pop();
+            return;
+        }
+        // Le dernier entier peut être le plus grand : il est comparé avant d'avancer.
+        let last = self.own(last);
+        let (next, end, turn) = (self.fresh("n"), self.fresh("e"), self.fresh("'t"));
+        self.open("{");
+        self.line(&format!(
+            "let (mut {next}, {end}): (i64, i64) = ({first}, {last});"
+        ));
+        let counter = rank.as_ref().map(|_| self.fresh("c"));
+        if let Some(counter) = &counter {
+            self.line(&format!("let mut {counter}: i64 = 0;"));
+        }
+        self.loops
+            .push((format!("break {label};"), format!("break {turn};")));
+        self.open(&format!("if {next} <= {end} {{ {label}: loop {{"));
+        self.open(&format!("{turn}: {{"));
+        if let Some(value) = value {
+            self.line(&format!("let {value}: i64 = {next};"));
+        }
+        if let (Some(rank), Some(counter)) = (rank, &counter) {
+            self.line(&format!("let {rank}: i64 = {counter};"));
+        }
+        self.block(&each.body);
+        self.close("}");
+        self.line(&format!("if {next} == {end} {{ break {label}; }}"));
+        self.line(&format!("{next} += 1;"));
+        if let Some(counter) = counter {
+            self.line(&format!("{counter} += 1;"));
+        }
+        self.close("} }");
+        self.close("}");
+        self.loops.pop();
+    }
+
+    /// Valeurs lues une par une dans l'entrée.
+    fn each_received(&mut self, each: &'p Each, next: &str) {
+        let label = self.fresh("'l");
+        let received = self.fresh("s");
+        self.open("{");
+        let counter = each.locals[1].map(|_| self.fresh("c"));
+        if let Some(counter) = &counter {
+            self.line(&format!("let mut {counter}: i64 = -1;"));
+        }
+        self.enter_loop(&label);
+        self.open(&format!("{label}: while let Some({received}) = {next} {{"));
+        if let Some(local) = each.locals[0] {
+            let name = self.variables[local].name.clone();
+            self.line(&format!("let {name} = &{received};"));
+        }
+        if let (Some(local), Some(counter)) = (each.locals[1], counter) {
+            let name = self.variables[local].name.clone();
+            self.line(&format!("{counter} += 1;"));
+            self.line(&format!("let {name}: i64 = {counter};"));
+        }
+        self.block(&each.body);
+        self.close("}");
+        self.loops.pop();
+        self.close("}");
+    }
+
+    /// Valeurs d'une collection.
+    fn each_value(&mut self, each: &'p Each) {
+        let source = &each.source;
+        let kind = self.emitter.types().kind(source.ty).clone();
+        let label = self.fresh("'l");
+        let element = |body: &Self, local: Option<usize>| match local {
+            None => "_".to_string(),
+            Some(local) => {
+                let variable = &body.variables[local];
+                let is_copied =
+                    variable.role != Role::Exclusive && body.emitter.is_scalar(variable.ty);
+                format!("{}{}", if is_copied { "&" } else { "" }, variable.name)
+            }
+        };
+        let first = element(self, each.locals[0]);
+
+        let borrowed = self.borrowed.len();
+        self.borrowed.extend(source.path().map(|(local, _)| local));
+        let (names, values) = match each.is_state {
+            true => self.indices(source),
+            false => (Vec::new(), Vec::new()),
+        };
+        let values_read = if each.is_state {
+            let place = self.exclusive(source, &mut names.clone().into_iter());
+            format!("({place}).iter_mut()")
+        } else {
+            let value = match each.is_snapshot {
+                true => format!("({})", self.copied(source)),
+                false => format!("({})", self.view(source)),
+            };
+            match kind {
+                types::Kind::Range => format!("({}).iter()", self.own(source)),
+                types::Kind::Set(_) => format!("{value}.iter().map(|(one, _)| one)"),
+                _ => format!("{value}.iter()"),
+            }
+        };
+        if !names.is_empty() {
+            let (names, values) = (names.join(", "), values.join(", "));
+            self.open(&format!("match ({values},) {{ ({names},) => {{"));
+        }
+        self.enter_loop(&label);
+        let is_map = matches!(kind, types::Kind::Map(..));
+        // Un intervalle gardé dans une variable donne ses entiers, pas des références.
+        let first = match kind {
+            types::Kind::Range => first.trim_start_matches('&').to_string(),
+            _ => first,
+        };
+        match each.locals[1] {
+            _ if is_map => {
+                let second = element(self, each.locals[1]);
+                self.open(&format!(
+                    "{label}: for ({first}, {second}) in {values_read} {{"
+                ));
+            }
+            None => self.open(&format!("{label}: for {first} in {values_read} {{")),
+            Some(local) => {
+                let (counter, rank) = (self.fresh("n"), self.variables[local].name.clone());
+                self.open(&format!(
+                    "{label}: for ({counter}, {first}) in {values_read}.enumerate() {{"
+                ));
+                self.line(&format!("let {rank}: i64 = {counter} as i64;"));
+            }
+        }
+        self.block(&each.body);
+        self.close("}");
+        self.loops.pop();
+        if !names.is_empty() {
+            self.close("} }");
+        }
+        self.borrowed.truncate(borrowed);
+    }
+
+    // --- Choix ---
+
+    fn inspect(&mut self, inspect: &'p Inspect) {
+        let subject = &inspect.subject;
+        let borrowed = self.borrowed.len();
+        self.borrowed.extend(subject.path().map(|(local, _)| local));
+        let read = match self.emitter.types().kind(subject.ty) {
+            types::Kind::Text => format!("({}).as_str()", self.view(subject)),
+            _ if self.emitter.is_scalar(subject.ty) => self.own(subject),
+            _ if inspect.is_snapshot => format!("&({})", self.copied(subject)),
+            _ => self.view(subject),
+        };
+        self.open(&format!("match {read} {{"));
+        for case in &inspect.cases {
+            let mut copies = Vec::new();
+            let pattern = match &case.pattern {
+                Pattern::Variant(rank, locals) => {
+                    let mut names = Vec::new();
+                    for local in locals {
+                        let Some(local) = *local else {
+                            names.push("_".to_string());
+                            continue;
+                        };
+                        self.variables[local].loops = self.loops.len();
+                        let Variable { name, ty, .. } = self.variables[local].clone();
+                        if self.emitter.is_scalar(ty) {
+                            copies.push(format!("let {name} = *{name};"));
+                        }
+                        names.push(name);
+                    }
+                    self.emitter.case(subject.ty, *rank, &names)
+                }
+                Pattern::Values(values) => {
+                    let values = values
+                        .iter()
+                        .map(|(first, last)| Self::constant(first, last));
+                    values.collect::<Vec<_>>().join(" | ")
+                }
+            };
+            self.open(&format!("{pattern} => {{"));
+            for copy in copies {
+                self.line(&copy);
+            }
+            self.block(&case.body);
+            self.close("}");
+        }
+        if let Some(otherwise) = &inspect.otherwise {
+            self.open("_ => {");
+            self.block(otherwise);
+            self.close("}");
+        }
+        self.close("}");
+        self.borrowed.truncate(borrowed);
+    }
+
+    /// Motif d'une constante ou d'un intervalle de constantes.
+    fn constant(first: &Expression, last: &Expression) -> String {
+        match (&first.kind, &last.kind) {
+            (Kind::Text(text), _) => format!("{text:?}"),
+            (Kind::Boolean(value), _) => value.to_string(),
+            (Kind::Integer(first), Kind::Integer(last)) if first == last => first.to_string(),
+            (Kind::Integer(first), Kind::Integer(last)) => format!("{first}..={last}"),
+            other => unreachable!("{other:?} n'est pas une constante d'un cas"),
+        }
+    }
+}
+
+/// `match (a, b) { (x, y) => suite }` : les valeurs se calculent dans l'ordre, et ce qu'elles
+/// empruntent reste en vie jusqu'à la fin de la suite.
+pub(super) fn matched(names: &[String], values: &[String], body: &str) -> String {
+    match names {
+        [] => body.to_string(),
+        _ => format!(
+            "match ({},) {{ ({},) => {body} }}",
+            values.join(", "),
+            names.join(", ")
+        ),
+    }
+}

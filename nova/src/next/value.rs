@@ -5,7 +5,6 @@ use std::cmp::Ordering;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use super::library::Primitive;
 use super::runtime::{self as rt, Key, Shown, Table};
 use super::typed::{Expression, Program};
 use super::types::{Kind, Ty, Variant};
@@ -43,8 +42,6 @@ pub(super) enum Stream {
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Action<'p> {
     Rule(usize),
-    /// Avec le type de chaque valeur reçue, puis celui du résultat.
-    Primitive(Primitive, &'p [Ty], Ty),
     /// Calcul écrit dans la règle dont les variables commencent à ce rang.
     Lambda {
         parameters: &'p [usize],

@@ -1,6 +1,7 @@
 //! Commande `nova`. Seul endroit du paquet qui touche aux fichiers et au terminal.
 
 mod disk;
+mod toolchain;
 
 use std::env;
 use std::ffi::OsString;
@@ -12,7 +13,7 @@ use std::{fs, panic, thread};
 
 use nova::Unreadable;
 use nova::command::{self, Host};
-use nova::next::System;
+use nova::next::{Produced, System};
 
 fn main() -> ExitCode {
     let worker = thread::Builder::new().stack_size(command::STACK_BYTES);
@@ -80,5 +81,9 @@ impl Host for Computer {
 
     fn write(&mut self, path: &Path, content: &[u8]) -> io::Result<()> {
         fs::write(path, content)
+    }
+
+    fn build(&mut self, sources: &[Produced], target: &Path) -> Result<(), String> {
+        toolchain::compile(sources, target)
     }
 }

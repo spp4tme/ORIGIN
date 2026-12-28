@@ -60,6 +60,9 @@ jobs:
       - name: Corpus de l'édition moderne
         run: python outils/next.py --moteur ${{ matrix.nova }} 2>&1 | tee target/resultats/G-02-corpus.txt
 
+      - name: Programmes natifs
+        run: python outils/natif.py --moteur ${{ matrix.nova }} 2>&1 | tee target/resultats/G-03-natif.txt
+
       - name: Résultats
         if: always()
         run: python outils/resultats.py

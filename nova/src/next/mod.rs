@@ -9,6 +9,7 @@ mod interpreter;
 mod layout;
 mod lexer;
 mod library;
+mod native;
 mod parser;
 mod portable;
 mod primitives;
@@ -19,12 +20,21 @@ mod typed;
 mod types;
 mod value;
 
+// Joints tels quels aux programmes natifs. Ici, seuls leurs tests les emploient.
+#[cfg(test)]
+#[allow(dead_code)]
+mod platform;
+#[cfg(test)]
+#[allow(dead_code)]
+mod support;
+
 use crate::diagnostic::Diagnostic;
 use crate::project::{Source, Unreadable};
 pub use compare::{Comparison, compare};
 pub use interpreter::{Ending, Settings, System, interpret};
 pub use layout::format;
 use library::{PRIMITIVES, Primitive};
+pub use native::{Produced, translate};
 pub use portable::port;
 pub use typed::Program;
 
