@@ -1,0 +1,157 @@
+=== module-simple | Règle, constante et type d'un autre fichier
+nova next
+bring calculs.vagues
+bring formes
+
+30 : vagues.duration 4, 12 : show
+vagues.limit : show
+origin formes.Point is formes.Point at x = 1, y = 2
+origin : formes.shifted 3 : show
+found is formes.nearest_to origin
+--- module calculs/vagues.nova
+nova next
+constant limit is 90
+posts int : duration batch int, minutes int gives int
+    give ((posts - 1) / batch + 1) * minutes
+end
+--- module formes.nova
+nova next
+shape Point
+    x int
+    y int
+end
+point Point : shifted by int gives Point
+    give point with x = point.x + by
+end
+--- erreurs
+N302 9:28
+=== module-simple-sans-faute | De même, sans la dernière ligne
+nova next
+bring calculs.vagues
+bring formes
+
+30 : vagues.duration 4, 12 : show
+vagues.limit : show
+origin formes.Point is formes.Point at x = 1, y = 2
+origin : formes.shifted 3 : show
+[1, 2] : map vagues.twice : show
+--- module calculs/vagues.nova
+nova next
+constant limit is 90
+posts int : duration batch int, minutes int gives int
+    give ((posts - 1) / batch + 1) * minutes
+end
+n int : twice gives int
+    give n * 2
+end
+--- module formes.nova
+nova next
+shape Point
+    x int
+    y int
+end
+point Point : shifted by int gives Point
+    give point with x = point.x + by
+end
+--- sortie
+96
+90
+Point at x = 4, y = 2
+[2, 4]
+=== module-absent | Le fichier demandé n'existe pas
+nova next
+bring calculs.vague
+1 : show
+--- erreurs
+N701 2:7
+=== module-inconnu | Un module non demandé
+nova next
+30 : vagues.duration 4, 12 : show
+--- erreurs
+N401 2:6
+=== operation-inconnue-du-module | Le nom proche est proposé
+nova next
+bring vagues
+30 : vagues.duratoin 4 : show
+--- module vagues.nova
+nova next
+posts int : duration batch int gives int
+    give posts / batch
+end
+--- erreurs
+N411 3:13
+=== module-en-cycle | Deux fichiers qui se demandent l'un l'autre
+nova next
+bring a
+1 : show
+--- module a.nova
+nova next
+bring b
+--- module b.nova
+nova next
+bring a
+--- erreurs
+b.nova N702 2:7
+=== module-qui-agit | Un module ne contient que des déclarations
+nova next
+bring a
+1 : show
+--- module a.nova
+nova next
+1 : show
+--- erreurs
+a.nova N703 2:1
+=== module-fautif | Une faute dans un module nomme son fichier
+nova next
+bring a
+1 : a.f : show
+--- module a.nova
+nova next
+n int : f gives int
+    give n + "x"
+end
+--- erreurs
+a.nova N405 3:14
+=== module-en-echec | Une erreur d'exécution aussi
+nova next
+bring outils.calculs
+6 : calculs.half 0 : show
+--- module outils/calculs.nova
+nova next
+n int : half by int gives int
+    give n / by
+end
+--- arret
+outils/calculs.nova N502 3:12
+--- machine
+oui
+=== module-partage | Demandé deux fois, lu une fois
+nova next
+bring a
+bring b
+1 : a.f : show
+1 : b.g : show
+--- module a.nova
+nova next
+bring b
+n int : f gives int
+    give (n : b.g) + 1
+end
+--- module b.nova
+nova next
+n int : g gives int
+    give n * 10
+end
+--- sortie
+11
+10
+--- machine
+oui
+=== module-historique | Les deux éditions ne se mélangent pas
+nova next
+bring ancien
+1 : show
+--- module ancien.nova
+fn f(n: int) -> int { return n; }
+--- erreurs
+N701 2:7

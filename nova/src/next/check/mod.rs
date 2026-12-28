@@ -631,6 +631,8 @@ impl<'u> Checker<'u> {
                     .with_help(help),
             ]);
         };
+        // Le dernier est la bibliothèque du langage.
+        self.scopes.pop();
         Ok(Program {
             types: self.types,
             members,

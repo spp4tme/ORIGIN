@@ -12,6 +12,7 @@ use nova_vm::{DEFAULT_BUDGET, Machine, Program, Stop};
 
 use crate::answer::{self, Answer, Fault};
 use crate::diagnostic::{Diagnostic, Position};
+use crate::layout::match_layout;
 use crate::next::{self, Ending, Settings, System};
 use crate::{Agreement, Edition, MAX_SOURCE_BYTES, Project, Refusal, RunError, Suite, Unreadable};
 
@@ -131,6 +132,23 @@ impl Sources<'_> {
         let root = &self.root;
         self.project
             .analyze_next(|module| host.read_module(root, module, next::MAX_SOURCE_BYTES))
+    }
+
+    /// Programme pour la machine virtuelle, avec celui dont il vient si l'édition est moderne.
+    fn analyze_portable(
+        &mut self,
+        host: &mut impl Host,
+    ) -> Result<(crate::Program, Option<next::Program>), Vec<Diagnostic>> {
+        match self.project.edition() {
+            Edition::Next => {
+                let program = self.analyze_next(host)?;
+                Ok((next::port(&program)?, Some(program)))
+            }
+            Edition::Historical => match self.analyze(host) {
+                Ok(program) => Ok((program, None)),
+                Err(error) => Err(vec![error]),
+            },
+        }
     }
 
     /// Module où se trouve cet emplacement, ou rien si c'est le fichier principal.
@@ -310,28 +328,18 @@ impl<H: Host> Commands<'_, H> {
         sources.map_err(|message| self.unreadable(&message))
     }
 
-    /// Lit et analyse un programme historique. Renvoie aussi de quoi montrer ses erreurs
-    /// d'exécution.
+    /// Lit et analyse un programme pour la machine virtuelle. Renvoie aussi de quoi montrer ses
+    /// erreurs d'exécution.
     fn analyze<'a>(
         &mut self,
         path: &'a Path,
         options: &Options,
     ) -> Result<(crate::Program, Sources<'a>), Failed> {
         let mut sources = self.open_or_fail(path, options)?;
-        self.require_historical(&sources)?;
-        match sources.analyze(self.host) {
-            Ok(program) => Ok((program, sources)),
-            Err(diagnostic) => Err(self.fail(exit::REFUSED, &sources.render(&diagnostic))),
+        match sources.analyze_portable(self.host) {
+            Ok((program, _)) => Ok((program, sources)),
+            Err(errors) => Err(self.fail(exit::REFUSED, &sources.render_all(&errors))),
         }
-    }
-
-    /// Refuse un source moderne à une commande qui ne le connaît pas encore.
-    fn require_historical(&mut self, sources: &Sources<'_>) -> Result<(), Failed> {
-        if sources.project.edition() == Edition::Historical {
-            return Ok(());
-        }
-        let message = "nova: cette commande n'accepte pas encore un source « nova next »\n";
-        Err(self.fail(exit::USAGE, message))
     }
 
     // --- Commandes ---
@@ -469,9 +477,20 @@ impl<H: Host> Commands<'_, H> {
     ) -> Answer {
         let mut sources = self.open(path, options).map_err(unreadable)?;
         let program = sources
-            .analyze(self.host)
-            .and_then(|program| program.check_definitions_only().map(|()| program))
-            .map_err(|diagnostic| sources.fault(exit::REFUSED, 0, diagnostic))?;
+            .analyze_portable(self.host)
+            .and_then(|(program, _)| {
+                let checked = program.check_definitions_only();
+                checked.map(|()| program).map_err(|error| vec![error])
+            });
+        let program = program.map_err(|errors| {
+            let first = errors.into_iter().next();
+            first.map(|error| sources.fault(exit::REFUSED, 0, error))
+        });
+        let program = match program {
+            Ok(program) => program,
+            Err(Some(fault)) => return Err(fault),
+            Err(None) => unreachable!("un refus a toujours une raison"),
+        };
         let function = program.function(&function.to_string_lossy());
         let function = function.map_err(misused)?;
         let values = function.read(values).map_err(misused)?;
@@ -538,16 +557,26 @@ impl<H: Host> Commands<'_, H> {
     }
 
     fn present(&mut self, path: &Path, options: &Options) -> Result<(), Failed> {
-        let source = self.host.read(path, MAX_SOURCE_BYTES);
+        let source = self.host.read(path, next::MAX_SOURCE_BYTES);
         let source = source.map_err(|message| self.unreadable(&message))?;
-        let render = |error: Diagnostic| error.render(&path.display().to_string(), &source);
-        let formatted = crate::format(&source);
-        let formatted = formatted.map_err(|error| self.fail(exit::REFUSED, &render(error)))?;
+        let render = |errors: Vec<Diagnostic>| {
+            let path = path.display().to_string();
+            let texts: Vec<String> = errors
+                .iter()
+                .map(|one| one.render(&path, &source))
+                .collect();
+            texts.join("\n")
+        };
+        let formatted = match Edition::of(&source) {
+            Edition::Next => next::format(&source),
+            Edition::Historical => crate::format(&source).map_err(|error| vec![error]),
+        };
+        let formatted = formatted.map_err(|errors| self.fail(exit::REFUSED, &render(errors)))?;
         if !options.check {
             return self.print_text(&formatted);
         }
-        let checked = crate::check_format(&source);
-        checked.map_err(|error| self.fail(exit::UNMET, &render(error)))?;
+        let checked = match_layout(&source, &formatted);
+        checked.map_err(|error| self.fail(exit::UNMET, &render(vec![error])))?;
         self.print_text(&format!("{} est déjà bien présenté.\n", path.display()))
     }
 
@@ -558,28 +587,33 @@ impl<H: Host> Commands<'_, H> {
         bytecode: Option<&Path>,
         options: &Options,
     ) -> Result<(), Failed> {
-        let (program, _) = self.analyze(path, options)?;
+        let mut sources = self.open_or_fail(path, options)?;
+        let programs = sources.analyze_portable(self.host);
+        let (program, modern) =
+            programs.map_err(|errors| self.fail(exit::REFUSED, &sources.render_all(&errors)))?;
         let file = match bytecode {
             Some(bytecode) => self.read_bytecode(bytecode)?,
             None => crate::compile(&program),
         };
         let loaded = self.load(bytecode.unwrap_or(path), &file)?;
         let budget = options.steps();
-        let comparison = crate::compare(&program, &loaded, budget);
         // Le rapport peut être transmis : il nomme les fichiers, pas leurs dossiers.
         let name = |path: &Path| {
             let name = path.file_name().unwrap_or_default();
             name.to_string_lossy().into_owned()
         };
         let with = bytecode.map_or_else(String::new, |bytecode| format!(" et {}", name(bytecode)));
-        self.print_text(&format!(
-            "{}{with}, {budget} étapes au plus.\n{comparison}",
-            name(path)
-        ))?;
-        match comparison.agreement {
-            Agreement::Same(_) => Ok(()),
-            Agreement::Different { .. } => Err(exit::UNMET),
-        }
+        let title = format!("{}{with}, {budget} étapes au plus.\n", name(path));
+        let (report, agrees) = if let Some(program) = modern {
+            let comparison = next::compare(&program, &loaded, budget);
+            (comparison.to_string(), comparison.agrees())
+        } else {
+            let comparison = crate::compare(&program, &loaded, budget);
+            let agrees = matches!(comparison.agreement, Agreement::Same(_));
+            (comparison.to_string(), agrees)
+        };
+        self.print_text(&(title + &report))?;
+        if agrees { Ok(()) } else { Err(exit::UNMET) }
     }
 
     fn exec(&mut self, path: &Path, budget: u64) -> Result<(), Failed> {

@@ -4,6 +4,7 @@
   py -3 outils/validation.py --attendre        de même, après avoir attendu la fin
   py -3 outils/validation.py --commit 88a66d4  un autre commit
   py -3 outils/validation.py --detail          ajoute les résultats affichés par chaque étape
+  py -3 outils/validation.py --serie genesis   la validation d'une branche genesis/…
 
 Code 0 : réussite. Code 1 : échec. Code 2 : résultat inconnu. Python 3.8+, bibliothèque
 standard. GitHub accorde 60 lectures par heure sans compte. Un appel en demande six au plus,
@@ -68,11 +69,11 @@ def lire(nom, chemin):
     raise Inconnu("GitHub est injoignable : %s" % motif)
 
 
-def trouver(nom, commit, attendre):
+def trouver(nom, serie, commit, attendre):
     """Exécution du commit si elle existe, sinon la plus récente."""
     debut = time.monotonic()
     while True:
-        executions = lire(nom, "actions/workflows/validation.yml/runs?per_page=50")["workflow_runs"]
+        executions = lire(nom, "actions/workflows/%s.yml/runs?per_page=50" % serie)["workflow_runs"]
         if not executions:
             raise Inconnu("aucune exécution")
         voulue = next((e for e in executions if e["head_sha"] == commit), None)
@@ -91,9 +92,9 @@ def code_change(ancien, commit):
     return [nom for nom in git("diff", "--name-only", ancien, commit).splitlines() if not SANS_EFFET.fullmatch(nom)]
 
 
-def afficher(commit, attendre, detail):
+def afficher(serie, commit, attendre, detail):
     nom, commit = depot(), git("rev-parse", commit + "^{commit}")
-    execution = trouver(nom, commit, attendre)
+    execution = trouver(nom, serie, commit, attendre)
     fini, reussi = execution["status"] == "completed", execution["conclusion"] == "success"
     print("Exécution n°%d, commit %s : %s" % (execution["run_number"], execution["head_sha"][:7],
           "en cours" if not fini else "RÉUSSIE" if reussi else "ÉCHEC"))
@@ -118,11 +119,12 @@ def afficher(commit, attendre, detail):
 def main():
     options = argparse.ArgumentParser(description="Résultat de la validation automatique.")
     options.add_argument("--commit", default="HEAD", help="commit à examiner, le présent par défaut")
+    options.add_argument("--serie", default="validation", metavar="NOM", help="fichier de .github/workflows, sans .yml")
     options.add_argument("--attendre", action="store_true", help="attend la fin de l'exécution")
     options.add_argument("--detail", action="store_true", help="affiche aussi les résultats de chaque étape")
     choix = options.parse_args()
     try:
-        return afficher(choix.commit, choix.attendre, choix.detail)
+        return afficher(choix.serie, choix.commit, choix.attendre, choix.detail)
     except Inconnu as erreur:
         print("Résultat inconnu : %s." % erreur)
         return 2

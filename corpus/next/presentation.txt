@@ -1,0 +1,83 @@
+=== presentation-blocs | Retraits, espaces et lignes vides
+nova next
+
+
+
+n int:f  gives int
+when n>0//a
+give -n+(-1)
+else
+give n*2
+end
+end
+state values is [1,2 ,3]
+   values[ 0 ]becomes values[ 1 ]-1
+values:show
+--- presente
+nova next
+
+n int : f gives int
+    when n > 0 //a
+        give -n + (-1)
+    else
+        give n * 2
+    end
+end
+state values is [1, 2, 3]
+values[0] becomes values[1] - 1
+values : show
+=== presentation-cas | Chaque cas a son bloc, chaque commentaire sa place
+nova next
+x is some 5
+inspect x
+// un
+case some v
+v:show
+// deux
+case none
+// fin
+end
+--- presente
+nova next
+x is some 5
+inspect x
+    // un
+    case some v
+        v : show
+    // deux
+    case none
+        // fin
+end
+=== presentation-suites | Un calcul peut continuer sur les lignes suivantes
+nova next
+x is [1,2]
+x
+:keep (n gives n>1) // b
+// c
+:sum
+:show
+values is [1,
+2,
+3
+]
+"a  {x:sum}  b{ values }":show
+--- presente
+nova next
+x is [1, 2]
+x
+    : keep (n gives n > 1) // b
+    // c
+    : sum
+    : show
+values is [1,
+    2,
+    3
+]
+"a  {x : sum}  b{values}" : show
+=== presentation-fautive | Un source refusé n'est pas présenté
+nova next
+x is (1 +
+y is 2
+--- presente
+--- erreurs
+N302 3:3

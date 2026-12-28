@@ -756,13 +756,22 @@ impl<'p, S: System> Machine<'p, S> {
             let value = mem::replace(self.locate(&arguments[0], &indices)?, Value::Nothing);
             self.stack[base] = value;
         }
-        let result = self.run(rule, base)?;
+        let result = self.run(rule, base);
+        let result = result.map_err(|unwind| self.seen_from(place, unwind))?;
         if rule.is_state {
             let value = mem::replace(&mut self.stack[base], Value::Nothing);
             *self.locate(&arguments[0], &indices)? = value;
         }
         self.stack.truncate(base);
         Ok(result)
+    }
+
+    /// Une faute dans la bibliothèque est signalée là où le programme l'emploie.
+    fn seen_from(&self, call: Place, unwind: Unwind<'p>) -> Unwind<'p> {
+        match unwind {
+            Unwind::Fault(fault) if self.program.is_library(fault.1) => fail(fault.0, call),
+            unwind => unwind,
+        }
     }
 
     pub(super) fn apply(
@@ -776,7 +785,8 @@ impl<'p, S: System> Machine<'p, S> {
             Action::Rule(rule) => {
                 let base = self.stack.len();
                 self.stack.extend(values);
-                let result = self.run(&self.program.rules[rule], base)?;
+                let result = self.run(&self.program.rules[rule], base);
+                let result = result.map_err(|unwind| self.seen_from(place, unwind))?;
                 self.stack.truncate(base);
                 Ok(result)
             }

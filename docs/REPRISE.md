@@ -1,21 +1,22 @@
 # ORIGIN | Point de reprise
 
-Cible : GEN2-00
+Cible : GEN2-03
 
 ## Session S03, PC-A, branche `genesis/nova-language-v2`
 
 Mission d'Anthony : construire l'édition moderne de NOVA (`nova next`), du langage à l'exécutable natif, aux outils et à un jeu. Lots GEN2-00 à GEN2-10 dans [TACHES](TACHES.md). Ne pas toucher `main`.
 
-**Fait.** Langage, contrôle des types et interpréteur de l'édition moderne. 113 cas et les huit exemples de la mission justes dans la machine virtuelle d'essai. 622 programmes historiques sans écart.
+**Fait.** Langage, types, interpréteur, présentation et bytecode de l'édition moderne : 132 cas, 0 écart. 622 programmes historiques sans écart. Validation GitHub de la branche dans `genesis.yml`.
 
-**En cours.** `nova fmt` et la machine virtuelle NVC pour l'édition moderne (GEN2-01), puis la validation GitHub de la branche.
+**En cours.** Exécutable natif : traduction en Rust depuis `nova/src/next/typed.rs`, compilée par `rustc` (GEN2-03).
 
-**Ensuite.** Exécutable natif : traduction en Rust depuis `nova/src/next/typed.rs`, compilée par `rustc` (GEN2-03).
+**Ensuite.** Applications de la mission : journaux, maintenance, balles, service local (GEN2-05 à GEN2-07).
 
 ## Commandes utiles
 
 - `py -3 outils/next.py` : corpus moderne dans la machine virtuelle. `--cas mot` pour quelques cas.
 - `py -3 outils/historique.py` : les 622 programmes historiques, interprétés puis traduits.
+- `py -3 outils/validation.py --serie genesis --detail` : exécution GitHub de la branche.
 - `py -3 outils/invite.py run fichier.nova` : une commande `nova` quelconque.
 - PC-A ne lance ni `nova.exe` ni les tests Rust (D-041). Compiler, contrôler avec Clippy, puis employer le banc.
 

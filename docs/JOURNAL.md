@@ -716,3 +716,12 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - Défauts trouvés par le corpus et corrigés : une règle dont le receveur a un type composé n'était pas reconnue, `2.7 : int` arrivait jusqu'à l'interpréteur, une faute dans une action en entraînait une seconde, `[[], [1]]` n'avait pas de type.
 - NON TESTÉ : l'exécutable sous Windows et Linux, les tests Rust de cette branche. Aucun ne peut partir d'ici, et la CI de `main` ne concerne pas cette branche.
 - Prochain geste : présentation (`nova fmt`) et passage par la machine virtuelle pour l'édition moderne, puis une validation GitHub propre à la branche.
+
+### 2026-12-28 | S03 | Édition moderne : présentation, machine virtuelle, modules
+
+- Premier envoi : `b10c856`, branche distante `genesis/nova-language-v2` confirmée par `git ls-remote`.
+- `nova fmt`, `compile`, `compare`, `call` et `test` acceptent les deux éditions. La présentation part des jetons (`next/layout.rs`). Le bytecode passe par l'arbre historique (`next/portable.rs`) : mêmes contrôles, même format NVC. Ce que la machine n'a pas est refusé, N420, à son endroit.
+- `py -3 outils/next.py` : 132 cas, 0 écart. 73 sources présentés, stables et de même réponse. 29 programmes sur 70 passent aussi par la machine virtuelle, même sortie, même code et même position d'erreur que l'interpréteur. `py -3 outils/historique.py` : 622 programmes, 0 écart.
+- Défauts trouvés et corrigés : un texte avec un signe de commande donnait un bytecode refusé, une case absente était située après le crochet dans la machine, une faute à l'intérieur de `library.nova` n'avait pas d'endroit montrable.
+- `.github/workflows/genesis.yml` : validation propre à la branche, sous Windows et Linux, sans toucher à `validation.yml`. Lecture avec `py -3 outils/validation.py --serie genesis`.
+- Prochain geste : lire cette première exécution, puis l'exécutable natif (GEN2-03).

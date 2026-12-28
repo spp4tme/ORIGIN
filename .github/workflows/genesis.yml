@@ -1,0 +1,65 @@
+# Éprouve l'édition moderne de NOVA sur sa branche, avec de vrais exécutables Windows et Linux.
+# La validation de main, dans validation.yml, n'est ni remplacée ni modifiée.
+# Compile, lance les tests, affiche. Rien n'est publié, aucun secret n'est utilisé.
+name: Genesis
+
+on:
+  push:
+    branches: ["genesis/**"]
+    paths-ignore: ["docs/**", "*.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: genesis-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash # nommé pour obtenir pipefail : « tee » ne masque alors aucun échec
+
+env:
+  CARGO_TERM_COLOR: never
+  PYTHONUTF8: "1"
+
+jobs:
+  langage:
+    name: Langage (${{ matrix.systeme }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { systeme: Windows, machine: windows-2025, nova: target/release/nova.exe }
+          - { systeme: Linux, machine: ubuntu-24.04, nova: target/release/nova }
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 25
+    steps:
+      - name: Récupérer le projet
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Versions
+        run: |
+          mkdir -p target/resultats
+          (rustc --version --verbose; cargo --version; python --version) | tee target/resultats/G-00-versions.txt
+
+      - name: Contrôles statiques
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+
+      - name: Construire
+        run: cargo build --locked --release -p nova
+
+      - name: Tests Rust
+        run: cargo test --no-fail-fast 2>&1 | tee target/resultats/G-01-tests.txt
+
+      - name: Corpus de l'édition moderne
+        run: python outils/next.py --moteur ${{ matrix.nova }} 2>&1 | tee target/resultats/G-02-corpus.txt
+
+      - name: Résultats
+        if: always()
+        run: python outils/resultats.py

@@ -194,6 +194,15 @@ impl Primitive {
         })
     }
 
+    /// Nom de l'opération, tel qu'il suit « : ».
+    pub(crate) fn name(self) -> &'static str {
+        let (_, signature, _) = PRIMITIVES[self as usize];
+        let after = signature
+            .split_once(": ")
+            .map_or(signature, |(_, after)| after);
+        after.split(' ').next().unwrap_or(after)
+    }
+
     /// Vrai si l'opération change sur place la valeur qu'elle reçoit.
     pub(crate) fn changes_receiver(self) -> bool {
         let (_, signature, primitive) = PRIMITIVES[self as usize];

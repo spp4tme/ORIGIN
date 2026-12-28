@@ -1,0 +1,128 @@
+=== machine-boucles | Parcours d'entiers, avec skip et stop
+nova next
+each i in 9223372036854775805 to 9223372036854775807
+    i : show
+end
+each i, rank in 10 until 20
+    when i % 3 = 0
+        skip
+    end
+    when rank > 6
+        stop
+    end
+    i : show
+end
+each i in 3 to 1
+    i : show
+end
+--- sortie
+9223372036854775805
+9223372036854775806
+9223372036854775807
+10
+11
+13
+14
+16
+--- machine
+oui
+=== machine-listes | Listes de taille écrite, lues et changées sur place
+nova next
+values list of int : total gives int
+    state sum is 0
+    each value, rank in values
+        sum becomes sum + value * rank
+    end
+    give sum
+end
+state values is [5, 6, 7]
+values[1] becomes values[0] + values[2]
+values : total : show
+each state value, rank in values
+    when rank = 0
+        skip
+    end
+    value becomes value - rank
+end
+each value in values
+    value : show
+end
+flags is true : copies 3
+flags[2] : show
+flags.length : show
+each name in ["a", "b"]
+    name : show
+end
+values[3] : show
+--- sortie
+26
+5
+11
+5
+true
+3
+a
+b
+--- arret
+N503 27:7
+--- machine
+oui
+=== machine-regles | Règles, conditions et choix de valeur
+nova next
+constant limit is 10
+n int : level gives text
+    inspect n
+        case 0
+            give "nul"
+        case 1 to 9, 100
+            give "petit"
+        else
+            give "grand" when n > limit else "limite"
+    end
+end
+flag bool : say gives nothing
+    inspect flag
+        case true
+            "oui" : show
+        case false
+            "non" : show
+    end
+end
+0 : level : show
+5 : level : show
+100 : level : show
+10 : level : show
+11 : level : show
+5 > 3 : say
+state choice_of text is "a" when limit < 5 else "b" when limit < 20 else "c"
+choice_of : show
+choice_of = "b" and not (limit = 0) : show
+choice_of.bytes : show
+0 - limit / 0 : show
+--- sortie
+nul
+petit
+petit
+limite
+grand
+oui
+b
+true
+1
+--- arret
+N502 31:11
+--- machine
+oui
+=== machine-refus | Ce que la machine virtuelle n'a pas
+nova next
+n int : factorial gives int
+    give 1 when n < 2 else n * (n - 1 : factorial)
+end
+5 : factorial : show
+2.5 : show
+--- sortie
+120
+2.5
+--- machine
+N420 2:9
+N420 6:7

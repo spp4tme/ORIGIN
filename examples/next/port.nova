@@ -1,0 +1,23 @@
+nova next
+
+// Un port lu dans un texte, ou la raison pour laquelle il ne convient pas.
+input text : port gives outcome of int, text
+    inspect (input : decimal)
+        case number value
+            when value < 1 or value > 65535
+                give fail "port hors limites, entre 1 et 65535 attendu"
+            end
+            give ok value
+        case invalid
+            give fail "« {input} » n'est pas un nombre entier"
+    end
+end
+
+each input in (: program.arguments)
+    inspect (input : port)
+        case ok port
+            "port {port}" : show
+        case fail reason
+            reason : warn
+    end
+end

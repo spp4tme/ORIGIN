@@ -148,7 +148,6 @@ impl Ty {
 }
 
 impl Types {
-    pub(crate) const MAYBE: usize = 0;
     pub(crate) const OUTCOME: usize = 1;
     pub(crate) const READING: usize = 2;
     pub(crate) const ROW: usize = 3;
@@ -205,16 +204,8 @@ impl Types {
         &self.kinds[ty.rank()]
     }
 
-    pub(crate) fn len(&self) -> usize {
-        self.kinds.len()
-    }
-
     pub(crate) fn list(&mut self, element: Ty) -> Ty {
         self.intern(Kind::List(element))
-    }
-
-    pub(crate) fn maybe(&mut self, value: Ty) -> Ty {
-        self.intern(Kind::Data(Types::MAYBE, vec![value]))
     }
 
     /// Type sans argument de ce nom.
@@ -508,7 +499,7 @@ mod tests {
         let mut types = Types::new();
         let list = types.list(Ty::TEXT);
         let action = types.intern(Kind::Action(vec![Ty::INT], Ty::INT));
-        let reals = types.maybe(Ty::REAL);
+        let reals = types.intern(Kind::Data(0, vec![Ty::REAL]));
         assert!(types.is_key(list) && types.is_key(Ty::BYTE));
         assert!(!types.is_key(Ty::REAL) && !types.is_key(reals) && !types.is_key(action));
         assert!(types.is_data(reals) && !types.is_data(action));

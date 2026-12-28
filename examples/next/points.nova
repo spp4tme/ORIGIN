@@ -1,0 +1,7 @@
+nova next
+
+rounds int : points rate int gives int
+    give rounds * rate
+end
+
+6 : points 7 : show

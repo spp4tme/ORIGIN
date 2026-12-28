@@ -20,6 +20,14 @@ pub struct Program {
     pub(crate) script: Rule,
 }
 
+impl Program {
+    /// Vrai pour un endroit de `library.nova`, que personne ne voit : son rang suit celui du
+    /// dernier fichier du programme.
+    pub(crate) fn is_library(&self, place: Place) -> bool {
+        usize::from(place.position.file) >= self.files.len()
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Rule {
     pub name: Rc<str>,

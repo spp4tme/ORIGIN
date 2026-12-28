@@ -37,6 +37,18 @@ pub(crate) fn parse(tokens: &[Token<'_>]) -> Result<Unit, Vec<Diagnostic>> {
     }
 }
 
+/// Vrai si la ligne qui commence à ce jeton déclare une règle.
+pub(super) fn is_rule(tokens: &[Token<'_>], at: usize) -> bool {
+    let parser = Parser {
+        tokens,
+        at,
+        depth: 0,
+        errors: Vec::new(),
+        is_abandoned: false,
+    };
+    parser.is_rule_at(at)
+}
+
 /// Opérateurs par priorité, de la plus faible à la plus forte. `not` se place après `and`.
 const LEVELS: [&[Operator]; 5] = [
     &[Operator::Or],

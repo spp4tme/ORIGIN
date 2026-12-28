@@ -4,10 +4,13 @@
 //! ce dernier.
 
 mod check;
+mod compare;
 mod interpreter;
+mod layout;
 mod lexer;
 mod library;
 mod parser;
+mod portable;
 mod primitives;
 mod project;
 mod runtime;
@@ -18,8 +21,11 @@ mod value;
 
 use crate::diagnostic::Diagnostic;
 use crate::project::{Source, Unreadable};
+pub use compare::{Comparison, compare};
 pub use interpreter::{Ending, Settings, System, interpret};
+pub use layout::format;
 use library::{PRIMITIVES, Primitive};
+pub use portable::port;
 pub use typed::Program;
 
 /// Octets d'un fichier.

@@ -48,7 +48,11 @@ pub fn format(source: &[u8]) -> Result<String, Diagnostic> {
 
 /// Première ligne qui n'est pas présentée comme le ferait [`format`], s'il y en a une.
 pub fn check_format(source: &[u8]) -> Result<(), Diagnostic> {
-    let formatted = format(source)?;
+    match_layout(source, &format(source)?)
+}
+
+/// Première ligne d'un source qui n'est pas celle de sa version bien présentée.
+pub(crate) fn match_layout(source: &[u8], formatted: &str) -> Result<(), Diagnostic> {
     let text = std::str::from_utf8(source).unwrap_or_default();
     if text == formatted {
         return Ok(());
