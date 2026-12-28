@@ -786,3 +786,13 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - Un nom d'opération inconnu reçoit un meilleur conseil : `sort` mène à `sorted`, `filter` à `keep`. `items : get rank` lit une case qui manque peut-être. `nova fmt` écrit `between -1` et laisse à sa place un appel sans valeur. Les 35 sources modernes du dépôt sont contrôlés par `outils/next.py`.
 - `py -3 outils/next.py` : 211 cas, 0 écart. `py -3 outils/natif.py` : 134 programmes, 0 écart. `outils/applications.py`, `outils/service.py` et `outils/historique.py` : 0 écart.
 - NON TESTÉ : le jeu par de vrais exécutables, et dans le navigateur de Windows et de Linux. Les étapes « Jeu » de `genesis.yml` le font.
+
+### 2026-12-28 | S03 | Réemploi des parties, régression de vitesse vue par GitHub
+
+- [Exécution n°8](https://github.com/spp4tme/ORIGIN/actions/runs/52323851260), commit `03b4fd0`, lue avant sa fin : sous Linux, corpus, natifs, applications, service et « Jeu » réussis, « Jeu dans un navigateur » en cours. Sous Windows, réussie jusqu'aux applications, la suite en cours. L'envoi suivant l'interrompt : lire l'exécution n°9.
+- **Régression à corriger.** Plus grande taille, rapport au temps de Rust, exécution n°4 puis n°8. Windows : journaux 1,48 puis 1,89, rebonds 1,06 puis 1,42, créneaux 1,27 puis 1,25. Linux : journaux 1,80 puis 1,73, créneaux 1,18 puis 1,02, rebonds face à Rust sans contrôle 1,01 puis 1,17. Cause non établie. Le banc compte 1,80 fois les instructions de Rust pour journaux, 1,70 avant le changement de `row`.
+- `examples/next/bilan.nova` : relit des parties, les refait, en tire des statistiques et peut déposer le meilleur score au service. Aucun changement du compilateur pour lui. L'échange avec le service, commun avec `client.nova`, est dans `scores/appel.nova`. Au banc, deux parties donnent les scores du témoin, 180 et 240, et un fichier absent donne le code 1.
+- Conseils : `x : fixed 1 when a else b` dit où fermer l'étape, un cas écrit avec son module dit de l'écrire sans lui.
+- `py -3 outils/next.py` : 211 cas, 37 sources présentés, 0 écart. `py -3 outils/service.py --graine 12` : 86 essais, 0 écart, interprété et natif.
+- NON TESTÉ : `bilan.nova --service`, `bilan.nova` natif, et les deux nouveaux conseils, qui n'ont pas de cas dans le corpus. `outils/natif.py` n'a pas été rejoué depuis ces conseils.
+- Prochain geste : lire l'exécution n°9 et valider GEN2-08, puis trouver la cause de la régression.

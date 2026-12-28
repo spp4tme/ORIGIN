@@ -442,10 +442,18 @@ impl Checker<'_> {
                     };
                 }
                 let message = format!("constante « {} » inconnue", name.text);
-                let help = format!(
-                    "une opération de ce module s'emploie ainsi : x : {}.{}",
-                    module.text, name.text
-                );
+                let mut types = self.scopes[file].types.values();
+                let is_case = types.any(|rank| {
+                    let mut variants = self.types.definitions[*rank].variants.iter();
+                    variants.any(|variant| variant.name == name.text)
+                });
+                let help = match is_case {
+                    true => format!("un cas s'écrit sans son module : {}", name.text),
+                    false => format!(
+                        "une opération de ce module s'emploie ainsi : x : {}.{}",
+                        module.text, name.text
+                    ),
+                };
                 self.fail_with(name.place, Code::UnknownName, message, &help);
                 return Expression {
                     kind: Kind::Boolean(false),

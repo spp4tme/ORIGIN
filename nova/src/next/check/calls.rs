@@ -4,7 +4,7 @@ use super::statements::Body;
 use super::{Checker, Signature, Source, plural, suggested};
 use crate::diagnostic::Code;
 use crate::next::library::{FOLDER, HOST, Need, Primitive, reads_as_list};
-use crate::next::syntax::{self, ExpressionKind, Place, Stage, StageKind, Word};
+use crate::next::syntax::{self, ExpressionKind, Operator, Place, Stage, StageKind, Word};
 use crate::next::typed::{Expression, Kind, Local};
 use crate::next::types::{self, Ty, Types};
 
@@ -235,7 +235,9 @@ impl Checker<'_> {
         let errors = self.errors.len();
         let mut values: Vec<Expression> = received.into_iter().map(|one| one.value).collect();
         for (argument, (_, pattern)) in arguments.iter().zip(&signature.parameters) {
+            let before = self.errors.len();
             values.push(self.argument(body, argument, *pattern, &mut bound));
+            self.explain_reach(before, argument, &signature.name);
         }
         if let (Some(expected), false) = (expected, self.types.is_known(signature.result, &bound)) {
             self.types.unify(signature.result, expected, &mut bound);
@@ -244,6 +246,33 @@ impl Checker<'_> {
             return unknown; // ce qui manque vient d'une faute déjà signalée
         }
         self.finish_call(operation, rank, &signature, &bound, values, receiver_place)
+    }
+
+    /// La dernière valeur d'une étape va jusqu'au bout du calcul. Quand elle en prend trop, son
+    /// type ne convient plus : le conseil dit alors où fermer l'étape.
+    fn explain_reach(&mut self, before: usize, argument: &syntax::Expression, name: &str) {
+        let word = match &argument.kind {
+            ExpressionKind::Choose { .. } => "when",
+            ExpressionKind::Operations { rest, .. } => match rest[0].operator {
+                Operator::Add
+                | Operator::Subtract
+                | Operator::Multiply
+                | Operator::Divide
+                | Operator::Remainder => return,
+                other => other.symbol(),
+            },
+            _ => return,
+        };
+        if let Some(error) = self.errors.get_mut(before) {
+            if error.code == Code::WrongType && error.help.is_none() {
+                error.help = Some(format!(
+                    "« {word} » fait partie de la valeur donnée à « {name} ». Fermez l'étape avant \
+                     lui : (x : {name} …) {word} …"
+                ));
+                // Les fautes suivantes ne diraient que la même chose.
+                self.errors.truncate(before + 1);
+            }
+        }
     }
 
     /// Choisit la première opération qui accepte la valeur reçue.

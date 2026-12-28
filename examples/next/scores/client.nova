@@ -1,6 +1,5 @@
 nova next
-bring nova.frames
-bring nova.net
+bring appel
 bring nova.tables
 bring protocole
 
@@ -21,10 +20,6 @@ choice Trouble
     unreachable reason text
 end
 
-: now gives int
-    give (: clock.nanoseconds) / 1000000
-end
-
 // La demande que décrivent les arguments, sans le port.
 words list of text : asRequest gives outcome of protocole.Request, text
     name is words : first : otherwise ""
@@ -38,29 +33,6 @@ words list of text : asRequest gives outcome of protocole.Request, text
         give ok halt
     end
     give fail "après le port : depot joueur points, classement [lignes] ou arret"
-end
-
-client int : exchange request protocole.Request gives outcome of protocole.Reply, text
-    client : net.send (request : protocole.encoded : frames.framed) : try : ignore
-    state source is protocole.largest_message : frames.reader
-    deadline is (: now) + patience
-    while (: now) < deadline
-        inspect (: net.next (deadline - (: now) : max 0))
-            case received _, content
-                source : frames.feed content
-                inspect (source : frames.next)
-                    case message answer
-                        give answer : protocole.reply
-                    case oversized _
-                        give fail "réponse trop longue"
-                    case waiting
-                end
-            case closed _, reason
-                give fail ("connexion fermée" when reason = "" else reason)
-            case opened _ or quiet
-        end
-    end
-    give fail "pas de réponse après {patience} ms"
 end
 
 reply protocole.Reply : present gives nothing
@@ -89,10 +61,7 @@ arguments list of text : run gives outcome of protocole.Reply, Trouble
     end
     port is arguments[0] : natural : orFail (misused "« {arguments[0]} » n'est pas un port") : try
     request is arguments : slice 1, arguments.length : asRequest : failAs (reason gives misused reason) : try
-    client is port : net.connect patience : failAs (reason gives unreachable "port {port} : {reason}") : try
-    reply is client : exchange request : failAs (reason gives unreachable reason)
-    client : net.close
-    give reply
+    give port : appel.ask request, patience : failAs (reason gives unreachable reason)
 end
 
 inspect ((: program.arguments) : run)

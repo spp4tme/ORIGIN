@@ -1,0 +1,140 @@
+nova next
+bring balises.partie
+bring balises.regles
+bring nova.files
+bring nova.options
+bring nova.tables
+bring scores.appel
+bring scores.protocole
+
+// Bilan de parties de Balises. Chaque enregistrement est relu puis refait : seul un score vérifié
+// compte. Le meilleur peut être déposé au service de scores de ce PC.
+//
+//     nova run examples/next/bilan.nova partie1.txt partie2.txt
+//     nova run examples/next/bilan.nova --service 40123 --joueur Ada partie1.txt partie2.txt
+//
+// Code de retour : 0 si tout est vérifié, et déposé s'il le fallait, 1 si une partie est refusée,
+// 2 pour une demande incorrecte, 3 si le service ne répond pas ou refuse.
+
+constant largest_file is 4194304
+constant patience is 5000
+
+shape Line
+    name text
+    score int
+    level int
+    collected int
+    ticks int
+    paused int
+    // Fois où la direction tenue a changé.
+    turns int
+end
+
+path text : checked gives outcome of Line, text
+    written is path : files.read largest_file : failAs (reason gives "{path} : {reason}") : try
+    recording is written : partie.read : failAs (reason gives "{path}, {reason}") : try
+    game is recording : partie.replayed : failAs (reason gives "{path}, {reason}") : try
+    give ok (recording : described path, game)
+end
+
+recording partie.Recording : described path text, game regles.Game gives Line
+    state turns is 0
+    state held is 0
+    each run in recording.runs
+        direction is run.mask % 16
+        when direction != held
+            turns becomes turns + 1
+        end
+        held becomes direction
+    end
+    give Line at name = path, score = game.score, level = (game : regles.level), collected = game.collected,
+        ticks = game.tick, paused = (recording : pausedTicks), turns = turns
+end
+
+// Pas passés en pause. La partie est refaite, car une pause ne se lit pas dans les commandes.
+recording partie.Recording : pausedTicks gives int
+    state game is recording.seed : regles.start
+    state count is 0
+    each run in recording.runs
+        command is run.mask : partie.command
+        each _ in 0 until run.count
+            game : regles.step command
+            when game.phase = paused
+                count becomes count + 1
+            end
+        end
+    end
+    give count
+end
+
+count int : perMinute ticks int gives text
+    minutes is (ticks : real) / (regles.ticks_per_second * 60 : real)
+    give ((count : real) / minutes : fixed 1) when ticks > 0 else "-"
+end
+
+line Line : cells gives list of text
+    seconds is line.ticks / regles.ticks_per_second
+    played is line.ticks - line.paused
+    give [line.name, "{line.score}", "{line.level}", "{seconds}", (line.collected : perMinute played), (line.turns : perMinute played)]
+end
+
+lines list of Line : present gives nothing
+    titles is ["Partie", "Score", "Niveau", "Secondes", "Balises/min", "Gestes/min"]
+    each row in ([titles] + (lines : map cells) : tables.aligned [0])
+        row : show
+    end
+end
+
+best Line : deposited port int, player text gives outcome of text, text
+    score is protocole.Score at player = player, points = best.score
+    inspect (port : appel.ask (deposit score), patience : try)
+        case placed rank, total
+            give ok "{player}, {best.score} points : rang {rank} sur {total}"
+        case refused reason
+            give fail "refusé : {reason}"
+        else
+            give fail "réponse inattendue"
+    end
+end
+
+reason text : refuse code int gives nothing
+    reason : warn
+    code : program.exit
+end
+
+inspect ((: program.arguments) : options.read ["service", "joueur"], [])
+    case fail reason
+        reason : refuse 2
+    case ok asked
+        port is asked.named : get "service" : otherwise "0" : natural : otherwise -1
+        player is asked.named : get "joueur" : otherwise ""
+        when asked.values.length = 0
+            "donner au moins une partie enregistrée" : refuse 2
+        else when port < 0 or ((port = 0) != (player = ""))
+            "--service attend un port, et va avec --joueur" : refuse 2
+        end
+        state lines is list of Line
+        each path in asked.values
+            inspect (path : checked)
+                case ok line
+                    lines : add line
+                case fail reason
+                    reason : warn
+            end
+        end
+        when lines.length > 0
+            lines : present
+            best is lines : sortedBy (line gives -line.score) : first : otherwise lines[0]
+            when port > 0
+                inspect (best : deposited port, player)
+                    case ok answer
+                        answer : show
+                    case fail reason
+                        reason : refuse 3
+                end
+            end
+        end
+        when lines.length < asked.values.length
+            1 : program.exit
+        end
+end
