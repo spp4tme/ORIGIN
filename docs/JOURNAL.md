@@ -703,3 +703,16 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - À 18:26 UTC, une lecture des quatre noms d'exports convenus. L'autre copie a déposé `temoin.json`, empreinte `21567540`, mais ni `reference.json`, ni `variante.json`, ni `candidat.json`. Rejoué sur PC-B avec `--export` : `0`, `1`, `10` et `5050` sur le PC et dans quatre images neuves, 0 écart, code 0. Son fragment a la même empreinte que le témoin inclus dans l'outil. Les deux moitiés du passage se rejoignent, avec un fragment écrit à la main.
 - INT-02, EVE-02 et EVO-01 restent en `ATTENTE` : aucune génération n'est prouvée.
 - Prochain geste : rejouer les exports d'EVE quand ils existent, avec la commande donnée sous INT-03 dans [TACHES](TACHES.md).
+
+### 2026-12-28 | S03 | Édition moderne : base isolée, langage et interpréteur, sur PC-A
+
+- Mission d'Anthony : développer l'édition moderne de NOVA, sur une branche dédiée, avec des envois réguliers. `main` reste intacte.
+- Départ : `b31db46`, égal à `origin/main` après `git fetch`. Branche locale `genesis/nova-language-v2`, créée depuis ce commit. Fichiers non suivis d'Anthony laissés en place.
+- Base rejouée : `cargo check`, `cargo clippy --all-targets -- -D warnings`, `cargo build --release` et `cargo test --no-run` réussissent. `./target/release/nova.exe` : `Permission denied`, code 126, règle ASR. Pas de second essai. Les dix témoins Python : 0 écart.
+- Essai rouge : `py -3 outils/temoin_nova4.py --executer` sur `points` écrit pour l'édition moderne : `1:5: erreur[N302]`, code 1.
+- Écrit : `nova/src/next` (lecture, contrôle des types, interpréteur, opérations), `nova/src/command.rs` (commandes séparées de l'accès au PC), paquet `guest`, `outils/invite.py`, `outils/next.py`, `outils/historique.py`, `corpus/next`. Choix dans D-040 et D-041.
+- `py -3 outils/next.py` : 113 cas, 0 écart, dans la machine virtuelle. `points` donne 42, 63 et 72. Les huit exemples de la mission donnent le résultat attendu sans être changés.
+- `py -3 outils/historique.py` : 622 programmes historiques interprétés, traduits et exécutés, 0 écart avec le témoin Python.
+- Défauts trouvés par le corpus et corrigés : une règle dont le receveur a un type composé n'était pas reconnue, `2.7 : int` arrivait jusqu'à l'interpréteur, une faute dans une action en entraînait une seconde, `[[], [1]]` n'avait pas de type.
+- NON TESTÉ : l'exécutable sous Windows et Linux, les tests Rust de cette branche. Aucun ne peut partir d'ici, et la CI de `main` ne concerne pas cette branche.
+- Prochain geste : présentation (`nova fmt`) et passage par la machine virtuelle pour l'édition moderne, puis une validation GitHub propre à la branche.

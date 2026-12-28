@@ -3,10 +3,9 @@
 
 use std::fmt::{Display, Write};
 
-use nova::Value;
-use nova::diagnostic::Position;
-
-use crate::exit;
+use crate::call::Value;
+use crate::command::exit;
+use crate::diagnostic::Position;
 
 /// La valeur rendue et les étapes faites, ou ce qui l'a empêché.
 pub type Answer = Result<(Value, u64), Box<Fault>>;
@@ -27,14 +26,15 @@ pub struct Fault {
     pub text: String,
 }
 
-/// Réponse de `nova check` : les modules lus, puis l'erreur s'il y en a une.
-pub fn check_to_json(modules: &[String], fault: Option<&Fault>) -> String {
+/// Réponse de `nova check` : les modules lus, puis les erreurs s'il y en a.
+pub fn check_to_json(modules: &[String], faults: &[Box<Fault>]) -> String {
     let modules: Vec<String> = modules.iter().map(|path| quoted(path)).collect();
+    let errors: Vec<String> = faults.iter().map(|fault| error(fault)).collect();
     format!(
         "{{\"version\":1,\"verdict\":\"{}\",\"modules\":[{}],\"diagnostics\":[{}]}}\n",
-        fault.map_or("ok", verdict),
+        faults.first().map_or("ok", |fault| verdict(fault)),
         modules.join(","),
-        fault.map_or_else(String::new, error),
+        errors.join(","),
     )
 }
 

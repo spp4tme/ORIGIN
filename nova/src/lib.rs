@@ -7,16 +7,20 @@
 //! moteurs. Cette bibliothèque ne lit aucun fichier et n'écrit sur aucun terminal, seule la
 //! commande `nova` le fait.
 
+mod answer;
 mod ast;
 mod call;
 mod calls;
 mod checker;
+pub mod command;
 mod compare;
 mod compiler;
 pub mod diagnostic;
+mod edition;
 mod interpreter;
 mod layout;
 mod lexer;
+pub mod next;
 mod parser;
 mod project;
 mod suite;
@@ -26,6 +30,7 @@ pub use call::{Call, Callable, Outcome, Refusal, Value};
 pub use checker::MAX_VARIABLES;
 pub use compare::{Agreement, Comparison, Ending, Event, Stopped, compare};
 pub use compiler::compile;
+pub use edition::Edition;
 pub use interpreter::{RunError, interpret};
 pub use layout::{check_format, format};
 pub use lexer::{MAX_SOURCE_BYTES, MAX_WORD_CHARS};

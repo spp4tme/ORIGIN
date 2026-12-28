@@ -5,7 +5,8 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use nova::{MAX_SOURCE_BYTES, Unreadable};
+use nova::Unreadable;
+use nova::command::place;
 
 /// Lit au plus un octet de trop, assez pour constater qu'un fichier est trop
 /// grand sans le charger en entier.
@@ -15,11 +16,6 @@ pub fn read(path: &Path, max_bytes: usize) -> Result<Vec<u8>, String> {
         .and_then(|file| file.take(max_bytes as u64 + 1).read_to_end(&mut content))
         .map_err(|error| format!("lecture de « {} » impossible : {error}", path.display()))?;
     Ok(content)
-}
-
-/// Emplacement d'un module, écrit comme les autres chemins de ce système.
-pub fn place(root: &Path, module: &str) -> PathBuf {
-    root.join(module.split('/').collect::<PathBuf>())
 }
 
 /// Chemin du fichier principal dans la racine, écrit comme celui d'un module. Rien s'il est
@@ -33,8 +29,8 @@ pub fn path_in_root(root: &Path, main: &Path) -> Option<String> {
 }
 
 /// Lit un module, désigné par son chemin dans la racine.
-pub fn read_module(root: &Path, module: &str) -> Result<Vec<u8>, Unreadable> {
-    read(&find(root, module)?, MAX_SOURCE_BYTES).map_err(|message| Unreadable {
+pub fn read_module(root: &Path, module: &str, max_bytes: usize) -> Result<Vec<u8>, Unreadable> {
+    read(&find(root, module)?, max_bytes).map_err(|message| Unreadable {
         message,
         help: None,
     })
@@ -42,12 +38,13 @@ pub fn read_module(root: &Path, module: &str) -> Result<Vec<u8>, Unreadable> {
 
 /// Emplacement d'un fichier ordinaire, atteint sans suivre de lien.
 pub fn find(root: &Path, file: &str) -> Result<PathBuf, Unreadable> {
-    let mut place = folder(root).to_path_buf();
+    let mut place_so_far = folder(root).to_path_buf();
     let mut names = file.split('/').peekable();
     while let Some(name) = names.next() {
-        check_spelling(&place, name, file, root)?;
-        place.push(name);
-        let kind = fs::symlink_metadata(&place).map_err(|error| unreadable(&place, error))?;
+        check_spelling(&place_so_far, name, file, root)?;
+        place_so_far.push(name);
+        let kind = fs::symlink_metadata(&place_so_far);
+        let kind = kind.map_err(|error| unreadable(&place_so_far, error))?;
         let is_last = names.peek().is_none();
         let problem = if kind.is_symlink() {
             "est un lien"
@@ -63,7 +60,7 @@ pub fn find(root: &Path, file: &str) -> Result<PathBuf, Unreadable> {
             help: Some("il faut un fichier ordinaire, les liens ne sont pas suivis".to_string()),
         });
     }
-    Ok(self::place(root, file))
+    Ok(place(root, file))
 }
 
 /// Le dossier doit contenir exactement ce nom. Windows ouvrirait aussi le fichier avec

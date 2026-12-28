@@ -1,0 +1,546 @@
+=== mouvement | L'exemple de la mission
+nova next
+
+shape Body
+    x real
+    speed real
+end
+
+body Body : advance seconds real gives Body
+    give body with x = body.x + body.speed * seconds
+end
+
+state ball is Body at x = 10.0, speed = 4.0
+ball becomes ball : advance 0.5
+ball.x : show
+ball : show
+--- sortie
+12.0
+Body at x = 12.0, speed = 4.0
+=== port | L'exemple de la mission
+nova next
+
+input text : port gives outcome of int, text
+    parsed is input : decimal
+    inspect parsed
+        case number value
+            when value < 1 or value > 65535
+                give fail "Port hors limites"
+            end
+            give ok value
+        case invalid
+            give fail "Port invalide"
+    end
+end
+
+result is "8080" : port
+inspect result
+    case ok port
+        port : show
+    case fail message
+        message : show
+end
+each given in ["0", "65536", "http", "65535"]
+    given : port : show
+end
+--- sortie
+8080
+fail "Port hors limites"
+fail "Port hors limites"
+fail "Port invalide"
+ok 65535
+=== copie-de-forme | Une copie ne change pas avec l'original
+nova next
+shape Point
+    x int
+    y int
+end
+shape Segment
+    start Point
+    stop_at Point
+end
+state one is Point at y = 2, x = 1
+other is one
+one.x becomes 10
+one : show
+other : show
+state segment is Segment at start = one, stop_at = other
+segment.start.y becomes 20
+segment : show
+one.y : show
+--- sortie
+Point at x = 10, y = 2
+Point at x = 1, y = 2
+Segment at start = (Point at x = 10, y = 20), stop_at = (Point at x = 1, y = 2)
+2
+=== champs | Un champ manquant, inconnu, répété, du mauvais type
+nova next
+shape Point
+    x int
+    y int
+end
+a is Point at x = 1
+b is Point at x = 1, z = 2, y = 3
+c is Point at x = 1, x = 2, y = 3
+d is Point at x = "a", y = 3
+d.z : show
+--- erreurs
+N413 6:6
+N412 7:22
+N413 8:22
+N405 9:19
+N412 10:3
+=== forme-inconnue | Le nom proche est proposé
+nova next
+shape Point
+    x int
+end
+a is Pont at x = 1
+b Piont is Point at x = 1
+--- erreurs
+N401 5:6
+N401 6:3
+=== forme-infinie | Une forme ne peut pas se contenir elle-même
+nova next
+shape Loop
+    next Loop
+    value int
+end
+shape Tree
+    value int
+    children list of Tree
+end
+leaf is Tree at value = 1, children = []
+(Tree at value = 2, children = [leaf, leaf]) : show
+--- erreurs
+N418 2:7
+=== arbre | Une liste rend la récursion possible
+nova next
+shape Tree
+    value int
+    children list of Tree
+end
+tree Tree : total gives int
+    state sum is tree.value
+    each child in tree.children
+        sum becomes sum + (child : total)
+    end
+    give sum
+end
+leaf is Tree at value = 1, children = []
+root is Tree at value = 2, children = [leaf, (leaf with value = 5)]
+root : total : show
+root : show
+--- sortie
+8
+Tree at value = 2, children = [(Tree at value = 1, children = []), (Tree at value = 5, children = [])]
+=== choix | Une alternative et ses cas
+nova next
+choice Event
+    connected client int
+    received client int, count int
+    stopped
+end
+event Event : describe gives text
+    inspect event
+        case connected client
+            give "client {client}"
+        case received client, count
+            give "{count} octets de {client}"
+        case stopped
+            give "arrêt"
+    end
+end
+events is [connected 1, (received 1, 40), stopped]
+each event in events
+    event : describe : show
+end
+events : show
+--- sortie
+client 1
+40 octets de 1
+arrêt
+[connected 1, (received 1, 40), stopped]
+=== cas-oublie | Tous les cas doivent être traités
+nova next
+choice Light
+    red
+    green
+    orange
+end
+light Light : go gives bool
+    inspect light
+        case red
+            give false
+        case green
+            give true
+    end
+end
+--- erreurs
+N414 8:5
+=== cas-en-trop | Un cas répété ou inutile est refusé
+nova next
+found maybe of int is some 5
+inspect found
+    case some value
+        value : show
+    case none
+        0 : show
+    case some other
+        other : show
+end
+inspect found
+    case some value
+        value : show
+    case none
+        0 : show
+    else
+        1 : show
+end
+--- erreurs
+N415 8:10
+N415 16:5
+=== cas-d-entiers | Des valeurs et des intervalles
+nova next
+code int : describe gives text
+    inspect code
+        case 200
+            give "réponse"
+        case 201 to 299
+            give "réussite"
+        case 301, 302, 307
+            give "ailleurs"
+        case 400 until 500
+            give "demande"
+        else
+            give "autre"
+    end
+end
+each code in [200, 204, 302, 404, 500, -1]
+    code : describe : show
+end
+--- sortie
+réponse
+réussite
+ailleurs
+demande
+autre
+autre
+=== cas-de-textes | Des textes constants
+nova next
+word text : level gives int
+    inspect word
+        case "INFO"
+            give 1
+        case "WARN", "ERR"
+            give 2
+        else
+            give 0
+    end
+end
+"INFO" : level : show
+"ERR" : level : show
+"" : level : show
+true : check_it : show
+flag bool : check_it gives int
+    give 1
+end
+--- erreurs
+N307 16:1
+=== cas-de-booleens | Deux cas suffisent
+nova next
+flag bool : name gives text
+    inspect flag
+        case true
+            give "oui"
+        case false
+            give "non"
+    end
+end
+true : name : show
+1 > 2 : name : show
+(1 > 2) : name : show
+--- sortie
+oui
+non
+non
+=== essai-et-echec | try rend l'échec à l'appelant
+nova next
+given text : number_of gives outcome of int, text
+    inspect (given : decimal)
+        case number value
+            give ok value
+        case invalid
+            give fail "« {given} » n'est pas un nombre"
+    end
+end
+left text : added right text gives outcome of int, text
+    first is left : number_of : try
+    second is right : number_of : try
+    "somme" : show
+    give ok (first + second)
+end
+"4" : added "5" : show
+"4" : added "x" : show
+"y" : added "z" : show
+"4" : added "5" : try : show
+"y" : added "z" : try : show
+--- sortie
+somme
+ok 9
+fail "« x » n'est pas un nombre"
+fail "« y » n'est pas un nombre"
+somme
+9
+--- arret
+N506 20:19
+=== essai-mal-place | try demande un résultat, et une règle qui échoue
+nova next
+5 : try : show
+given text : f gives int
+    give 5
+end
+--- erreurs
+N307 3:1
+=== essai-sans-echec | De même dans une règle
+nova next
+given int : g gives outcome of int, text
+    give ok given
+end
+given int : f gives int
+    give given : g : try
+end
+given int : h gives outcome of int, int
+    give ok (given : g : try)
+end
+5 : try : show
+--- erreurs
+N405 6:22
+N405 9:26
+N405 11:1
+=== annotation | Une annotation fixe le type
+nova next
+found maybe of int is none
+found : show
+small byte is 200
+small : show
+result outcome of int, text is fail "x"
+result : show
+other is ok 5
+--- erreurs
+N417 8:10
+=== selon-la-condition | Une valeur ou une autre
+nova next
+n int : sign gives text
+    give "négatif" when n < 0 else "nul" when n = 0 else "positif"
+end
+-5 : sign : show
+0 : sign : show
+5 : sign : show
+state x maybe of int is (some 5) when 1 < 2 else none
+x : show
+total is 1 + 2 when true else 9
+total : show
+--- sortie
+négatif
+nul
+positif
+some 5
+3
+=== nombres-etroits | Ils tiennent dans leur taille, ou arrêtent le programme
+nova next
+small byte is 250
+wide is small : int
+wide + 10 : show
+small : wrapAdd 10 : show
+300 : wrapByte : show
+-1 : wrapNat16 : show
+(small : int) : byte : show
+limit nat16 is 65535
+limit : show
+last nat32 is 4294967295
+last : show
+small + 10 : show
+--- sortie
+260
+4
+44
+65535
+250
+65535
+4294967295
+--- arret
+N501 13:7
+=== conversion-impossible | Une valeur trop grande pour son nouveau type
+nova next
+256 : byte : show
+--- arret
+N504 2:7
+=== entier-hors-type | Un entier écrit doit tenir dans son type
+nova next
+small byte is 256
+other nat16 is -1
+--- erreurs
+N203 2:15
+N203 3:16
+=== reels | Calculs et affichage
+nova next
+0.1 + 0.2 : show
+1.0 / 3.0 : show
+2.0 : squareRoot : show
+1e21 : show
+1.0 / 0.0 : show
+-1.0 / 0.0 : show
+0.0 / 0.0 : show
+0.0 / 0.0 = 0.0 / 0.0 : show
+7.9 : truncate : show
+-7.5 : round : show
+2.5 : round : show
+-7.1 : floor : show
+7.1 : ceiling : show
+3 : real : show
+2.0 : fixed 3 : show
+-0.0 : show
+1e300 : truncate : show
+--- sortie
+0.30000000000000004
+0.3333333333333333
+1.4142135623730951
+1e21
+infinite
+-infinite
+nan
+false
+7
+-8
+3
+-8
+8
+3.0
+2.000
+-0.0
+--- arret
+N504 18:9
+=== reel-en-entier | L'arrondi se choisit
+nova next
+2.7 : int : show
+--- erreurs
+N405 2:1
+=== binaire | Opérations sur les bits
+nova next
+0xFF : bitAnd 0x0F : show
+0b1010 : bitOr 5 : show
+6 : bitXor 3 : show
+1 : shiftLeft 10 : show
+-16 : shiftRight 2 : show
+1 : shiftLeft 64 : show
+--- sortie
+15
+15
+5
+1024
+-4
+--- arret
+N504 7:5
+=== recursion | Une règle peut s'appeler elle-même
+nova next
+n int : factorial gives int
+    give 1 when n < 2 else n * (n - 1 : factorial)
+end
+20 : factorial : show
+n int : deep gives int
+    give 0 when n = 0 else 1 + (n - 1 : deep)
+end
+--- erreurs
+N307 6:1
+=== recursion-profonde | Une limite nette plutôt qu'une panne
+nova next
+n int : factorial gives int
+    give 1 when n < 2 else n * (n - 1 : factorial)
+end
+n int : deep gives int
+    give 0 when n = 0 else 1 + (n - 1 : deep)
+end
+20 : factorial : show
+4999 : deep : show
+5000 : deep : show
+--- sortie
+2432902008176640000
+4999
+--- arret
+N505 5:9
+=== changer-un-parametre | state donne un accès exclusif
+nova next
+state total int : increase amount int gives nothing
+    total becomes total + amount
+end
+state values list of int : double_all gives nothing
+    each state value in values
+        value becomes value * 2
+    end
+end
+state n is 5
+n : increase 3
+n : show
+state grid is [[1, 2], [3]]
+grid[0] : double_all
+grid : show
+fixed is 5
+fixed : increase 1
+5 : increase 1
+--- erreurs
+N404 17:1
+N404 18:1
+=== changer-sans-state | Un paramètre ordinaire se lit seulement
+nova next
+total int : increase amount int gives nothing
+    total becomes total + amount
+end
+--- erreurs
+N404 3:5
+=== constantes | Des valeurs connues à l'avance
+nova next
+constant limit is 3 * 4
+constant name text is "NO" + "VA"
+constant half real is 0.5
+constant small byte is 7
+limit : show
+name : show
+half : show
+small : show
+limit becomes 5
+--- erreurs
+N404 10:1
+=== constante-calculee | Ce qui dépend de l'exécution n'en est pas une
+nova next
+n int : double gives int
+    give n * 2
+end
+constant limit is 5 : double
+constant list_of is [1, 2]
+--- erreurs
+N421 5:19
+N421 6:21
+=== noms-communs | Un nom ne désigne qu'une chose
+nova next
+shape Point
+    x int
+end
+choice Point
+    one
+end
+constant limit is 5
+constant limit is 6
+n int : f gives int
+    give n
+end
+n int : f gives int
+    give n
+end
+n text : f gives int
+    give 0
+end
+--- erreurs
+N402 5:8
+N402 9:10
+N402 13:9

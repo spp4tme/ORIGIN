@@ -1,5 +1,6 @@
 //! Erreurs du langage et des appels venus du PC. Codes et positions sont fixés par
-//! `docs/NOVA-0.md` à `docs/NOVA-4.md` et par `docs/APPEL.md`, le texte des messages est libre.
+//! `docs/NOVA-0.md` à `docs/NOVA-4.md`, `docs/NOVA-NEXT.md` et `docs/APPEL.md`, le texte des
+//! messages est libre.
 
 use std::fmt;
 
@@ -56,6 +57,7 @@ pub enum Code {
     ExpectedType,
     ExpectedMeasure,
     ExpectedLength,
+    ExpectedOperation,
     UnknownName,
     DuplicateName,
     TooManyVariables,
@@ -66,6 +68,17 @@ pub enum Code {
     MissingReturn,
     CyclicCall,
     TooManyCalls,
+    UnknownOperation,
+    UnknownField,
+    WrongFields,
+    MissingCase,
+    UselessCase,
+    LostResult,
+    UnknownKind,
+    InfiniteType,
+    Conflict,
+    Unavailable,
+    NotConstant,
     StatementOutsideFunctions,
     UnknownFunction,
     WrongValueCount,
@@ -83,6 +96,8 @@ pub enum Code {
     WrongLayout,
     /// Erreur survenue pendant l'exécution.
     Execution(Failure),
+    /// De même dans un programme moderne, avec son code.
+    Stopped(&'static str),
 }
 
 impl Code {
@@ -107,6 +122,7 @@ impl Code {
             Code::ExpectedType => "N308",
             Code::ExpectedMeasure => "N309",
             Code::ExpectedLength => "N310",
+            Code::ExpectedOperation => "N311",
             Code::UnknownName => "N401",
             Code::DuplicateName => "N402",
             Code::TooManyVariables => "N403",
@@ -117,6 +133,17 @@ impl Code {
             Code::MissingReturn => "N408",
             Code::CyclicCall => "N409",
             Code::TooManyCalls => "N410",
+            Code::UnknownOperation => "N411",
+            Code::UnknownField => "N412",
+            Code::WrongFields => "N413",
+            Code::MissingCase => "N414",
+            Code::UselessCase => "N415",
+            Code::LostResult => "N416",
+            Code::UnknownKind => "N417",
+            Code::InfiniteType => "N418",
+            Code::Conflict => "N419",
+            Code::Unavailable => "N420",
+            Code::NotConstant => "N421",
             Code::StatementOutsideFunctions => "N601",
             Code::UnknownFunction => "N602",
             Code::WrongValueCount => "N603",
@@ -133,6 +160,7 @@ impl Code {
             Code::UnexpectedReply => "N804",
             Code::WrongLayout => "N901",
             Code::Execution(failure) => failure.code(),
+            Code::Stopped(code) => code,
         }
     }
 }

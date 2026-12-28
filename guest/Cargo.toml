@@ -1,0 +1,30 @@
+# Espace de travail à part : le noyau et ses images ne dépendent ainsi ni de ce paquet, ni de son
+# fichier Cargo.lock.
+[workspace]
+
+[package]
+name = "nova-guest"
+description = "Banc invité : les commandes nova dans une machine virtuelle, sans disque ni réseau"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[[bin]]
+name = "nova-guest"
+test = false
+bench = false
+
+[dependencies]
+nova = { path = "../nova" }
+
+[profile.release]
+panic = "abort"
+overflow-checks = true
+
+[lints.rust]
+unsafe_code = "deny" # permis dans src/machine.rs seulement
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"

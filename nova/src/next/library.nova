@@ -1,0 +1,63 @@
+nova next
+
+// Règles du langage écrites en NOVA, disponibles dans tous les programmes.
+
+value any T : clamp low T, high T gives T
+    give value : max low : min high
+end
+
+// Première et dernière valeur d'une liste, si elle en a.
+items list of any T : first gives maybe of T
+    give some items[0] when items.length > 0 else none
+end
+
+items list of any T : last gives maybe of T
+    give some items[items.length - 1] when items.length > 0 else none
+end
+
+// Valeur trouvée, sinon celle qui suit.
+value maybe of any T : otherwise other T gives T
+    inspect value
+    case some found
+        give found
+    case none
+        give other
+    end
+end
+
+value outcome of any T, any E : otherwise other T gives T
+    inspect value
+    case ok found
+        give found
+    case fail _
+        give other
+    end
+end
+
+value reading of any T : otherwise other T gives T
+    inspect value
+    case number found
+        give found
+    case invalid
+        give other
+    end
+end
+
+// Une valeur absente ou illisible devient un échec, avec sa raison.
+value maybe of any T : orFail reason any E gives outcome of T, E
+    inspect value
+    case some found
+        give ok found
+    case none
+        give fail reason
+    end
+end
+
+value reading of any T : orFail reason any E gives outcome of T, E
+    inspect value
+    case number found
+        give ok found
+    case invalid
+        give fail reason
+    end
+end

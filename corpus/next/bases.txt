@@ -1,0 +1,530 @@
+=== points | Première preuve : 6 tours à 7 points
+nova next
+
+rounds int : points rate int gives int
+    give rounds * rate
+end
+
+6 : points 7 : show
+--- sortie
+42
+=== points-neuf-tours | La copie avec 9 tours
+nova next
+
+rounds int : points rate int gives int
+    give rounds * rate
+end
+
+9 : points 7 : show
+--- sortie
+63
+=== points-tarif-huit | La copie avec 9 tours à 8 points
+nova next
+
+rounds int : points rate int gives int
+    give rounds * rate
+end
+
+9 : points 8 : show
+--- sortie
+72
+=== points-mauvais-type | Un texte arrive là où un entier est attendu
+nova next
+
+rounds int : points rate int gives int
+    give rounds * rate
+end
+
+6 : points "7" : show
+--- erreurs
+N405 7:12
+=== points-mauvais-receveur | De même avant « : »
+nova next
+
+rounds int : points rate int gives int
+    give rounds * rate
+end
+
+"6" : points 7 : show
+--- erreurs
+N405 7:1
+=== points-mal-ecrit | Seule l'opération est soulignée
+nova next
+
+rounds int : points rate int gives int
+    give rounds * rate
+end
+
+6 : pointz 7 : show
+--- erreurs
+N411 7:5
+=== bonjour | Deux lignes suffisent
+nova next
+"Bonjour NOVA" : show
+--- sortie
+Bonjour NOVA
+=== chaine-plus-faible | La chaîne a la priorité la plus faible
+nova next
+a int : scale b int gives int
+    give a * b
+end
+2 + 3 : scale 4 + 1 : show
+(2 + 3 : scale 4) + 1 : show
+2 : scale 3 : scale 4 : show
+2 : scale (3 : scale 4) : show
+--- sortie
+25
+21
+24
+24
+=== chaine-non-associative | L'ordre des étapes compte
+nova next
+a int : minus b int gives int
+    give a - b
+end
+10 : minus 3 : minus 2 : show
+10 : minus (3 : minus 2) : show
+--- sortie
+5
+9
+=== ligne-incomplete | Un calcul inachevé est signalé où il s'arrête
+nova next
+a int : plus b int gives int
+    give a + b
+end
+1
+    : plus 2 // un commentaire entre deux étapes
+
+    : plus 3
+    : show
+total is 1 +
+    2
+total : show
+--- erreurs
+N303 10:13
+=== chaine-lignes | De même, sans faute
+nova next
+a int : plus b int, c int gives int
+    give a + b * c
+end
+1
+    : plus 2, 3 // un commentaire entre deux étapes
+
+    : plus 4,
+        5
+    : show
+(1 +
+    2) : show
+--- sortie
+27
+3
+=== zero-valeur | Une règle qui ne reçoit rien avant « : »
+nova next
+: seven gives int
+    give 7
+end
+: area width int, height int gives int
+    give width * height
+end
+(: seven) + 1 : show
+(: seven) : show
+x is (: area 3, 4)
+x : show
+--- sortie
+8
+7
+12
+=== rien-a-donner | Une opération sans résultat finit la chaîne
+nova next
+5 : show : show
+--- erreurs
+N405 2:12
+=== resultat-perdu | Un calcul sans effet est refusé
+nova next
+x is 5
+x + 1
+x = 6
+x : max 7
+x : max 7 : ignore
+--- erreurs
+N416 3:1
+N416 4:1
+N416 5:1
+=== variables | Fixe, modifiable et changée
+nova next
+fixed is 2
+state total is fixed
+total becomes total * 10 + 1
+total : show
+note text is "ok"
+note : show
+--- sortie
+21
+ok
+=== variable-fixe | Changer une valeur fixe est refusé
+nova next
+x is 5
+x becomes 6
+y becomes 7
+--- erreurs
+N404 3:1
+N401 4:1
+=== variable-double | Aucun nom n'en cache un autre
+nova next
+x is 5
+when true
+    x is 6
+end
+--- erreurs
+N402 4:5
+=== portee | Un nom disparaît avec son bloc
+nova next
+when true
+    inside is 1
+    inside : show
+end
+when true
+    inside is "autre"
+    inside : show
+end
+inside : show
+--- erreurs
+N401 10:1
+=== portee-des-blocs | Deux blocs séparés peuvent employer le même nom
+nova next
+state n is 0
+while n < 2
+    label is "tour {n}"
+    label : show
+    n becomes n + 1
+end
+label is "fin"
+label : show
+--- sortie
+tour 0
+tour 1
+fin
+=== regles-separees | Une règle ne voit pas les variables du programme
+nova next
+: read gives int
+    give hidden
+end
+hidden is 5
+(: read) : show
+--- erreurs
+N401 3:10
+=== oubli-de-give | Un chemin sans résultat
+nova next
+n int : sign gives int
+    when n > 0
+        give 1
+    else when n < 0
+        give -1
+    end
+end
+5 : sign : show
+--- erreurs
+N408 8:1
+=== toutes-les-branches | Chaque chemin donne un résultat
+nova next
+n int : sign gives int
+    when n > 0
+        give 1
+    else when n < 0
+        give -1
+    else
+        give 0
+    end
+end
+5 : sign : show
+-5 : sign : show
+0 : sign : show
+--- sortie
+1
+-1
+0
+=== boucle-sans-fin | Une boucle sans fin n'a pas besoin de give après elle
+nova next
+n int : next_square gives int
+    state k is 1
+    while true
+        when k * k >= n
+            give k * k
+        end
+        k becomes k + 1
+    end
+end
+17 : next_square : show
+--- sortie
+25
+=== boucle-qu-on-quitte | Avec stop, elle en a besoin
+nova next
+n int : f gives int
+    while true
+        stop
+    end
+end
+--- erreurs
+N408 6:1
+=== stop-et-skip | Quitter ou passer un tour
+nova next
+state n is 0
+while true
+    n becomes n + 1
+    when n % 2 = 0
+        skip
+    end
+    when n > 7
+        stop
+    end
+    n : show
+end
+--- sortie
+1
+3
+5
+7
+=== stop-hors-boucle | Ces mots n'agissent que dans une boucle
+nova next
+n int : f gives nothing
+    skip
+end
+stop
+--- erreurs
+N307 3:5
+N307 5:1
+=== declaration-tardive | Les déclarations précèdent les instructions
+nova next
+1 : show
+n int : f gives int
+    give n
+end
+--- erreurs
+N307 3:1
+=== ligne-qui-continue | Une ligne qui commence par « : » continue la précédente
+nova next
+: seven gives int
+    give 7
+end
+1 : show
+: seven : show
+--- erreurs
+N405 6:3
+=== maintenance | L'exemple de la mission
+nova next
+
+posts int : duration batch int, minutes int gives int
+    when posts < 1 or batch < 1 or minutes < 1
+        give -1
+    end
+    waves is (posts - 1) / batch + 1
+    give waves * minutes
+end
+
+30 : duration 4, 12 : show
+needed is 30 : duration 4, 12
+when needed > 90
+    needed - 90 : show
+else
+    0 : show
+end
+--- sortie
+96
+6
+=== priorites | Les opérateurs, du plus fort au plus faible
+nova next
+2 + 3 * 4 : show
+(2 + 3) * 4 : show
+9 - 3 - 2 : show
+100 / 7 / 2 : show
+-7 / 2 : show
+-7 % 2 : show
+7 % -2 : show
+- 2 * 3 : show
+1 < 2 and 2 < 3 or false : show
+not 1 = 2 : show
+not true or true : show
+--- sortie
+14
+20
+4
+7
+-3
+-1
+1
+-6
+true
+true
+true
+=== comparaisons-en-suite | Une comparaison n'en suit pas une autre
+nova next
+1 < 2 < 3 : show
+--- erreurs
+N302 2:7
+=== court-circuit | La droite ignorée n'est pas calculée
+nova next
+n int : even gives bool
+    give 10 / n > 0
+end
+false and (0 : even) : show
+true or (0 : even) : show
+true and (0 : even) : show
+--- sortie
+false
+true
+--- arret
+N502 3:13
+=== debordement | Le dépassement arrête le programme, au bon endroit
+nova next
+state x is 9223372036854775807
+x : show
+x becomes x - 1 + 1
+x : show
+x becomes x + 1
+--- sortie
+9223372036854775807
+9223372036854775807
+--- arret
+N501 6:13
+=== plus-petit-entier | Il s'écrit, mais n'a pas d'opposé
+nova next
+low is -9223372036854775808
+low : show
+0x7fff_ffff_ffff_ffff + low : show
+low / -1 : show
+--- sortie
+-9223372036854775808
+-1
+--- arret
+N501 5:5
+=== oppose-impossible | De même avec le signe
+nova next
+low is -9223372036854775808
+-low : show
+--- arret
+N501 3:1
+=== entier-trop-grand | Un entier écrit hors des bornes
+nova next
+9223372036854775808 : show
+5_000 : show
+--- erreurs
+N203 2:1
+=== textes | Assembler, mesurer, comparer
+nova next
+name is "Zoé"
+"{name} : {name.chars} caractères, {name.bytes} octets" : show
+"a" + "b" + name : show
+"abc" < "abd" : show
+"é" > "z" : show
+"" = "" : show
+"accolades \{ \} et \"guillemets\" \u{e9}" : show
+--- sortie
+Zoé : 3 caractères, 4 octets
+abZoé
+true
+true
+true
+accolades { } et "guillemets" é
+=== ligne-sure | L'affichage ne commande jamais le terminal
+nova next
+"a\tb\nc\u{1b}[31m" : show
+"été".bytes : show
+"été".chars : show
+--- sortie
+a·b·c·[31m
+5
+3
+=== calcul-dans-un-texte | Une chaîne complète entre accolades
+nova next
+n int : double gives int
+    give n * 2
+end
+"{3 : double}, {(1 + 2) * 3}, {"x{4 : double}"}, {true}" : show
+--- sortie
+6, 9, x8, true
+=== entree-tronquee | Une étape manque après « : »
+nova next
+6 :
+--- erreurs
+N311 2:4
+=== fin-manquante | Le fichier finit avant le bloc
+nova next
+when true
+    1 : show
+--- erreurs
+N302 3:13
+=== fin-manquante-avant-une-regle | Le bloc oublié est signalé où la règle suivante commence
+nova next
+n int : f gives int
+    when n > 0
+        give 1
+    give 2
+end
+
+n int : g gives int
+    give n
+end
+--- erreurs
+N302 8:1
+=== fin-en-trop | Un « end » sans bloc
+nova next
+1 : show
+end
+--- erreurs
+N307 3:1
+=== plusieurs-fautes | Chaque ligne fautive est signalée une seule fois
+nova next
+x is 1 +
+y is "a
+z is 5
+z : showw
+--- erreurs
+N205 3:6
+=== plusieurs-fautes-de-type | Une faute n'en entraîne pas d'autres
+nova next
+a is unknown + 1
+b is a * 2
+b : show
+c is 5 : missing 3
+c : show
+"x" + 1 : show
+--- erreurs
+N401 2:6
+N411 5:10
+N405 7:7
+=== marqueur-et-commentaires | La marque peut suivre des commentaires
+// présentation
+
+  nova next // édition moderne
+
+1 : show // affiche
+--- sortie
+1
+=== avertir | warn écrit sur la sortie d'erreur
+nova next
+"sorti" : show
+"attention" : warn
+--- sortie
+sorti
+--- avertissements
+attention
+=== finir | Un programme peut choisir son code
+nova next
+"avant" : show
+3 : program.exit
+"après" : show
+--- sortie
+avant
+--- code
+3
+=== arguments | Valeurs données au lancement
+nova next
+each value in (: program.arguments)
+    value : show
+end
+--- arguments
+un
+deux mots
+--- sortie
+un
+deux mots

@@ -8,8 +8,9 @@ use std::mem;
 
 use crate::ast::{File, Import, Module, Name, Program};
 use crate::diagnostic::{Code, Diagnostic, Position};
+use crate::edition::Edition;
 use crate::lexer::{MAX_SOURCE_BYTES, decode, tokenize};
-use crate::{calls, checker, parser};
+use crate::{calls, checker, next, parser};
 
 /// Modules d'un programme, sans compter le fichier principal.
 pub const MAX_MODULES: usize = 64;
@@ -67,6 +68,20 @@ impl Project {
         checker::check(&mut program)?;
         calls::check(&mut program)?;
         Ok(program)
+    }
+
+    /// Édition du fichier principal. Elle dit laquelle des deux analyses lui convient.
+    pub fn edition(&self) -> Edition {
+        Edition::of(&self.sources[0].content)
+    }
+
+    /// De même pour l'édition moderne. Renvoie toutes les fautes trouvées. `read` peut
+    /// s'arrêter un octet après [`next::MAX_SOURCE_BYTES`].
+    pub fn analyze_next(
+        &mut self,
+        read: impl FnMut(&str) -> Result<Vec<u8>, Unreadable>,
+    ) -> Result<next::Program, Vec<Diagnostic>> {
+        next::analyze(&mut self.sources, read)
     }
 
     /// Fichier où se trouve cet emplacement.

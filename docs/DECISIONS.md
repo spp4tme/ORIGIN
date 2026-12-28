@@ -419,3 +419,23 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
   - Ajouter ces programmes à `outils/integration.py`. Ses 17 cas sont fixes et connus, ceux-ci viennent de l'extérieur.
   - Mettre toutes les entrées dans une seule image. Un défaut sur une entrée pourrait cacher le suivant.
 - **À revoir** si un exercice demande plusieurs entrées, des textes, ou plus de 4 000 étapes.
+
+## D-040 | Adopté le 2026-12-28 | Une édition moderne à côté de l'édition historique
+
+- **Problème.** La syntaxe demandée pour NOVA (`6 : points 7 : show`, `is`, `becomes`, blocs fermés par `end`) contredit celle de NOVA-0 à NOVA-4 sur presque chaque ligne. Les programmes, les témoins, le noyau et le banc d'EVE reposent sur l'ancienne.
+- **Choix.**
+  1. Un source moderne commence par `nova next`. Tout autre source garde exactement le sens et les messages de NOVA-4. L'édition se lit dans les premiers octets, avant toute analyse.
+  2. L'édition moderne a sa propre analyse, dans `nova/src/next`. L'ancienne n'est pas touchée : ses 622 programmes de corpus le prouvent à chaque lot.
+  3. Un seul programme contrôlé, `typed.rs`, sert de départ à tous les moteurs modernes. L'interpréteur de référence le suit sans rien simplifier.
+  4. Les opérations fournies par le langage sont déclarées par une signature écrite en NOVA. Ce qui peut s'écrire en NOVA l'est, dans `library.nova`.
+  5. Un module historique importé par un source moderne est refusé, et l'inverse aussi, tant qu'un passage entre les deux n'est pas défini.
+- **Écarté.** Étendre l'ancienne grammaire : deux façons d'écrire chaque chose, et des messages qui ne savent plus laquelle conseiller. Remplacer l'ancienne : il faudrait réécrire d'un coup les corpus, les témoins et les images du noyau.
+- **À revoir** quand un outil sait convertir un source historique.
+
+## D-041 | Adopté le 2026-12-28 | Essayer le langage dans une machine virtuelle sans disque
+
+- **Problème.** PC-A refuse de lancer un exécutable qui vient d'être construit (règle ASR de Defender). La règle reste en place. Attendre GitHub à chaque essai rend le développement d'un langage impraticable, et la CI ne part que sur `main`.
+- **Choix.** Le paquet `guest` est la bibliothèque `nova` construite pour démarrer seule dans QEMU, comme le noyau d'ORIGIN depuis OS-01. `outils/invite.py` lui passe les commandes et les fichiers en mémoire, et lit les réponses sur la console de mise au point. Rien n'est lancé sous Windows, aucun disque ni réseau n'est donné à la machine. `nova/src/command.rs` contient les commandes, sans accès au PC : l'exécutable et le banc emploient le même code.
+- **Limites.** Ce banc ne prouve rien de l'exécutable Windows ou Linux, ni de ses durées. Les tests Rust et les exécutables restent vérifiés par GitHub. `nova compare` demande deux fils, que cette machine n'a pas : le banc emploie `compile` puis `exec`.
+- **Écarté.** Déplacer ou renommer les exécutables, ou demander une exception : ce serait contourner la règle. Traduire le moteur en Python : ce serait un autre programme.
+- **À revoir** si PC-A autorise un jour ces exécutables.

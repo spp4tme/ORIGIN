@@ -98,8 +98,13 @@ impl Token<'_> {
 /// Étape 1. Le BOM éventuel est retiré, il ne compte pas dans les colonnes. `file` est le rang
 /// du fichier dans le programme.
 pub(crate) fn decode(source: &[u8], file: u16) -> Result<&str, Diagnostic> {
-    if source.len() > MAX_SOURCE_BYTES {
-        let message = format!("source de plus de {MAX_SOURCE_BYTES} octets");
+    decode_within(source, file, MAX_SOURCE_BYTES)
+}
+
+/// De même, pour une édition qui accepte `limit` octets.
+pub(crate) fn decode_within(source: &[u8], file: u16, limit: usize) -> Result<&str, Diagnostic> {
+    if source.len() > limit {
+        let message = format!("source de plus de {limit} octets");
         return Err(Diagnostic::new(
             Code::SourceTooLarge,
             Position::start_of(file),

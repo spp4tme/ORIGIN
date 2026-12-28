@@ -50,6 +50,17 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | DEMO-01 | VALIDE | SYS-07, NOVA-14 | Deux démonstrations de cinq minutes, rejouables sans rien perdre | oui | - | oui | oui |
 | APP-01 | VALIDE | NOVA-14 | Fenêtre de maintenance de sites fictifs, calculée en NOVA | oui | oui | oui | oui |
 | DEMO-02 | VALIDE | DEMO-01, APP-01 | Dossier de démonstration Windows, sans connexion | oui | oui | oui | oui |
+| GEN2-00 | EN_COURS | NOVA-18 | Base isolée de l'édition moderne, commandes historiques rejouées, premier essai moderne refusé par la base | oui | oui | oui | oui |
+| GEN2-01 | ATTENTE | GEN2-00 | Édition `nova next` : chaîne, déclarations, affichage, messages, présentation. `points` donne 42, 63 et 72 par l'interpréteur et la machine virtuelle | oui | oui | non | non |
+| GEN2-02 | ATTENTE | GEN2-01 | Choix, boucles, listes, `each`, règles et modules | oui | oui | non | non |
+| GEN2-03 | ATTENTE | GEN2-02 | Exécutable natif complet, déplacé, avec des entrées inconnues à la compilation | non | non | non | non |
+| GEN2-04 | ATTENTE | GEN2-03 | Valeurs composées, résultats typés, mémoire explicite, collections | non | non | non | non |
+| GEN2-05 | ATTENTE | GEN2-04 | Services de l'hôte et applications : journaux, puis maintenance de bout en bout | non | non | non | non |
+| GEN2-06 | ATTENTE | GEN2-05 | Simulation déterministe, mesures et premier rapport face à Rust | non | non | non | non |
+| GEN2-07 | ATTENTE | GEN2-05 | Service local en réseau : client et serveur écrits en NOVA | non | non | non | non |
+| GEN2-08 | ATTENTE | GEN2-06 | Jeu jouable et sa simulation contrôlée | non | non | non | non |
+| GEN2-09 | ATTENTE | GEN2-07 | Bibliothèque, optimisations et quatrième application sans changer le compilateur | non | non | non | non |
+| GEN2-10 | ATTENTE | GEN2-09 | Premier outil de développement écrit en NOVA | non | non | non | non |
 | EVO-01 | ATTENTE | INT-02 | Comparaison reproductible d’une variante à la référence | non | non | non | non |
 
 ## Comment tenir ce registre

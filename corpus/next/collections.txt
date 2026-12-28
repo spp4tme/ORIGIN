@@ -1,0 +1,451 @@
+=== moyenne | L'exemple de la mission
+nova next
+samples is [12, 19, 17, 40, 12]
+state total is 0
+each value in samples
+    total becomes total + value
+end
+total / samples.length : show
+--- sortie
+20
+=== boucle-vide | Un parcours sans élément ne fait rien
+nova next
+empty is list of int
+each value in empty
+    value : show
+end
+each i in 5 until 5
+    i : show
+end
+each i in 6 to 5
+    i : show
+end
+"fin" : show
+--- sortie
+fin
+=== intervalles | Bornes comprise et exclue
+nova next
+each i in 1 to 3
+    i : show
+end
+each i in 0 until 2
+    i : show
+end
+9223372036854775806 to 9223372036854775807 : list : show
+1 to 4 : sum : show
+--- sortie
+1
+2
+3
+0
+1
+[9223372036854775806, 9223372036854775807]
+10
+=== rang-du-parcours | Le second nom est le rang
+nova next
+each name, rank in ["a", "b"]
+    "{rank} {name}" : show
+end
+each _, rank in 10 to 11
+    rank : show
+end
+--- sortie
+0 a
+1 b
+0
+1
+=== indice-invalide | Une case absente arrête le programme
+nova next
+values is [1, 2, 3]
+values[2] : show
+values[0 - 1 + 1] : show
+values[3] : show
+--- sortie
+3
+1
+--- arret
+N503 5:7
+=== indice-negatif | Un indice négatif ne compte pas depuis la fin
+nova next
+values is [1, 2, 3]
+values[-1] : show
+--- arret
+N503 3:7
+=== liste-vide | Lire une liste vide
+nova next
+values is list of text
+values[0] : show
+--- arret
+N503 3:7
+=== liste-changee | Ajouter, retirer, remplacer
+nova next
+state values is [5]
+values : add 6
+values : insert 0, 4
+values : show
+values[1] becomes 50
+values : show
+values : remove 0 : show
+values : removeLast : show
+values : removeLast : show
+values : removeLast : show
+values.length : show
+--- sortie
+[4, 5, 6]
+[4, 50, 6]
+4
+some 6
+some 50
+none
+0
+=== liste-pleine-de-listes | Des listes dans des listes, copiées par valeur
+nova next
+state grid is 0 : copies 3 : copies 2
+grid[1][2] becomes 7
+other is grid
+grid[0][0] becomes 9
+grid : show
+other : show
+--- sortie
+[[9, 0, 0], [0, 0, 7]]
+[[0, 0, 0], [0, 0, 7]]
+=== liste-fixe | Une liste fixe ne change pas
+nova next
+values is [1, 2]
+values : add 3
+values[0] becomes 5
+--- erreurs
+N404 3:1
+N404 4:7
+=== parcours-et-changement | Le parcours garde la liste du départ
+nova next
+state values is [1, 2, 3]
+each value in values
+    values : add value * 10
+end
+values : show
+--- sortie
+[1, 2, 3, 10, 20, 30]
+=== parcours-sur-place | Changer chaque élément
+nova next
+state values is [1, 2, 3]
+each state value, rank in values
+    when rank = 1
+        skip
+    end
+    value becomes value * 10
+    when rank = 1
+        "jamais" : show
+    end
+end
+values : show
+each state value in values
+    value becomes 0
+    stop
+end
+values : show
+--- sortie
+[10, 2, 30]
+[0, 2, 30]
+=== parcours-sur-place-exclusif | La liste ne se lit pas pendant qu'elle change
+nova next
+state values is [1, 2, 3]
+each state value in values
+    value becomes value + values.length
+end
+--- erreurs
+N419 4:27
+=== liste-heterogene | Une liste n'a qu'un type
+nova next
+values is [1, "a", 2]
+--- erreurs
+N405 2:15
+=== liste-de-nombres | Un entier écrit devient un réel parmi des réels
+nova next
+[1, 2.5, -3] : show
+[[1], [2.5]] : show
+[none, some 5] : show
+[some 5, none, some 7] : show
+1 + 2.5 : show
+--- sortie
+[1.0, 2.5, -3.0]
+[[1.0], [2.5]]
+[none, some 5]
+[some 5, none, some 7]
+3.5
+=== addition-heterogene | Un entier et un texte ne s'ajoutent pas
+nova next
+1 + "a" : show
+"a" + 1 : show
+"a" = 1 : show
+--- erreurs
+N405 2:5
+N405 3:7
+N405 4:7
+=== liste-sans-type | Une liste vide doit annoncer son type
+nova next
+values is []
+state other list of int is []
+other : add 1
+other : show
+--- erreurs
+N417 2:11
+=== liste-vide-annoncee | De même, sans faute
+nova next
+state other list of int is []
+other : add 1
+other : show
+third is [[], [1]]
+third : show
+--- sortie
+[1]
+[[], [1]]
+=== parcours-en-chaine | Les étapes de la mission
+nova next
+amount int : positive gives bool
+    give amount > 0
+end
+amount int : double gives int
+    give amount * 2
+end
+values is [3, -4, 0, 7]
+values : keep positive : map double : sum : show
+values : keep (n gives n < 1) : show
+values : map (n gives "<{n}>") : joined " " : show
+values : count positive : show
+values : any positive : show
+values : all positive : show
+values : reduce 1, (total, n gives total * (n + 1)) : show
+values : sorted : show
+values : sortedBy (n gives -n) : show
+values : reversed : show
+1 to 5 : map (n gives n * n) : show
+--- sortie
+20
+[-4, 0]
+<3> <-4> <0> <7>
+2
+true
+false
+-96
+[-4, 0, 3, 7]
+[7, 3, 0, -4]
+[7, 0, -4, 3]
+[1, 4, 9, 16, 25]
+=== ordre-des-etapes | Chaque étape finit avant la suivante
+nova next
+n int : seen gives bool
+    "vu {n}" : show
+    give n != 2
+end
+n int : changed gives int
+    "changé {n}" : show
+    give n * 10
+end
+[1, 2, 3] : keep seen : map changed : show
+--- sortie
+vu 1
+vu 2
+vu 3
+changé 1
+changé 3
+[10, 30]
+=== premiere-erreur | L'erreur atteinte la première est signalée
+nova next
+[1, 0] : map (n gives 5 / n) : map (n gives missing(n)) : show
+--- erreurs
+N401 2:45
+=== action-capture | Une action lit les variables qui l'entourent
+nova next
+limit is 10
+state count is 2
+[5, 15, 25] : keep (n gives n > limit) : map (n gives n * count) : show
+count becomes 3
+[5, 15, 25] : map (n gives n * count) : show
+--- sortie
+[30, 50]
+[15, 45, 75]
+=== action-mauvaise | Une action qui ne convient pas
+nova next
+n int : half gives int
+    give n / 2
+end
+[1, 2] : keep half : show
+[1, 2] : map (a, b gives a) : show
+[1, 2] : keep 5 : show
+--- erreurs
+N405 5:15
+N407 6:14
+N405 7:15
+=== action-recue | Une règle peut recevoir une action
+nova next
+values list of int : tally test (int gives bool) gives int
+    state count is 0
+    each value in values
+        when value : test
+            count becomes count + 1
+        end
+    end
+    give count
+end
+limit is 3
+[1, 2, 3, 4, 5] : tally (n gives n > limit) : show
+--- sortie
+2
+=== generique | Une même règle pour plusieurs types
+nova next
+items list of any T : second other T gives T
+    when items.length < 2
+        give other
+    end
+    give items[1]
+end
+[1, 2, 3] : second 0 : show
+["a"] : second "rien" : show
+[[1], [2]] : second [] : show
+[1, 2] : second "a" : show
+--- erreurs
+N405 11:17
+=== generique-sans-faute | De même, sans la dernière ligne
+nova next
+items list of any T : second other T gives T
+    when items.length < 2
+        give other
+    end
+    give items[1]
+end
+[1, 2, 3] : second 0 : show
+["a"] : second "rien" : show
+[[1], [2]] : second [] : show
+--- sortie
+2
+rien
+[2]
+=== dictionnaire | L'ordre des ajouts est gardé
+nova next
+state counts is map of text, int
+each word in ("b a b c a b" : split " ")
+    counts[word] becomes (counts : get word : otherwise 0) + 1
+end
+counts : show
+counts.length : show
+counts["b"] : show
+each word, count in counts
+    "{word} {count}" : show
+end
+counts : remove "a" : show
+counts : has "a" : show
+counts : keys : show
+counts["z"] : show
+--- sortie
+map ["b" = 3, "a" = 2, "c" = 1]
+3
+3
+b 3
+a 2
+c 1
+some 2
+false
+["b", "c"]
+--- arret
+N503 15:7
+=== ensemble-et-file | Deux autres collections
+nova next
+state seen is set of int
+seen : add 3
+seen : add 1
+seen : add 3
+seen : show
+seen : has 1 : show
+seen : remove 1 : show
+seen.length : show
+state line is queue of text
+line : push "a"
+line : push "b"
+line : pull : show
+line.length : show
+--- sortie
+set [3, 1]
+true
+true
+1
+some "a"
+1
+=== cle-impossible | Un réel ne sert pas de clé
+nova next
+prices is map of real, int
+--- erreurs
+N405 2:11
+=== collision-de-lecture | Une opération ne lit pas ce qu'elle change
+nova next
+state items list of int : merge other list of int gives nothing
+    each value in other
+        items : add value
+    end
+end
+state a is [1]
+b is [2]
+a : merge b
+a : show
+a : merge a
+--- erreurs
+N419 11:11
+=== texte-en-liste | Découper et réunir
+nova next
+line is "ERR|7|été|port"
+line : split "|" : show
+line : before "|" : show
+line : after "|" : show
+line : after "#" : show
+"" : split "," : show
+"a,,b," : split "," : show
+"été" : characters : show
+"été" : codes : show
+"  x \t" : trim : show
+"abc" : slice 1, 3 : show
+"abc" : find "c" : show
+"aXbX" : replace "X", "--" : show
+["x", "y"] : joined ", " : show
+"-" : repeat 5 : show
+"7" : padStart 3 : show
+--- sortie
+["ERR", "7", "été", "port"]
+some "ERR"
+some "7|été|port"
+none
+[""]
+["a", "", "b", ""]
+["é", "t", "é"]
+[233, 116, 233]
+x
+bc
+some 2
+a--b--
+x, y
+-----
+  7
+=== texte-coupe | Un rang au milieu d'un caractère
+nova next
+"été" : slice 0, 2 : show
+"été" : slice 0, 1 : show
+--- sortie
+é
+--- arret
+N508 3:9
+=== nombre-lu | Lire un entier et un réel
+nova next
+"8080" : decimal : show
+"-5" : decimal : show
+"80a" : decimal : show
+"+5" : decimal : show
+"9223372036854775808" : decimal : show
+"12.5" : decimalReal : show
+"x" : decimal : otherwise 0 : show
+--- sortie
+number 8080
+number -5
+invalid
+invalid
+invalid
+number 12.5
+0

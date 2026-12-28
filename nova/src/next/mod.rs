@@ -1,0 +1,60 @@
+//! Édition moderne de NOVA, annoncée par `nova next`. Son contrat est `docs/NOVA-NEXT.md`.
+//!
+//! Un source passe par les jetons, l'arbre, puis le programme contrôlé. Chaque moteur part de
+//! ce dernier.
+
+mod check;
+mod interpreter;
+mod lexer;
+mod library;
+mod parser;
+mod primitives;
+mod project;
+mod runtime;
+mod syntax;
+mod typed;
+mod types;
+mod value;
+
+use crate::diagnostic::Diagnostic;
+use crate::project::{Source, Unreadable};
+pub use interpreter::{Ending, Settings, System, interpret};
+use library::{PRIMITIVES, Primitive};
+pub use typed::Program;
+
+/// Octets d'un fichier.
+pub const MAX_SOURCE_BYTES: usize = 1 << 20;
+/// Octets de tous les fichiers d'un programme.
+pub const MAX_PROGRAM_BYTES: usize = 4 << 20;
+
+/// Analyse un programme moderne et ses modules. Renvoie toutes les fautes trouvées, dans
+/// l'ordre des fichiers et des lignes.
+pub(crate) fn analyze(
+    sources: &mut Vec<Source>,
+    read: impl FnMut(&str) -> Result<Vec<u8>, Unreadable>,
+) -> Result<Program, Vec<Diagnostic>> {
+    let loaded = project::load(sources, read)?;
+    let library = own_unit(library::SOURCE, loaded.len() as u16);
+    let primitives: Vec<(&str, syntax::Unit, Primitive)> = PRIMITIVES
+        .iter()
+        .map(|(module, signature, primitive)| {
+            let source = format!("nova next\n{signature}\nend\n");
+            (*module, own_unit(&source, 0), *primitive)
+        })
+        .collect();
+    let files = loaded
+        .iter()
+        .zip(sources)
+        .map(|(file, source)| check::File {
+            unit: &file.unit,
+            path: source.path.clone().unwrap_or_default(),
+            modules: file.modules.clone(),
+        });
+    check::check(files.collect(), &library, &primitives)
+}
+
+/// Arbre d'un source qui fait partie du langage.
+fn own_unit(source: &str, file: u16) -> syntax::Unit {
+    let tokens = lexer::tokenize(source, file).expect("jetons de la bibliothèque");
+    parser::parse(&tokens.tokens).expect("grammaire de la bibliothèque")
+}
