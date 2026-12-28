@@ -295,6 +295,7 @@ impl<'p, S: System> Machine<'p, S> {
             Starts => Value::Bool(text(0).starts_with(text(1))),
             Ends => Value::Bool(text(0).ends_with(text(1))),
             ContainsText => Value::Bool(rt::find(text(0), text(1)).is_some()),
+            IsPrintable => Value::Bool(rt::is_printable(text(0))),
             FindText => rank(rt::find(text(0), text(1))),
             Before => Value::maybe(rt::cut(text(0), text(1)).map(|(one, _)| Value::text(one))),
             After => Value::maybe(rt::cut(text(0), text(1)).map(|(_, one)| Value::text(one))),
@@ -310,6 +311,10 @@ impl<'p, S: System> Machine<'p, S> {
             Codes => {
                 let codes = text(0).chars().map(|c| Value::Int(i64::from(u32::from(c))));
                 Value::list(codes.collect())
+            }
+            DecodeCodes => {
+                let codes = first.as_list().iter().map(Value::as_int);
+                Value::maybe(rt::from_codes(codes).map(|text| Value::text(&text)))
             }
             Decimal => Value::maybe(rt::decimal(text(0)).map(Value::Int)),
             DecimalReal => Value::maybe(rt::decimal_real(text(0)).map(Value::Real)),

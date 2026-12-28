@@ -72,6 +72,16 @@ value reading of any T : orFail reason any E gives outcome of T, E
     end
 end
 
+// Change la raison d'un échec, par exemple pour dire ce que le programme essayait de faire.
+value outcome of any T, any E : failAs change (E gives any F) gives outcome of T, F
+    inspect value
+        case ok found
+            give ok found
+        case fail reason
+            give fail (reason : change)
+    end
+end
+
 // Entier écrit avec des chiffres seulement, sans signe.
 whole text : natural gives reading of int
     when whole : starts "-"

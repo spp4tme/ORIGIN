@@ -155,6 +155,19 @@ impl<'e, 'p> Body<'e, 'p> {
         format!("fn {name}({parameters}){result} {{\n{}}}\n\n", self.text)
     }
 
+    /// Constante composée. Une liste reste où elle est, personne ne la construit.
+    pub(super) fn constant(mut self, rank: usize) -> String {
+        let value = &self.emitter.program.constants[rank];
+        let kind = self.emitter.types().kind(value.ty);
+        if let (types::Kind::List(one), Kind::List(values)) = (kind, &value.kind) {
+            let one = self.emitter.type_name(*one);
+            let values: Vec<String> = values.iter().map(|value| self.own(value)).collect();
+            return format!("const C{rank}: &[{one}] = &[{}];\n\n", values.join(", "));
+        }
+        let (kind, value) = (self.emitter.type_name(value.ty), self.own(value));
+        format!("const C{rank}: {kind} = {value};\n\n")
+    }
+
     pub(super) fn script(mut self) -> String {
         self.line("begin(&SITES, &FILES);");
         self.line("let depth: u32 = 0;");
@@ -591,7 +604,7 @@ impl<'e, 'p> Body<'e, 'p> {
         } else {
             let value = match each.is_snapshot {
                 true => format!("({})", self.copied(source)),
-                false => format!("({})", self.view(source)),
+                false => format!("({})", self.sequence(source)),
             };
             match kind {
                 types::Kind::Range => format!("({}).iter()", self.own(source)),
@@ -685,9 +698,7 @@ impl<'e, 'p> Body<'e, 'p> {
                     self.emitter.case(subject.ty, *rank, &names)
                 }
                 Pattern::Values(values) => {
-                    let values = values
-                        .iter()
-                        .map(|(first, last)| Self::constant(first, last));
+                    let values = values.iter().map(|(first, last)| Self::known(first, last));
                     values.collect::<Vec<_>>().join(" | ")
                 }
             };
@@ -708,7 +719,7 @@ impl<'e, 'p> Body<'e, 'p> {
     }
 
     /// Motif d'une constante ou d'un intervalle de constantes.
-    fn constant(first: &Expression, last: &Expression) -> String {
+    fn known(first: &Expression, last: &Expression) -> String {
         match (&first.kind, &last.kind) {
             (Kind::Text(text), _) => format!("{text:?}"),
             (Kind::Boolean(value), _) => value.to_string(),

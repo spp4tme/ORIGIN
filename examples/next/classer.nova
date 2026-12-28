@@ -1,0 +1,244 @@
+nova next
+bring nova.files
+bring nova.json
+bring nova.options
+bring nova.tables
+
+// Range les fichiers d'un dossier dans des sous-dossiers, selon leur extension. Sans --appliquer,
+// rien ne change : le programme montre seulement ce qu'il ferait.
+//
+//     nova run examples/next/classer.nova mon-dossier
+//     nova run examples/next/classer.nova mon-dossier --appliquer
+//     nova run examples/next/classer.nova mon-dossier --regles regles.json --json
+//
+// Un fichier n'en remplace jamais un autre : « photo.jpg » devient « photo (2).jpg » si ce nom est
+// pris. Les dossiers, les fichiers cachés et les extensions inconnues restent à leur place.
+// regles.json associe un sous-dossier à ses extensions, comme {"images": ["jpg", "png"]}.
+//
+// Code de retour : 0 si tout est fait, 1 si un déplacement échoue, 2 pour une demande ou des règles
+// incorrectes, 3 si un fichier ou un dossier est illisible.
+
+constant most_names is 10000
+constant largest_rules is 65536
+
+shape Usual
+    folder text
+    extensions text
+end
+
+// Sans --regles.
+constant usual is [
+    (Usual at folder = "images", extensions = "jpg jpeg png gif webp svg"),
+    (Usual at folder = "documents", extensions = "pdf txt md doc docx odt"),
+    (Usual at folder = "tableaux", extensions = "csv xls xlsx ods"),
+    (Usual at folder = "archives", extensions = "zip 7z tar gz rar")]
+
+shape Move
+    name text
+    // Chemin dans le dossier rangé, comme « images/photo.jpg ».
+    target text
+    // Raison de l'échec, une fois le déplacement tenté.
+    failure maybe of text
+end
+
+shape Plan
+    moves list of Move
+    // Fichiers sans règle, et dossiers.
+    left list of text
+end
+
+choice Trouble
+    refused reason text
+    unreadable_place reason text
+end
+
+// --- Règles ---
+
+: usualRules gives map of text, text
+    state rules is map of text, text
+    each one in usual
+        each extension in (one.extensions : split " ")
+            rules[extension] becomes one.folder
+        end
+    end
+    give rules
+end
+
+// Un nom simple reste dans le dossier rangé.
+name text : isFolderName gives bool
+    is_simple is name = (name : files.name) and not (name : contains ":")
+    give is_simple and name != "" and name != "." and name != ".." and (name : isPrintable)
+end
+
+content text : rules gives outcome of map of text, text, text
+    tree is content : json.parsed
+        : failAs (mistake gives "ligne {mistake.line}, colonne {mistake.column} : {mistake.reason}")
+        : try
+    state rules is map of text, text
+    inspect tree
+        case object members
+            each one in members
+                when not (one.name : isFolderName)
+                    give fail "« {one.name} » n'est pas un nom de dossier simple"
+                end
+                extensions is one.value : json.asList : orFail "{one.name} attend une liste d'extensions" : try
+                each given in extensions
+                    written is given : json.asText : orFail "{one.name} a une extension qui n'est pas un texte" : try
+                    extension is written : lower
+                    when rules : has extension
+                        give fail "l'extension {extension} est donnée deux fois"
+                    end
+                    rules[extension] becomes one.name
+                end
+            end
+            give ok rules
+        else
+            give fail "un objet est attendu"
+    end
+end
+
+path text : loadRules gives outcome of map of text, text, Trouble
+    content is path : files.read largest_rules
+        : failAs (reason gives unreadable_place "lecture de {path} impossible : {reason}")
+        : try
+    give content : rules : failAs (reason gives refused "{path} : {reason}")
+end
+
+// --- Prévoir ---
+
+// Deux noms qui ne diffèrent que par leurs majuscules sont le même fichier pour Windows.
+path text : isTaken taken set of text gives bool
+    give (taken : has (path : lower)) or (path : files.kind) != absent
+end
+
+// Chemin libre pour ce fichier, avec un numéro si le nom est pris.
+root text : freeTarget place text, name text, taken set of text gives text
+    extension is name : files.extension
+    stem is name : slice 0, name.bytes - extension.bytes - 1
+    state target is place : files.slash name
+    state rank is 1
+    while root : files.slash target : isTaken taken
+        rank becomes rank + 1
+        target becomes place : files.slash "{stem} ({rank}).{extension}"
+    end
+    give target
+end
+
+root text : plan rules map of text, text gives outcome of Plan, Trouble
+    names is root : files.list most_names
+        : failAs (reason gives unreadable_place "lecture de {root} impossible : {reason}")
+        : try
+    state plan is Plan at moves = [], left = []
+    state taken is set of text
+    each name in names
+        is_file is (root : files.slash name : files.kind) = file
+        inspect (rules : get (name : files.extension : lower))
+            case some place
+                when is_file and not (name : starts ".")
+                    kind is root : files.slash place : files.kind
+                    when kind != absent and kind != folder
+                        give fail (refused "{place} existe déjà et n'est pas un dossier")
+                    end
+                    target is root : freeTarget place, name, taken
+                    taken : add (root : files.slash target : lower)
+                    plan.moves : add (Move at name = name, target = target, failure = none)
+                else
+                    plan.left : add name
+                end
+            case none
+                plan.left : add name
+        end
+    end
+    give ok plan
+end
+
+// --- Appliquer ---
+
+root text : moveOne move Move gives outcome of text, text
+    place is move.target : before "/" : otherwise ""
+    root : files.slash place : files.createFolder : try : ignore
+    give root : files.slash move.name : files.moveTo (root : files.slash move.target)
+end
+
+// --- Présenter ---
+
+plan Plan : report applied bool gives list of text
+    state lines list of list of text is [["Fichier", "Destination"]]
+    each move in plan.moves
+        lines : add [move.name, (move.failure : asFailure move.target)]
+    end
+    failed is plan.moves : count (move gives move.failure != none)
+    done is plan.moves.length - failed
+    verdict is "{done} déplacés, {failed} échecs, {plan.left.length} laissés." when applied
+        else "{done} à déplacer, {plan.left.length} laissés. Rien n'a changé, --appliquer le fait."
+    give (lines : tables.aligned [0, 1]) + ["", verdict]
+end
+
+failure maybe of text : asFailure target text gives text
+    inspect failure
+        case some reason
+            give "échec, {reason}"
+        case none
+            give target
+    end
+end
+
+plan Plan : exported applied bool gives json.Json
+    moves is plan.moves : map (move gives object [
+        ("de" : json.member (string move.name)),
+        ("vers" : json.member (string move.target)),
+        ("echec" : json.member (null when move.failure = none else (string (move.failure : otherwise ""))))])
+    left is plan.left : map (name gives string name)
+    give object [
+        ("applique" : json.member (flag applied)),
+        ("deplacements" : json.member (array moves)),
+        ("laisses" : json.member (array left))]
+end
+
+arguments list of text : answered gives outcome of bool, Trouble
+    asked is arguments : options.read ["regles"], ["appliquer", "json"] : failAs (reason gives refused reason) : try
+    when asked.values.length != 1
+        give fail (refused "donner un seul dossier à ranger")
+    end
+    folder is asked.values[0]
+    applied is asked.flags : has "appliquer"
+    state rules is : usualRules
+    inspect (asked.named : get "regles")
+        case some path
+            rules becomes path : loadRules : try
+        case none
+    end
+    state plan is folder : plan rules : try
+    when applied
+        each state move in plan.moves
+            inspect (folder : moveOne move)
+                case fail reason
+                    move.failure becomes some reason
+                case ok _
+            end
+        end
+    end
+    when asked.flags : has "json"
+        plan : exported applied : json.indented 2 : console.write
+        "" : show
+    else
+        each line in (plan : report applied)
+            line : show
+        end
+    end
+    give ok (plan.moves : all (move gives move.failure = none))
+end
+
+inspect ((: program.arguments) : answered)
+    case ok is_done
+        (0 when is_done else 1) : program.exit
+    case fail trouble
+        inspect trouble
+            case refused reason
+                reason : warn
+                2 : program.exit
+            case unreadable_place reason
+                reason : warn
+                3 : program.exit
+        end
+end

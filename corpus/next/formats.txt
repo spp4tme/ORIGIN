@@ -1,0 +1,261 @@
+=== csv-lire | Séparateur, guillemets, lignes vides et fins de ligne
+nova next
+bring nova.csv
+
+source is "a;b\r\n\"x;y\";\"dit \"\"oui\"\"\"\n\n\"sur\ndeux\";\n;"
+inspect (source : csv.records ";")
+    case ok records
+        each record in records
+            "{record.line} {record.fields}" : show
+        end
+    case fail mistake
+        mistake.reason : show
+end
+"a,b" : csv.records "," : show
+"" : csv.records "," : show
+--- sortie
+1 ["a", "b"]
+2 ["x;y", "dit \"oui\""]
+3 []
+5 ["sur\ndeux", ""]
+6 ["", ""]
+ok [(Record at line = 1, fields = ["a", "b"])]
+ok []
+=== csv-fautes | La ligne de la faute, et sa raison
+nova next
+bring nova.csv
+
+"a;b\n\"x\"y;c" : csv.records ";" : show
+"a;b\n\"jamais\nfermé" : csv.records ";" : show
+"a" : csv.records "" : show
+"a" : csv.records ";;" : show
+--- sortie
+fail (Mistake at line = 2, reason = "texte après un guillemet fermé")
+fail (Mistake at line = 3, reason = "guillemet ouvert ligne 2 et jamais fermé")
+fail (Mistake at line = 0, reason = "séparateur incorrect")
+fail (Mistake at line = 0, reason = "séparateur incorrect")
+=== csv-ecrire | Ce qui est écrit se relit
+nova next
+bring nova.csv
+
+fields is ["simple", "a;b", "dit \"non\"", "", "deux\nlignes", " bords "]
+line is fields : csv.line ";"
+line : show
+inspect (line : csv.records ";")
+    case ok records
+        records[0].fields = fields : show
+    case fail _
+        "illisible" : show
+end
+--- sortie
+simple;"a;b";"dit ""non""";;"deux·lignes"; bords 
+true
+=== json-ecrire | Compact, présenté, et en ASCII
+nova next
+bring nova.json
+
+tree is object [
+    ("nom" : json.member (string "Été \"x\"\n\\ \u{1} 😀")),
+    ("vide" : json.member (array [])),
+    ("rien" : json.member (object [])),
+    ("nombres" : json.member (array [whole (-3), number 2.5, number 1e300, null, flag true])),
+    ("fini" : json.member (number (1.0 / 0.0)))]
+tree : json.written : show
+tree : json.written : json.inAscii : show
+((object [("a" : json.member (array [whole 1, (object [("b" : json.member null)])]))]) : json.indented 2) + "\n" : console.write
+--- sortie
+{"nom":"Été \"x\"\n\\ \u0001 😀","vide":[],"rien":{},"nombres":[-3,2.5,1e300,null,true],"fini":null}
+{"nom":"\u00c9t\u00e9 \"x\"\n\\ \u0001 \ud83d\ude00","vide":[],"rien":{},"nombres":[-3,2.5,1e300,null,true],"fini":null}
+{
+  "a": [
+    1,
+    {
+      "b": null
+    }
+  ]
+}
+=== json-lire | Toutes les formes, et les consultations
+nova next
+bring nova.json
+
+read text : tree gives json.Json
+    give read : json.parsed : otherwise null
+end
+
+tree is " \{ \"a\" : [1, -0, 2.50, 1e2, true, null], \"é\\u00e9\\ud83d\\ude00\" : \"\\n\\/\", \"a\" : 7 \} " : tree
+tree : json.written : show
+tree : json.get "a" : show
+tree : json.get "absent" : show
+(tree : json.get "a" : otherwise null) : json.asInt : show
+whole 3 : json.asReal : show
+whole 3 : json.asText : show
+flag false : json.asFlag : show
+"9223372036854775807" : tree : show
+"9223372036854775808" : tree : show
+"\"\"" : tree : show
+--- sortie
+{"a":[1,0,2.5,100.0,true,null],"éé😀":"\n/","a":7}
+some (whole 7)
+none
+some 7
+some 3.0
+none
+some false
+whole 9223372036854775807
+number 9.223372036854776e18
+string ""
+=== json-fautes | Ligne, colonne et raison de la première faute
+nova next
+bring nova.json
+
+source text : place gives text
+    inspect (source : json.parsed)
+        case ok tree
+            give tree : json.written
+        case fail mistake
+            give "{mistake.line}:{mistake.column}"
+    end
+end
+
+each source in ["", "[1,]", "[1 2]", "\{\"a\" 1\}", "\{a:1\}", "01", "1.", "-", "\"a", "\"\t\"", "\"\\x\"", "nul", "[1]\n\n  x", "\"\\ud800\"", "[\"é\", +1]"]
+    source : place : show
+end
+deep is ("[" : repeat 300) + ("]" : repeat 300)
+deep : place : show
+--- sortie
+1:1
+1:4
+1:4
+1:6
+1:2
+1:1
+1:3
+1:1
+1:3
+1:2
+1:2
+1:1
+3:3
+1:2
+1:7
+1:201
+=== options-lire | Valeurs, options nommées, et séparation
+nova next
+bring nova.options
+
+given list of text : asked gives nothing
+    given : options.read ["export", "niveau"], ["json"] : show
+end
+
+["a", "--json", "--export", "x y", "--niveau=3=4", "-", "-b"] : asked
+["--", "--json", "--"] : asked
+["--export", "--json"] : asked
+["--export="] : asked
+[] : asked
+["--export"] : asked
+["--niveau="] : asked
+["--json=oui"] : asked
+["--rouge"] : asked
+["--json", "--json"] : asked
+["--export=a", "--export", "b"] : asked
+--- sortie
+ok (Options at values = ["a", "-", "-b"], named = map ["export" = "x y", "niveau" = "3=4"], flags = set ["json"])
+ok (Options at values = ["--json", "--"], named = map [], flags = set [])
+ok (Options at values = [], named = map ["export" = "--json"], flags = set [])
+ok (Options at values = [], named = map ["export" = ""], flags = set [])
+ok (Options at values = [], named = map [], flags = set [])
+fail "l'option --export attend une valeur"
+ok (Options at values = [], named = map ["niveau" = ""], flags = set [])
+fail "l'option --json n'attend pas de valeur"
+fail "option --rouge inconnue"
+fail "option --json donnée deux fois"
+fail "option --export donnée deux fois"
+=== tables-aligner | Des colonnes à gauche, les autres à droite
+nova next
+bring nova.tables
+
+lines is [["Nom", "Prix"], ["Été", "5"], ["Œuvre longue", "1200"], ["Sans prix"]]
+each line in (lines : tables.aligned [0])
+    "[{line}]" : show
+end
+(list of list of text) : tables.aligned [0] : show
+--- sortie
+[Nom           Prix]
+[Été              5]
+[Œuvre longue  1200]
+[Sans prix]
+[]
+=== raison-changee | Un échec dit ce que le programme essayait de faire
+nova next
+
+written text : port gives outcome of int, text
+    value is written : decimal : orFail "illisible" : failAs (reason gives "port {written} : {reason}") : try
+    when value < 1 or value > 65535
+        give fail "port {value} : hors limites"
+    end
+    give ok value
+end
+
+"80" : port : show
+"x" : port : show
+"0" : port : failAs (reason gives reason.chars) : show
+--- sortie
+ok 80
+fail "port x : illisible"
+fail 21
+=== cas-et-moins | Un cas suivi d'un moins : la soustraction se refuse clairement
+nova next
+bring nova.json
+
+value json.Json is whole -3
+count is 5
+count -3 : show
+whole (-3) : json.written : show
+--- erreurs
+N405 4:26
+=== texte-affichable | Ce qui commanderait le terminal ne passe pas
+nova next
+
+each one in ["", "Été 日本", "a\tb", "a\nb", "\u{1b}[31m", "\u{7f}", "a\u{202e}b", "\u{2028}"]
+    one : isPrintable : show
+end
+--- sortie
+true
+true
+false
+false
+false
+false
+false
+false
+=== choix-sur-deux-lignes | else peut commencer la ligne suivante d'une valeur au choix
+nova next
+
+n int : describe gives text
+    give "petit" when n < 10
+        else "grand"
+end
+
+5 : describe : show
+50 : describe : show
+size is 1 when false
+    else 2 when false
+    else 3
+size : show
+when size = 3
+    "bloc" : show
+else
+    "jamais" : show
+end
+--- sortie
+petit
+grand
+3
+bloc
+=== choix-sans-suite | Sans else, la faute reste sur sa ligne
+nova next
+
+a is 1 when true
+b is 2
+--- erreurs
+N302 3:17

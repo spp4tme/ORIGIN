@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use super::{Checker, Signature, TypeNames, plural};
-use crate::diagnostic::Code;
+use crate::diagnostic::{Code, Diagnostic};
 use crate::next::syntax::{self, Place, StatementKind, Unit, Word};
 use crate::next::typed::{self, Case, Each, Inspect, Kind, Local, Pattern, Role, Rule, Statement};
 use crate::next::types::{self, Ty};
@@ -437,9 +437,14 @@ impl<'u> Checker<'u> {
         let mut covered = vec![false; variants.len()];
         let mut values: Vec<(typed::Expression, typed::Expression)> = Vec::new();
         let mut continues = false;
-        for case in cases {
+        for (case, pattern) in cases
+            .iter()
+            .flat_map(|case| case.patterns.iter().map(move |pattern| (case, pattern)))
+        {
+            let known_errors = self.errors.len();
+            self.same_names(&case.patterns[0], pattern);
             let visible = body.names.len();
-            let pattern = match &case.pattern {
+            let pattern = match pattern {
                 syntax::Pattern::Variant { name, names } if is_choice == Some(true) => {
                     self.variant_pattern(body, subject.ty, &variants, &mut covered, name, names)
                 }
@@ -449,8 +454,10 @@ impl<'u> Checker<'u> {
                     Some(Pattern::Values(known))
                 }
             };
+            // Un bloc que plusieurs cas partagent est contrôlé avec le type de chacun.
             let (block, goes_on) = self.block(body, &case.body);
             body.names.truncate(visible);
+            self.forget_repeated(known_errors);
             continues |= goes_on;
             checked.extend(pattern.map(|pattern| Case {
                 pattern,
@@ -504,6 +511,48 @@ impl<'u> Checker<'u> {
             otherwise,
         };
         (inspect, continues)
+    }
+
+    /// Des cas réunis par `or` nomment les mêmes valeurs : leur bloc est le même.
+    fn same_names(&mut self, first: &syntax::Pattern, pattern: &syntax::Pattern) {
+        let names_of = |pattern: &syntax::Pattern| match pattern {
+            syntax::Pattern::Variant { names, .. } => {
+                let names = names.iter().flatten();
+                let mut names: Vec<_> = names.map(|name| name.text.clone()).collect();
+                names.sort();
+                names
+            }
+            syntax::Pattern::Values(_) => Vec::new(),
+        };
+        let expected = names_of(first);
+        if names_of(pattern) == expected {
+            return;
+        }
+        if let syntax::Pattern::Variant { name, .. } = pattern {
+            let message = format!("« {} » ne nomme pas les mêmes valeurs", name.text);
+            let help = match expected.len() {
+                0 => "le premier cas de cette ligne ne nomme rien : employez « _ »".to_string(),
+                _ => format!(
+                    "le premier cas de cette ligne nomme : {}",
+                    expected.join(", ")
+                ),
+            };
+            self.fail_with(name.place, Code::UnknownName, message, &help);
+        }
+    }
+
+    /// Retire les fautes déjà notées au même endroit, depuis ce rang.
+    fn forget_repeated(&mut self, start: usize) {
+        let mut rank = start;
+        while rank < self.errors.len() {
+            let one = &self.errors[rank];
+            let is_same =
+                |known: &Diagnostic| known.position == one.position && known.message == one.message;
+            match self.errors[..rank].iter().any(is_same) {
+                true => drop(self.errors.remove(rank)),
+                false => rank += 1,
+            }
+        }
     }
 
     fn variant_pattern(

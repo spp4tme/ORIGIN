@@ -755,3 +755,13 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - `py -3 outils/next.py` : 169 cas, 0 écart. `py -3 outils/natif.py` : 103 programmes, 0 écart. Le serveur `examples/next/echo.nova` passe dans le banc un scénario de cinq connexions : trame coupée à chaque octet, trames réunies, longueur interdite, message coupé, en-tête coupé, message de 4 096 octets.
 - Deux défauts trouvés et corrigés : une variable et une règle de même nom et de même rang se confondaient dans le Rust produit, une faute dans un module du langage montrait une ligne que le programme n'a pas.
 - NON TESTÉ : `host.rs` lui-même, que ce PC ne peut pas exécuter. Ses tests et les cas du corpus avec de vrais fichiers et de vraies connexions attendent GitHub.
+
+### 2026-12-28 | S03 | GEN2-03 et GEN2-04 validés, trois applications
+
+- [Exécution n°5](https://github.com/spp4tme/ORIGIN/actions/runs/52305613159), commit `c7aec72` : RÉUSSIE sous Windows et Linux. Tests Rust de `host.rs`, 169 cas avec de vrais fichiers et de vraies connexions, 103 programmes natifs, 0 écart. Un exécutable construit une fois, seul dans un dossier neuf, répond à deux entrées et refuse la troisième. GEN2-03 et GEN2-04 passent à `VALIDE`.
+- `examples/next/analyse.nova` (journaux, filtre, JSON), `maintenance.nova` (le simulateur existant, de la lecture du CSV à l'export) et `classer.nova` (rangement d'un dossier, aperçu par défaut). Modules `nova.csv`, `nova.json`, `nova.options` et `nova.tables`, écrits en NOVA.
+- `py -3 outils/applications.py` : 115 essais créés après la compilation, comparés à un témoin Python. Pour la maintenance, ce témoin est le programme d'origine. Interpréteur et natif : 0 écart, graines 1 et 7. Lire dix fois plus de lignes demande la même mémoire, 65 704 octets.
+- Ajouts au langage que ces programmes demandaient : `case broken reason or unreadable reason`, listes, formes et cas constants, `else` au début de la ligne suivante, `failAs`, `isPrintable`, `files.create`, `files.isSame`. Une lecture qui échoue donne `unreadable`, distinct d'une ligne illisible.
+- Défauts trouvés par les attentes écrites à la main et corrigés : ligne d'un guillemet CSV jamais fermé, colonne de trois fautes JSON, message obscur pour `whole -3`.
+- `py -3 outils/next.py` : 186 cas, 0 écart. `py -3 outils/natif.py` : 116 programmes, 0 écart. `py -3 outils/historique.py` : 622 programmes, 0 écart.
+- NON TESTÉ : ces applications avec de vrais fichiers. L'étape « Applications » de `genesis.yml` le fait, avec une graine différente à chaque exécution.

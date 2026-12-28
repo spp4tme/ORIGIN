@@ -1,0 +1,54 @@
+nova next
+
+// Arguments d'une commande. Une option s'écrit « --nom », suivie de sa valeur si elle en attend une :
+// « --export plan.json » ou « --export=plan.json ». Après « -- », plus rien n'est une option.
+
+shape Options
+    values list of text
+    named map of text, text
+    flags set of text
+end
+
+// Range des arguments. named donne les options suivies d'une valeur, flags les autres.
+arguments list of text : read named list of text, flags list of text gives outcome of Options, text
+    state found is Options at values = [], named = map of text, text, flags = set of text
+    state waiting is ""
+    state is_over is false
+    each argument in arguments
+        when waiting != ""
+            found.named[waiting] becomes argument
+            waiting becomes ""
+        else when is_over or not (argument : starts "--")
+            found.values : add argument
+        else when argument = "--"
+            is_over becomes true
+        else
+            written is argument : slice 2, argument.bytes
+            name is written : before "=" : otherwise written
+            when (found.named : has name) or (found.flags : has name)
+                give fail "option --{name} donnée deux fois"
+            end
+            is_named is named : contains name
+            when not is_named and not (flags : contains name)
+                give fail "option --{name} inconnue"
+            end
+            inspect (written : after "=")
+                case some value
+                    when not is_named
+                        give fail "l'option --{name} n'attend pas de valeur"
+                    end
+                    found.named[name] becomes value
+                case none
+                    when is_named
+                        waiting becomes name
+                    else
+                        found.flags : add name
+                    end
+            end
+        end
+    end
+    when waiting != ""
+        give fail "l'option --{waiting} attend une valeur"
+    end
+    give ok found
+end

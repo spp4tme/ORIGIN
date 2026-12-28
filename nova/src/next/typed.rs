@@ -16,6 +16,8 @@ pub struct Program {
     /// Chemin de chaque fichier dans la racine, le fichier principal en premier.
     pub(crate) files: Vec<String>,
     pub(crate) rules: Vec<Rule>,
+    /// Constantes qui ne tiennent pas dans un nombre ou un texte : listes, formes et cas.
+    pub(crate) constants: Vec<Expression>,
     /// Instructions du fichier principal.
     pub(crate) script: Rule,
 }
@@ -148,6 +150,8 @@ pub(crate) enum Kind {
     Real(f64),
     Boolean(bool),
     Text(Rc<str>),
+    /// Rang d'une constante du programme.
+    Constant(usize),
     Local(usize),
     Field(Box<Expression>, usize),
     Index(Box<Expression>, Box<Expression>),
@@ -225,6 +229,7 @@ impl Expression {
             | Kind::Real(_)
             | Kind::Boolean(_)
             | Kind::Text(_)
+            | Kind::Constant(_)
             | Kind::Local(_)
             | Kind::Empty
             | Kind::Rule(_)

@@ -1,0 +1,505 @@
+nova next
+
+// Données au format JSON, RFC 8259. Un entier qui tient sur 64 bits reste un entier. Les membres
+// d'un objet gardent leur ordre.
+
+constant deepest is 200
+
+choice Json
+    null
+    flag value bool
+    whole value int
+    number value real
+    string value text
+    array items list of Json
+    object members list of Member
+end
+
+shape Member
+    name text
+    value Json
+end
+
+// Première chose qui empêche de lire un texte.
+shape Mistake
+    line int
+    column int
+    reason text
+end
+
+// --- Écrire ---
+
+name text : member value Json gives Member
+    give Member at name = name, value = value
+end
+
+// Sur une seule ligne, sans espace.
+value Json : written gives text
+    state target is ""
+    target : append value, -1, 0
+    give target
+end
+
+// Un membre ou une valeur par ligne, décalés de tant d'espaces à chaque niveau.
+value Json : indented width int gives text
+    state target is ""
+    target : append value, width, 0
+    give target
+end
+
+// Le même texte JSON en ASCII : « é » y devient « \u00e9 ».
+written text : inAscii gives text
+    state target is ""
+    each one in (written : characters)
+        when one.bytes = 1
+            target becomes target + one
+        else
+            each code in (one : codes)
+                // Au-delà de 16 bits, un signe s'écrit en deux moitiés.
+                when code < 65536
+                    target becomes target + (code : unit)
+                else
+                    rest is code - 65536
+                    target becomes target + (55296 + rest / 1024 : unit) + (56320 + rest % 1024 : unit)
+                end
+            end
+        end
+    end
+    give target
+end
+
+code int : unit gives text
+    digits is "0123456789abcdef" : characters
+    state written is "\\u"
+    each divisor in [4096, 256, 16, 1]
+        written becomes written + digits[code / divisor % 16]
+    end
+    give written
+end
+
+state target text : append value Json, width int, level int gives nothing
+    inspect value
+        case null
+            target becomes target + "null"
+        case flag given
+            target becomes target + (given : text)
+        case whole given
+            target becomes target + (given : text)
+        case number given
+            // JSON n'a pas d'écriture pour l'infini.
+            target becomes target + ((given : text) when (given : isFinite) else "null")
+        case string given
+            target : appendQuoted given
+        case array items
+            when items.length = 0
+                target becomes target + "[]"
+                give
+            end
+            target becomes target + "["
+            each item, rank in items
+                target becomes target + ("," when rank > 0 else "") + (width : newLine level + 1)
+                target : append item, width, level + 1
+            end
+            target becomes target + (width : newLine level) + "]"
+        case object members
+            when members.length = 0
+                target becomes target + "\{\}"
+                give
+            end
+            target becomes target + "\{"
+            each one, rank in members
+                target becomes target + ("," when rank > 0 else "") + (width : newLine level + 1)
+                target : appendQuoted one.name
+                target becomes target + (":" when width < 0 else ": ")
+                target : append one.value, width, level + 1
+            end
+            target becomes target + (width : newLine level) + "\}"
+    end
+end
+
+width int : newLine level int gives text
+    give "" when width < 0 else "\n" + (" " : repeat width * level)
+end
+
+state target text : appendQuoted value text gives nothing
+    target becomes target + "\""
+    content is value : utf8
+    state start is 0
+    each one, rank in content
+        when one < 32 or one = 34 or one = 92
+            target becomes target + (value : slice start, rank) + (one : escaped)
+            start becomes rank + 1
+        end
+    end
+    target becomes target + (value : slice start, content.length) + "\""
+end
+
+one byte : escaped gives text
+    inspect one
+        case 34
+            give "\\\""
+        case 92
+            give "\\\\"
+        case 10
+            give "\\n"
+        case 13
+            give "\\r"
+        case 9
+            give "\\t"
+        else
+            give (one : int) : unit
+    end
+end
+
+// --- Consulter ---
+
+// Membre d'un objet. S'il est écrit plusieurs fois, le dernier compte.
+value Json : get name text gives maybe of Json
+    inspect value
+        case object members
+            state found maybe of Json is none
+            each one in members
+                when one.name = name
+                    found becomes some one.value
+                end
+            end
+            give found
+        else
+            give none
+    end
+end
+
+value Json : asText gives maybe of text
+    inspect value
+        case string given
+            give some given
+        else
+            give none
+    end
+end
+
+value Json : asInt gives maybe of int
+    inspect value
+        case whole given
+            give some given
+        else
+            give none
+    end
+end
+
+value Json : asReal gives maybe of real
+    inspect value
+        case whole given
+            give some (given : real)
+        case number given
+            give some given
+        else
+            give none
+    end
+end
+
+value Json : asFlag gives maybe of bool
+    inspect value
+        case flag given
+            give some given
+        else
+            give none
+    end
+end
+
+value Json : asList gives maybe of list of Json
+    inspect value
+        case array items
+            give some items
+        else
+            give none
+    end
+end
+
+// --- Lire ---
+
+shape Reader
+    source text
+    content list of byte
+    rank int
+end
+
+source text : parsed gives outcome of Json, Mistake
+    state reader is Reader at source = source, content = (source : utf8), rank = 0
+    inspect (reader : whole)
+        case ok value
+            give ok value
+        case fail reason
+            before is source : utf8 : slice 0, reader.rank
+            state line is 1
+            state start is 0
+            each one, rank in before
+                when one = 10
+                    line becomes line + 1
+                    start becomes rank + 1
+                end
+            end
+            // Un caractère compte pour une colonne, quel que soit son nombre d'octets.
+            column is before : slice start, before.length : count (one gives one < 128 or one > 191)
+            give fail (Mistake at line = line, column = column + 1, reason = reason)
+    end
+end
+
+state reader Reader : whole gives outcome of Json, text
+    value is reader : value 0 : try
+    reader : skipSpaces
+    when reader.rank < reader.content.length
+        give fail "texte après la fin des données"
+    end
+    give ok value
+end
+
+state reader Reader : skipSpaces gives nothing
+    while reader.rank < reader.content.length
+        one is reader.content[reader.rank]
+        when one != 32 and one != 10 and one != 13 and one != 9
+            stop
+        end
+        reader.rank becomes reader.rank + 1
+    end
+end
+
+// Prochain signe utile, sans avancer. Zéro à la fin du texte.
+state reader Reader : seen gives byte
+    reader : skipSpaces
+    give reader.content[reader.rank] when reader.rank < reader.content.length else 0
+end
+
+state reader Reader : value level int gives outcome of Json, text
+    one is reader : seen
+    when level = deepest and (one = 123 or one = 91)
+        give fail "plus de {deepest} niveaux"
+    end
+    inspect one
+        case 123
+            give reader : members level
+        case 91
+            give reader : items level
+        case 34
+            given is reader : quoted : try
+            give ok (string given)
+        case 116
+            give reader : word "true", (flag true)
+        case 102
+            give reader : word "false", (flag false)
+        case 110
+            give reader : word "null", null
+        case 0
+            give fail "valeur attendue"
+        else
+            give reader : figure
+    end
+end
+
+state reader Reader : word expected text, value Json gives outcome of Json, text
+    end_of_word is reader.rank + expected.bytes
+    is_whole is end_of_word <= reader.content.length
+    when not is_whole or not ((reader.content : slice reader.rank, end_of_word) = (expected : utf8))
+        give fail "valeur attendue"
+    end
+    reader.rank becomes end_of_word
+    give ok value
+end
+
+state reader Reader : items level int gives outcome of Json, text
+    reader.rank becomes reader.rank + 1
+    state items list of Json is []
+    when (reader : seen) = 93
+        reader.rank becomes reader.rank + 1
+        give ok (array items)
+    end
+    while true
+        items : add (reader : value level + 1 : try)
+        one is reader : seen
+        when one != 44 and one != 93
+            give fail "« , » ou « ] » attendu"
+        end
+        reader.rank becomes reader.rank + 1
+        when one = 93
+            give ok (array items)
+        end
+    end
+end
+
+state reader Reader : members level int gives outcome of Json, text
+    reader.rank becomes reader.rank + 1
+    state members list of Member is []
+    when (reader : seen) = 125
+        reader.rank becomes reader.rank + 1
+        give ok (object members)
+    end
+    while true
+        when (reader : seen) != 34
+            give fail "nom entre guillemets attendu"
+        end
+        name is reader : quoted : try
+        when (reader : seen) != 58
+            give fail "« : » attendu"
+        end
+        reader.rank becomes reader.rank + 1
+        value is reader : value level + 1 : try
+        members : add (Member at name = name, value = value)
+        one is reader : seen
+        when one != 44 and one != 125
+            give fail "« , » ou « \} » attendu"
+        end
+        reader.rank becomes reader.rank + 1
+        when one = 125
+            give ok (object members)
+        end
+    end
+end
+
+// Texte entre guillemets.
+state reader Reader : quoted gives outcome of text, text
+    reader.rank becomes reader.rank + 1
+    state value is ""
+    state start is reader.rank
+    while reader.rank < reader.content.length
+        one is reader.content[reader.rank]
+        when one = 34
+            value becomes value + (reader.source : slice start, reader.rank)
+            reader.rank becomes reader.rank + 1
+            give ok value
+        end
+        when one < 32
+            give fail "un signe de commande doit être écrit avec « \\ »"
+        end
+        when one = 92
+            value becomes value + (reader.source : slice start, reader.rank)
+            value becomes value + (reader : escape : try)
+            start becomes reader.rank
+        else
+            reader.rank becomes reader.rank + 1
+        end
+    end
+    give fail "guillemet jamais fermé"
+end
+
+// Ce que veut dire un signe annoncé par une barre oblique inverse.
+state reader Reader : escape gives outcome of text, text
+    start is reader.rank
+    when reader.rank + 1 >= reader.content.length
+        give fail "guillemet jamais fermé"
+    end
+    one is reader.content[reader.rank + 1]
+    known is "\"\\/bfnrt" : utf8 : find one
+    inspect known
+        case some rank
+            reader.rank becomes reader.rank + 2
+            meant is ["\"", "\\", "/", "\u{8}", "\u{c}", "\n", "\r", "\t"]
+            give ok meant[rank]
+        case none
+            when one != 117
+                give fail "signe inconnu après « \\ »"
+            end
+    end
+    state code is reader : unit : try
+    // Au-delà de 65535, un caractère s'écrit en deux moitiés.
+    when code >= 55296 and code < 56320
+        is_followed is (reader : sees 0, 92) and (reader : sees 1, 117)
+        low is (reader : unit : try) when is_followed else 0
+        code becomes (65536 + (code - 55296) * 1024 + low - 56320) when low >= 56320 and low <= 57343
+            else code
+    end
+    inspect ([code] : decodeCodes)
+        case some written
+            give ok written
+        case none
+            reader.rank becomes start
+            give fail "moitié de caractère sans l'autre"
+    end
+end
+
+reader Reader : sees distance int, wanted byte gives bool
+    place is reader.rank + distance
+    give place < reader.content.length and reader.content[place] = wanted
+end
+
+// Quatre chiffres hexadécimaux, après « \u ».
+state reader Reader : unit gives outcome of int, text
+    state code is 0
+    each distance in 2 to 5
+        when reader.rank + distance >= reader.content.length
+            give fail "quatre chiffres hexadécimaux attendus"
+        end
+        digit is reader.content[reader.rank + distance] : digit : orFail "quatre chiffres hexadécimaux attendus" : try
+        code becomes code * 16 + digit
+    end
+    reader.rank becomes reader.rank + 6
+    give ok code
+end
+
+one byte : digit gives maybe of int
+    code is one : int
+    when code >= 48 and code <= 57
+        give some code - 48
+    end
+    lower is code : bitOr 32
+    give some lower - 87 when lower >= 97 and lower <= 102 else none
+end
+
+state reader Reader : figure gives outcome of Json, text
+    start is reader.rank
+    when reader : sees 0, 45
+        reader.rank becomes reader.rank + 1
+    end
+    first is reader.rank
+    reader : skipDigits
+    when reader.rank = first
+        reader.rank becomes start
+        give fail "valeur attendue"
+    end
+    when reader.content[first] = 48 and reader.rank > first + 1
+        reader.rank becomes first
+        give fail "zéro inutile au début d'un nombre"
+    end
+    state is_whole is true
+    when reader : sees 0, 46
+        is_whole becomes false
+        reader.rank becomes reader.rank + 1
+        point is reader.rank
+        reader : skipDigits
+        when reader.rank = point
+            give fail "chiffre attendu après le point"
+        end
+    end
+    when (reader : sees 0, 101) or (reader : sees 0, 69)
+        is_whole becomes false
+        reader.rank becomes reader.rank + 1
+        when (reader : sees 0, 43) or (reader : sees 0, 45)
+            reader.rank becomes reader.rank + 1
+        end
+        exponent is reader.rank
+        reader : skipDigits
+        when reader.rank = exponent
+            give fail "chiffre attendu dans l'exposant"
+        end
+    end
+    written is reader.source : slice start, reader.rank
+    when is_whole
+        inspect (written : decimal)
+            case number value
+                give ok (whole value)
+            case invalid
+                // Il ne tient pas sur 64 bits : c'est un réel.
+        end
+    end
+    inspect (written : lower : decimalReal)
+        case number value
+            give ok (number value)
+        case invalid
+            give fail "nombre trop grand"
+    end
+end
+
+state reader Reader : skipDigits gives nothing
+    while reader.rank < reader.content.length and reader.content[reader.rank] >= 48 and reader.content[reader.rank] <= 57
+        reader.rank becomes reader.rank + 1
+    end
+end

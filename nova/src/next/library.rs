@@ -10,11 +10,15 @@ pub(crate) const SOURCE: &str = include_str!("library.nova");
 pub(crate) const FOLDER: &str = "nova/";
 
 /// Ces modules, écrits en NOVA.
-const MODULES: [(&str, &str); 4] = [
+const MODULES: [(&str, &str); 8] = [
     ("bytes", include_str!("modules/bytes.nova")),
+    ("csv", include_str!("modules/csv.nova")),
     ("files", include_str!("modules/files.nova")),
     ("frames", include_str!("modules/frames.nova")),
+    ("json", include_str!("modules/json.nova")),
     ("net", include_str!("modules/net.nova")),
+    ("options", include_str!("modules/options.nova")),
+    ("tables", include_str!("modules/tables.nova")),
 ];
 
 /// Source du module que désigne ce chemin, ou le nom de ceux qui existent.
@@ -87,6 +91,7 @@ library! {
         Starts "whole text : starts part text gives bool"
         Ends "whole text : ends part text gives bool"
         ContainsText "whole text : contains part text gives bool"
+        IsPrintable "whole text : isPrintable gives bool"
         FindText "whole text : find part text gives maybe of int"
         Before "whole text : before part text gives maybe of text"
         After "whole text : after part text gives maybe of text"
@@ -95,6 +100,7 @@ library! {
         SliceText "whole text : slice start int, limit int gives text"
         Characters "whole text : characters gives list of text"
         Codes "whole text : codes gives list of int"
+        DecodeCodes "content list of int : decodeCodes gives maybe of text"
         Decimal "whole text : decimal gives reading of int"
         DecimalReal "whole text : decimalReal gives reading of real"
         Utf8 "whole text : utf8 gives list of byte"
@@ -164,10 +170,11 @@ library! {
     }
     "host" {
         FileKind "path text : fileKind gives int"
+        FileSame "path text : fileSame other text gives bool"
         FileSize "path text : fileSize gives outcome of int, text"
         FileRead "path text : fileRead limit int gives outcome of list of byte, text"
         FileRows "path text : fileRows limit int gives stream of row"
-        FileWrite "path text : fileWrite content list of byte, added bool gives outcome of int, text"
+        FileWrite "path text : fileWrite content list of byte, mode int gives outcome of int, text"
         FileMove "path text : fileMove target text gives outcome of int, text"
         FileRemove "path text : fileRemove gives outcome of int, text"
         FolderList "path text : folderList limit int gives outcome of list of text, text"

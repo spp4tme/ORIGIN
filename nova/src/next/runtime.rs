@@ -312,6 +312,12 @@ pub fn replace(text: &str, part: &str, other: &str) -> String {
     }
 }
 
+/// Texte fait de ces points de code, s'ils désignent tous un caractère.
+pub fn from_codes(codes: impl Iterator<Item = i64>) -> Option<String> {
+    let characters = codes.map(|code| u32::try_from(code).ok().and_then(char::from_u32));
+    characters.collect()
+}
+
 /// Texte sans les espaces, tabulations et fins de ligne qui l'entourent.
 pub fn trim(text: &str) -> &str {
     text.trim_matches([' ', '\t', '\r', '\n'])
@@ -352,6 +358,11 @@ pub fn is_hidden(c: char) -> bool {
     c.is_control() || matches!(c, '\u{2028}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
+/// Vrai si ce texte s'affiche tel quel, sur une seule ligne et sans rien commander au terminal.
+pub fn is_printable(text: &str) -> bool {
+    is_plain(text.as_bytes()) || !text.chars().any(is_hidden)
+}
+
 /// Vrai si chaque octet est un signe ASCII visible ou un espace. Huit à la fois.
 fn is_plain(bytes: &[u8]) -> bool {
     const LOW: u64 = 0x0101_0101_0101_0101;
@@ -376,7 +387,7 @@ fn is_plain(bytes: &[u8]) -> bool {
 /// un point.
 pub fn write_line(text: &str, target: &mut Vec<u8>) {
     // Les octets de texte ordinaire sont copiés d'un bloc.
-    if is_plain(text.as_bytes()) || !text.chars().any(is_hidden) {
+    if is_printable(text) {
         target.extend_from_slice(text.as_bytes());
     } else {
         let mut buffer = [0; 4];
@@ -390,25 +401,41 @@ pub fn write_line(text: &str, target: &mut Vec<u8>) {
 
 // --- Lecture par lignes ---
 
+/// Raison d'un échec du système, en peu de mots.
+pub fn reason(error: &io::Error) -> String {
+    use io::ErrorKind::*;
+    let known = match error.kind() {
+        NotFound => "introuvable",
+        PermissionDenied => "accès refusé",
+        AlreadyExists => "existe déjà",
+        NotADirectory => "n'est pas un dossier",
+        IsADirectory => "est un dossier",
+        DirectoryNotEmpty => "n'est pas vide",
+        StorageFull => "plus de place",
+        ReadOnlyFilesystem => "en lecture seule",
+        InvalidInput => "nom incorrect",
+        ConnectionRefused => "connexion refusée",
+        ConnectionReset | ConnectionAborted | BrokenPipe | NotConnected => "connexion coupée",
+        AddrInUse => "port déjà pris",
+        TimedOut | WouldBlock => "délai dépassé",
+        _ => return error.to_string(),
+    };
+    known.to_string()
+}
+
 /// Une ligne lue, ou la raison pour laquelle elle ne convient pas.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Row<'l> {
     /// Son texte, fin de ligne exclue.
     Line(&'l str),
-    TooLong,
-    NotUtf8,
+    /// La ligne est là, mais elle est incorrecte. La lecture continue après elle.
+    Broken(&'static str),
+    /// La lecture elle-même a échoué. Rien ne la suit.
+    Unreadable(String),
 }
 
-impl Row<'_> {
-    /// Raison d'un refus.
-    pub fn reason(&self) -> &'static str {
-        match self {
-            Row::Line(_) => "",
-            Row::TooLong => "ligne trop longue",
-            Row::NotUtf8 => "UTF-8 incorrect",
-        }
-    }
-}
+const TOO_LONG: Row<'static> = Row::Broken("ligne trop longue");
+const NOT_UTF8: Row<'static> = Row::Broken("UTF-8 incorrect");
 
 /// Lit une source ligne par ligne, sans en garder plus qu'une à la fois.
 #[derive(Debug, Default)]
@@ -441,16 +468,25 @@ const CHUNK: usize = 1 << 16;
 impl Lines {
     /// Prochaine ligne, ou rien à la fin. `limit` borne ses octets, fin de ligne exclue : une
     /// ligne plus longue est passée en entier sans être gardée.
-    pub fn next(&mut self, source: &mut impl Read, limit: usize) -> io::Result<Option<Row<'_>>> {
-        let line = self.line(source, limit)?;
-        Ok(line.map(|line| match (line, &self.chunk) {
-            (Some(line), _) if line.len() > limit => Row::TooLong,
+    pub fn row(&mut self, source: &mut impl Read, limit: usize) -> Option<Row<'_>> {
+        let line = match self.line(source, limit) {
+            Ok(line) => line?,
+            Err(error) => {
+                *self = Lines {
+                    is_over: true,
+                    ..Lines::default()
+                };
+                return Some(Row::Unreadable(reason(&error)));
+            }
+        };
+        Some(match (line, &self.chunk) {
+            (Some(line), _) if line.len() > limit => TOO_LONG,
             (Some(line), Chunk::Text(text)) => Row::Line(&text[line]),
             (Some(line), Chunk::Bytes(bytes)) => {
-                std::str::from_utf8(&bytes[line]).map_or(Row::NotUtf8, Row::Line)
+                std::str::from_utf8(&bytes[line]).map_or(NOT_UTF8, Row::Line)
             }
-            (None, _) => Row::TooLong,
-        }))
+            (None, _) => TOO_LONG,
+        })
     }
 
     /// Place de la prochaine ligne parmi les octets lus, ou `Some(None)` si elle est trop
@@ -723,10 +759,11 @@ mod tests {
     fn rows(data: &[u8], size: usize, limit: usize) -> Vec<Result<String, &'static str>> {
         let (mut lines, mut source) = (Lines::default(), Slow { data, size });
         let mut rows = Vec::new();
-        while let Some(row) = lines.next(&mut source, limit).expect("lecture") {
+        while let Some(row) = lines.row(&mut source, limit) {
             rows.push(match row {
                 Row::Line(line) => Ok(line.to_string()),
-                refused => Err(refused.reason()),
+                Row::Broken(reason) => Err(reason),
+                Row::Unreadable(reason) => panic!("{reason}"),
             });
         }
         rows
@@ -761,6 +798,27 @@ mod tests {
             assert_eq!(rows(&exact, size, 69_999)[0], Err(long), "{size}");
             assert_eq!(rows(&exact, size, 69_999)[1], Ok("b".to_string()), "{size}");
         }
+    }
+
+    #[test]
+    fn a_source_that_fails_says_it_once() {
+        struct Broken(usize);
+        impl Read for Broken {
+            fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+                self.0 = self
+                    .0
+                    .checked_sub(1)
+                    .ok_or(io::ErrorKind::PermissionDenied)?;
+                buffer[..3].copy_from_slice(b"a\nb");
+                Ok(3)
+            }
+        }
+        let (mut lines, mut source) = (Lines::default(), Broken(1));
+        assert_eq!(lines.row(&mut source, 9), Some(Row::Line("a")));
+        // Le début de ligne déjà lu n'est pas donné pour une ligne entière.
+        let failure = Row::Unreadable("accès refusé".to_string());
+        assert_eq!(lines.row(&mut source, 9), Some(failure));
+        assert_eq!(lines.row(&mut source, 9), None);
     }
 
     #[test]

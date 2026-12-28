@@ -1,0 +1,192 @@
+nova next
+bring nova.files
+bring nova.json
+bring nova.options
+bring nova.tables
+
+// Résume des journaux, une ligne à la fois : un fichier de plusieurs gigaoctets ne prend pas plus
+// de place qu'un petit. Une ligne correcte s'écrit
+//     NIVEAU|durée|message
+// où NIVEAU vaut INFO, WARN ou ERR, et la durée va de 0 à 60000.
+//
+//     nova run examples/next/analyse.nova journal.txt autre.txt
+//     nova run examples/next/analyse.nova --niveau ERR --contient port --json < journal.txt
+//
+// Code de retour : 0 si toutes les lignes sont correctes, 1 si une ligne est refusée, 2 pour une
+// demande incorrecte, 3 si un fichier est illisible.
+
+constant longest_line is 65536
+constant longest_duration is 60000
+constant levels is ["INFO", "WARN", "ERR"]
+// Lignes refusées montrées avec leur raison. Les suivantes sont seulement comptées.
+constant shown_refusals is 5
+
+shape Entry
+    // Rang dans levels.
+    level int
+    duration int
+    message text
+end
+
+shape Group
+    count int
+    total int
+    longest int
+end
+
+shape Refusal
+    source text
+    line int
+    reason text
+end
+
+shape Filter
+    // Un texte vide accepte tout.
+    level text
+    part text
+end
+
+shape Report
+    // Un par niveau, dans le même ordre.
+    groups list of Group
+    // Lignes correctes que le filtre écarte.
+    skipped int
+    refused int
+    refusals list of Refusal
+end
+
+line text : entry gives outcome of Entry, text
+    name is line : before "|" : orFail "durée absente" : try
+    rest is line : after "|" : orFail "durée absente" : try
+    written is rest : before "|" : orFail "message absent" : try
+    message is rest : after "|" : orFail "message absent" : try
+    level is levels : find name : orFail "niveau inconnu" : try
+    duration is written : natural : orFail "durée illisible" : try
+    when written.bytes > 5 or duration > longest_duration
+        give fail "durée trop longue"
+    end
+    give ok (Entry at level = level, duration = duration, message = message)
+end
+
+filter Filter : accepts entry Entry gives bool
+    is_level is filter.level = "" or levels[entry.level] = filter.level
+    give is_level and (entry.message : contains filter.part)
+end
+
+state report Report : count entry Entry gives nothing
+    group is report.groups[entry.level]
+    report.groups[entry.level] becomes Group at count = group.count + 1,
+        total = group.total + entry.duration, longest = (group.longest : max entry.duration)
+end
+
+state report Report : refuse source text, line int, reason text gives nothing
+    report.refused becomes report.refused + 1
+    when report.refusals.length < shown_refusals
+        report.refusals : add (Refusal at source = source, line = line, reason = reason)
+    end
+end
+
+// « - » désigne l'entrée du programme.
+source text : rows gives stream of row
+    when source = "-"
+        give : console.rows longest_line
+    end
+    give source : files.rows longest_line
+end
+
+// Ajoute tout un journal au résumé. L'échec est celui de sa lecture.
+state report Report : read source text, filter Filter gives outcome of text, text
+    each found, rank in (source : rows)
+        inspect found
+            case line content
+                inspect (content : entry)
+                    case ok entry
+                        when filter : accepts entry
+                            report : count entry
+                        else
+                            report.skipped becomes report.skipped + 1
+                        end
+                    case fail reason
+                        report : refuse source, rank + 1, reason
+                end
+            case broken reason
+                report : refuse source, rank + 1, reason
+            case unreadable reason
+                give fail "{source} : {reason}"
+        end
+    end
+    give ok source
+end
+
+report Report : asText gives text
+    state lines is [["Niveau", "Lignes", "Durée", "Moyenne", "Plus longue"]]
+    state count is 0
+    each group, rank in report.groups
+        mean is ((group.total : real) / (group.count : real) : fixed 1) when group.count > 0 else "-"
+        lines : add [levels[rank], (group.count : text), (group.total : text), mean, (group.longest : text)]
+        count becomes count + group.count
+    end
+    table is lines : tables.aligned [0] : joined "\n"
+    give "{table}\n{count} retenues, {report.skipped} écartées, {report.refused} refusées"
+end
+
+report Report : asJson gives json.Json
+    state groups list of json.Json is []
+    each group, rank in report.groups
+        groups : add (object [
+            ("niveau" : json.member (string levels[rank])),
+            ("lignes" : json.member (whole group.count)),
+            ("duree" : json.member (whole group.total)),
+            ("plus_longue" : json.member (whole group.longest))])
+    end
+    state refusals list of json.Json is []
+    each one in report.refusals
+        refusals : add (object [
+            ("source" : json.member (string one.source)),
+            ("ligne" : json.member (whole one.line)),
+            ("raison" : json.member (string one.reason))])
+    end
+    give object [
+        ("niveaux" : json.member (array groups)),
+        ("ecartees" : json.member (whole report.skipped)),
+        ("refusees" : json.member (whole report.refused)),
+        ("refus" : json.member (array refusals))]
+end
+
+arguments list of text : answered gives int
+    inspect (arguments : options.read ["niveau", "contient"], ["json"])
+        case fail reason
+            reason : warn
+            give 2
+        case ok asked
+            level is asked.named : get "niveau" : otherwise ""
+            when level != "" and not (levels : contains level)
+                "niveau {level} inconnu, attendu : {levels : joined ", "}" : warn
+                give 2
+            end
+            filter is Filter at level = level, part = (asked.named : get "contient" : otherwise "")
+            empty is Group at count = 0, total = 0, longest = 0
+            state report is Report at groups = (empty : copies levels.length), skipped = 0, refused = 0, refusals = []
+            sources is asked.values when asked.values.length > 0 else ["-"]
+            each source in sources
+                inspect (report : read source, filter)
+                    case fail reason
+                        reason : warn
+                        give 3
+                    case ok _
+                end
+            end
+            when asked.flags : has "json"
+                report : asJson : json.written : show
+            else
+                report : asText : console.write
+                "" : show
+                each one in report.refusals
+                    "{one.source} ligne {one.line} : {one.reason}" : warn
+                end
+            end
+            give 1 when report.refused > 0 else 0
+    end
+end
+
+(: program.arguments) : answered : program.exit

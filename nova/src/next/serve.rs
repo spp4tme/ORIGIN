@@ -3,7 +3,7 @@
 use super::interpreter::{Machine, Run, System, Unwind, fail};
 use super::library::Primitive;
 use super::runtime::{self as rt, MAX_LENGTH};
-use super::services::{Answer, Event, Rows};
+use super::services::{Answer, Event, Mode, Rows};
 use super::syntax::Place;
 use super::value::{Stream, Value};
 
@@ -66,13 +66,14 @@ impl<'p, S: System> Machine<'p, S> {
                 Value::Nothing
             }
             FileKind => Value::Int(services.file_kind(text(0))),
+            FileSame => Value::Bool(services.file_same(text(0), text(1))),
             FileSize => outcome(services.file_size(text(0)), Value::Int),
             FileRead => outcome(services.file_read(text(0), limit(1)?), |content| {
                 from_bytes(&content)
             }),
             FileWrite => {
                 let content = to_bytes(&values[1]);
-                let written = services.file_write(text(0), &content, values[2].as_bool());
+                let written = services.file_write(text(0), &content, Mode::of(int(2)));
                 outcome(written, |()| Value::Int(content.len() as i64))
             }
             FileMove => outcome(services.file_move(text(0), text(1)), |()| Value::Int(0)),

@@ -844,14 +844,14 @@ impl<'s> Parser<'_, 's> {
         let mut cases = Vec::new();
         while self.next_is("case") {
             self.advance();
-            let pattern = self.pattern();
-            let pattern = pattern.and_then(|pattern| self.end_line().map(|()| pattern));
-            if pattern.is_err() {
+            let patterns = self.patterns();
+            let patterns = patterns.and_then(|patterns| self.end_line().map(|()| patterns));
+            if patterns.is_err() {
                 self.skip_line();
             }
             let body = self.block();
-            if let Ok(pattern) = pattern {
-                cases.push(Case { pattern, body });
+            if let Ok(patterns) = patterns {
+                cases.push(Case { patterns, body });
             }
         }
         let otherwise = self.accept("else").map(|word| {
@@ -866,20 +866,30 @@ impl<'s> Parser<'_, 's> {
         }
     }
 
+    fn patterns(&mut self) -> Parsed<Vec<Pattern>> {
+        let mut patterns = vec![self.pattern()?];
+        while let Some(word) = self.accept("or") {
+            patterns.push(self.pattern()?);
+            self.bound(patterns.len(), word)?;
+        }
+        Ok(patterns)
+    }
+
     fn pattern(&mut self) -> Parsed<Pattern> {
         if let Kind::Name(name) = self.peek().kind {
             let name = word(name, self.advance());
             let is_alone = matches!(self.peek().kind, Kind::NewLine | Kind::End);
-            let names = if is_alone {
+            let names = if is_alone || self.next_is("or") {
                 Vec::new()
             } else {
                 self.binders()?
             };
             return Ok(Pattern::Variant { name, names });
         }
-        let mut values = vec![self.range()?];
+        // Dans un cas, « or » sépare deux cas.
+        let mut values = vec![self.range(COMPARISONS + 1)?];
         while self.accept(",").is_some() {
-            values.push(self.range()?);
+            values.push(self.range(COMPARISONS + 1)?);
         }
         Ok(Pattern::Values(values))
     }
@@ -1041,7 +1051,7 @@ impl<'s> Parser<'_, 's> {
                     place: self.since(start),
                 }
             }
-            _ => self.range()?,
+            _ => self.range(0)?,
         };
         if let Some(place) = self.accept("with") {
             self.allow_fields(commas, place)?;
@@ -1105,16 +1115,17 @@ impl<'s> Parser<'_, 's> {
         }
     }
 
-    /// `start to end`, borne comprise, ou `start until end`, borne exclue.
-    fn range(&mut self) -> Parsed<Expression> {
+    /// `start to end`, borne comprise, ou `start until end`, borne exclue. `level` est la plus
+    /// faible priorité permise à chaque borne.
+    fn range(&mut self, level: usize) -> Parsed<Expression> {
         let start = self.peek();
-        let first = self.operations(0)?;
+        let first = self.operations(level)?;
         let is_inclusive = self.next_is("to");
         if !is_inclusive && !self.next_is("until") {
             return Ok(first);
         }
         self.advance();
-        let end = self.operations(0)?;
+        let end = self.operations(level)?;
         Ok(Expression {
             kind: ExpressionKind::Range {
                 start: Box::new(first),

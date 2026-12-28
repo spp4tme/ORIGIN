@@ -534,7 +534,7 @@ n int : double gives int
     give n * 2
 end
 constant limit is 5 : double
-constant list_of is [1, 2]
+constant list_of is [1, (2 : double)]
 --- erreurs
 N421 5:19
 N421 6:21
@@ -561,3 +561,172 @@ end
 N402 5:8
 N402 9:10
 N402 13:9
+=== cas-reunis | Plusieurs cas mènent au même bloc avec or
+nova next
+
+choice Shape
+    square side int
+    rectangle width int, height int
+    line length int
+    empty
+end
+
+one Shape : area gives int
+    inspect one
+        case square _
+            give 1
+        case rectangle width, height
+            give width * height
+        case line _ or empty
+            give 0
+    end
+end
+
+one Shape : longest gives int
+    inspect one
+        case square side or line side
+            give side
+        case rectangle width, height
+            give width : max height
+        case empty
+            give 0
+    end
+end
+
+shapes is [(square 3), (rectangle 2, 5), (line 7), empty]
+shapes : map area : show
+shapes : map longest : show
+each n in 1 to 6
+    inspect n
+        case 1, 2 or 5
+            "{n} oui" : show
+        else
+            "{n} non" : show
+    end
+end
+--- sortie
+[1, 10, 0, 0]
+[3, 5, 7, 0]
+1 oui
+2 oui
+3 non
+4 non
+5 oui
+6 non
+=== cas-reunis-differents | Des cas réunis nomment les mêmes valeurs, et une faute ne se répète pas
+nova next
+
+choice Shape
+    square side int
+    circle radius int
+    empty
+end
+
+one Shape : size gives int
+    inspect one
+        case square side or circle radius
+            give side + missing
+        case empty
+            give 0
+    end
+end
+--- erreurs
+N401 11:29
+N401 12:18
+N401 12:25
+=== constantes-composees | Listes, formes et cas connus à l'avance
+nova next
+
+shape Point
+    x int
+    y int
+end
+
+choice Move
+    stay
+    go by Point
+end
+
+constant days is ["lun", "mar", "mer"]
+constant primes list of byte is [2, 3, 5, 7]
+constant origin is Point at x = 0, y = 2 * 3
+constant corners is [origin, (Point at x = 1, y = -1)]
+constant nothing_yet is list of int
+constant step is go origin
+constant steps is [stay, step, (go (Point at x = 9, y = 9))]
+constant unknown maybe of int is none
+
+names list of text : longest gives int
+    give names : map (name gives name.chars) : reduce 0, (best, one gives best : max one)
+end
+
+days[1] : show
+days.length : show
+days : show
+days : find "mer" : show
+(days : contains "dim") : show
+days : longest : show
+each day, rank in days
+    "{rank} {day}" : show
+end
+primes : map (n gives n : int) : sum : show
+primes : reversed : show
+corners[0] = origin : show
+corners : show
+corners[1].y : show
+nothing_yet.length : show
+state copy is days
+copy[0] becomes "dim"
+copy : add "jeu"
+copy : show
+days : show
+(days + copy : joined " ") : show
+steps : show
+step = steps[1] : show
+unknown : show
+inspect step
+    case go by
+        by.y : show
+    case stay
+        "?" : show
+end
+state seen is map of list of text, int
+seen[days] becomes 1
+(seen : has days) : show
+days = ["lun", "mar", "mer"] : show
+--- sortie
+mar
+3
+["lun", "mar", "mer"]
+some 2
+false
+3
+0 lun
+1 mar
+2 mer
+17
+[7, 5, 3, 2]
+true
+[(Point at x = 0, y = 6), (Point at x = 1, y = -1)]
+-1
+0
+["dim", "mar", "mer", "jeu"]
+["lun", "mar", "mer"]
+lun mar mer dim mar mer jeu
+[stay, go (Point at x = 0, y = 6), go (Point at x = 9, y = 9)]
+true
+none
+6
+true
+true
+=== constantes-incorrectes | Ni calcul de programme, ni liste dans une liste, ni changement
+nova next
+
+constant grid is [[1, 2], [3, 4]]
+constant size is "abc".chars
+constant ok_list is [1, 2]
+ok_list[0] becomes 5
+--- erreurs
+N421 3:18
+N421 4:18
+N404 6:8

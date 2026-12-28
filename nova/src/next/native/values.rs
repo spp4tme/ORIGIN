@@ -49,9 +49,18 @@ impl<'p> Body<'_, 'p> {
     /// Vrai si cette valeur est rangée quelque part : la lire ne la calcule pas.
     pub(super) fn is_place(&self, value: &Expression) -> bool {
         match &value.kind {
-            Kind::Local(_) => true,
+            Kind::Local(_) | Kind::Constant(_) => true,
             Kind::Field(base, _) | Kind::Index(base, _) => self.is_place(base),
             _ => false,
+        }
+    }
+
+    /// Nom de la constante qui contient cette liste, si c'en est une.
+    fn constant_list(&mut self, value: &Expression) -> Option<String> {
+        let is_list = matches!(self.emitter.types().kind(value.ty), types::Kind::List(_));
+        match value.kind {
+            Kind::Constant(rank) if is_list => Some(self.emitter.constant(rank)),
+            _ => None,
         }
     }
 
@@ -65,10 +74,14 @@ impl<'p> Body<'_, 'p> {
             Kind::Real(number) => self.real(*number, value.ty),
             Kind::Boolean(is_true) => is_true.to_string(),
             Kind::Text(text) => format!("Text::Static({text:?})"),
+            Kind::Constant(rank) => match self.constant_list(value) {
+                Some(name) => format!("{name}.to_vec()"),
+                None => self.emitter.constant(*rank),
+            },
             Kind::Local(local) => self.own_local(*local),
             Kind::Field(..) | Kind::Index(..) => self.own_part(value),
             Kind::Measure(measure, base) => {
-                let base = self.view(base);
+                let base = self.sequence(base);
                 match measure {
                     Measure::Characters => format!("(({base}).chars().count() as i64)"),
                     Measure::Length | Measure::Bytes => format!("(({base}).len() as i64)"),
@@ -179,7 +192,7 @@ impl<'p> Body<'_, 'p> {
 
     /// Copie, même si la valeur pourrait partir.
     pub(super) fn copied(&mut self, value: &'p Expression) -> String {
-        match self.is_place(value) {
+        match self.is_place(value) && !matches!(value.kind, Kind::Constant(_)) {
             true => format!("({}).clone()", self.view(value)),
             false => self.own(value),
         }
@@ -207,8 +220,18 @@ impl<'p> Body<'_, 'p> {
         }
     }
 
+    /// Liste à parcourir ou à consulter : une constante l'est là où elle se trouve. Les autres
+    /// valeurs se lisent comme avec `view`.
+    pub(super) fn sequence(&mut self, value: &'p Expression) -> String {
+        self.constant_list(value)
+            .unwrap_or_else(|| self.view(value))
+    }
+
     /// Référence à la valeur, sans la copier si elle est rangée quelque part.
     pub(super) fn view(&mut self, value: &'p Expression) -> String {
+        if matches!(value.kind, Kind::Constant(_)) {
+            return format!("&{}", self.own(value));
+        }
         if let Kind::Local(local) = value.kind {
             let Variable { name, ty, role, .. } = self.variables[local].clone();
             return match role {
@@ -265,7 +288,7 @@ impl<'p> Body<'_, 'p> {
         index: &'p Expression,
     ) -> String {
         let site = self.site(value.place);
-        let owner = self.view(base);
+        let owner = self.sequence(base);
         if let types::Kind::Map(key, _) = self.emitter.types().kind(base.ty) {
             let writer = self.emitter.writer(*key);
             return format!("entry({owner}, {}, {writer}, {site})", self.key(index));
@@ -371,14 +394,16 @@ impl<'p> Body<'_, 'p> {
             // Deux textes se comparent sans en construire un pour celui du source.
             let read = |body: &mut Self, one| match ty {
                 Ty::TEXT => format!("bytes({})", body.text(one)),
-                _ => format!("*({})", body.view(one)),
+                _ => format!("*({})", body.sequence(one)),
             };
             return format!("({} {symbol} {})", read(self, left), read(self, right));
         }
         let site = self.site(value.place);
         match types.kind(ty) {
             types::Kind::Text => format!("join({}, {})", self.text(left), self.text(right)),
-            types::Kind::List(_) => format!("chained({}, {})", self.own(left), self.view(right)),
+            types::Kind::List(_) => {
+                format!("chained({}, {})", self.own(left), self.sequence(right))
+            }
             _ => {
                 let name = match operator {
                     Operator::Add => "plus",

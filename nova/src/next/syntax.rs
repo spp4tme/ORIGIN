@@ -185,7 +185,8 @@ pub(crate) enum StatementKind {
 
 #[derive(Debug)]
 pub(crate) struct Case {
-    pub pattern: Pattern,
+    /// Plusieurs écritures séparées par `or` mènent au même bloc.
+    pub patterns: Vec<Pattern>,
     pub body: Vec<Statement>,
 }
 

@@ -126,6 +126,7 @@ const BUILT_IN: [BuiltIn; 4] = [
         &[
             ("line", &[Part::Text("content")]),
             ("broken", &[Part::Text("reason")]),
+            ("unreadable", &[Part::Text("reason")]),
         ],
     ),
 ];

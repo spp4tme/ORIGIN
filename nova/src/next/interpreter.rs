@@ -84,6 +84,8 @@ pub(super) struct Machine<'p, S> {
     lines: Lines,
     /// Lignes déjà lues, pour situer une ligne incorrecte.
     line: u64,
+    /// Constantes composées déjà calculées.
+    constants: Vec<Option<Value<'p>>>,
     /// Fichiers parcourus. Une place se vide à la fin de son parcours.
     pub readers: Vec<Option<Rows>>,
     /// Dernier événement du réseau.
@@ -115,6 +117,15 @@ enum Flow<'p> {
 
 pub(super) fn fail<'p>(fault: Fault, place: Place) -> Unwind<'p> {
     Unwind::Fault(Box::new((fault, place)))
+}
+
+/// Ligne d'un flux de `row`.
+fn received<'p>(row: Row<'_>) -> Value<'p> {
+    match row {
+        Row::Line(content) => Value::data(0, vec![Value::text(content)]),
+        Row::Broken(reason) => Value::data(1, vec![Value::text(reason)]),
+        Row::Unreadable(reason) => Value::data(2, vec![Value::text(&reason)]),
+    }
 }
 
 /// Lecture de l'entrée. Ce qui attend d'être affiché l'est avant : une question précède sa
@@ -149,6 +160,7 @@ impl<'p, S: System> Machine<'p, S> {
             output: Vec::new(),
             lines: Lines::default(),
             line: 0,
+            constants: vec![None; program.constants.len()],
             readers: Vec::new(),
             event: Event::Quiet,
             is_interactive,
@@ -455,30 +467,26 @@ impl<'p, S: System> Machine<'p, S> {
             Stream::Lines => MAX_LINE,
             Stream::Rows(limit) => limit,
             Stream::File(rank) => {
-                let row = self.readers[rank].as_mut().and_then(Rows::row);
-                return Ok(row.map(|row| match row {
-                    Ok(line) => Value::data(0, vec![Value::text(line)]),
-                    Err(reason) => Value::data(1, vec![Value::text(&reason)]),
-                }));
+                return Ok(self.readers[rank]
+                    .as_mut()
+                    .and_then(Rows::row)
+                    .map(received));
             }
         };
         let mut input = Input {
             system: &mut *self.system,
             output: &mut self.output,
         };
-        let row = self.lines.next(&mut input, limit);
-        let row = row.map_err(|error| fail(rt::unreadable(error), place))?;
+        let row = self.lines.row(&mut input, limit);
         self.line += 1;
-        Ok(match (row, stream) {
-            (None, _) => None,
-            (Some(Row::Line(line)), Stream::Lines) => Some(Value::text(line)),
-            (Some(row), Stream::Lines) => {
-                let reason = format!("ligne {}, {}", self.line, row.reason());
-                return Err(fail(rt::unreadable(reason), place));
-            }
-            (Some(Row::Line(line)), _) => Some(Value::data(0, vec![Value::text(line)])),
-            (Some(row), _) => Some(Value::data(1, vec![Value::text(row.reason())])),
-        })
+        let reason = match (row, stream) {
+            (None, _) => return Ok(None),
+            (Some(Row::Line(line)), Stream::Lines) => return Ok(Some(Value::text(line))),
+            (Some(Row::Broken(reason)), Stream::Lines) => format!("ligne {}, {reason}", self.line),
+            (Some(Row::Unreadable(reason)), Stream::Lines) => reason,
+            (Some(row), _) => return Ok(Some(received(row))),
+        };
+        Err(fail(rt::unreadable(reason), place))
     }
 
     fn inspect(&mut self, inspect: &'p Inspect) -> Run<'p, Flow<'p>> {
@@ -598,6 +606,14 @@ impl<'p, S: System> Machine<'p, S> {
                 let first = self.value(first)?.as_int();
                 Value::Range(first, self.value(last)?.as_int(), *is_inclusive)
             }
+            Kind::Constant(rank) => match &self.constants[*rank] {
+                Some(value) => value.clone(),
+                None => {
+                    let value = self.value(&self.program.constants[*rank])?;
+                    self.constants[*rank] = Some(value.clone());
+                    value
+                }
+            },
             Kind::Call(rule, arguments) => self.call(*rule, arguments, place)?,
             Kind::Invoke(local, arguments) => {
                 let action = self.stack[self.base + local].as_action();

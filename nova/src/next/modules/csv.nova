@@ -1,0 +1,142 @@
+nova next
+
+// Tableaux CSV, RFC 4180 : un enregistrement par ligne, des champs séparés par un même signe. Entre
+// guillemets, un champ peut contenir ce signe, un passage à la ligne, et un guillemet écrit deux
+// fois. Une ligne vide donne un enregistrement sans champ.
+
+constant quote byte is 34
+constant line_feed byte is 10
+constant carriage_return byte is 13
+
+shape Record
+    // Dernière ligne lue pour cet enregistrement, à partir de 1.
+    line int
+    fields list of text
+end
+
+shape Mistake
+    line int
+    reason text
+end
+
+shape Reader
+    whole text
+    content list of byte
+    separator byte
+    // Rang du prochain octet, et ligne où il se trouve.
+    rank int
+    line int
+end
+
+// Enregistrements d'un texte. Le séparateur est un seul signe ASCII, comme ";".
+whole text : records separator text gives outcome of list of Record, Mistake
+    marks is separator : utf8
+    when marks.length != 1 or marks[0] = quote or (marks[0] : endsLine)
+        give fail (Mistake at line = 0, reason = "séparateur incorrect")
+    end
+    content is whole : utf8
+    state reader is Reader at whole = whole, content = content, separator = marks[0], rank = 0, line = 1
+    state found list of Record is []
+    while reader.rank < reader.content.length
+        fields is reader : fields : try
+        found : add (Record at line = reader.line, fields = fields)
+        reader : endLine
+    end
+    give ok found
+end
+
+// Une ligne d'un tableau. Les champs qui en ont besoin sont mis entre guillemets.
+fields list of text : line separator text gives text
+    give fields : map (field gives field : field separator) : joined separator
+end
+
+value text : field separator text gives text
+    is_plain is not (value : contains separator) and not (value : contains "\"")
+    when is_plain and not (value : contains "\n") and not (value : contains "\r")
+        give value
+    end
+    give "\"" + (value : replace "\"", "\"\"") + "\""
+end
+
+state reader Reader : fields gives outcome of list of text, Mistake
+    state fields list of text is []
+    when reader : isAtLineEnd
+        give ok fields
+    end
+    while true
+        fields : add (reader : field : try)
+        when reader : isAtLineEnd
+            give ok fields
+        end
+        // Un champ finit sur la fin de sa ligne, ou sur un séparateur.
+        reader.rank becomes reader.rank + 1
+    end
+end
+
+state reader Reader : field gives outcome of text, Mistake
+    when reader.rank < reader.content.length and reader.content[reader.rank] = quote
+        give reader : quotedField
+    end
+    start is reader.rank
+    while not (reader : isAtFieldEnd)
+        reader.rank becomes reader.rank + 1
+    end
+    give ok (reader.whole : slice start, reader.rank)
+end
+
+state reader Reader : quotedField gives outcome of text, Mistake
+    first is reader.line
+    state value is ""
+    state start is reader.rank + 1
+    reader.rank becomes start
+    while reader.rank < reader.content.length
+        one is reader.content[reader.rank]
+        reader.rank becomes reader.rank + 1
+        when one = line_feed or (one = carriage_return and not (reader : sees line_feed))
+            reader.line becomes reader.line + 1
+        end
+        when one = quote
+            value becomes value + (reader.whole : slice start, reader.rank - 1)
+            when reader : isAtFieldEnd
+                give ok value
+            end
+            when reader.content[reader.rank] != quote
+                give fail (Mistake at line = reader.line, reason = "texte après un guillemet fermé")
+            end
+            // Écrit deux fois, le second guillemet fait partie du champ.
+            start becomes reader.rank
+            reader.rank becomes reader.rank + 1
+        end
+    end
+    // Une ligne finie n'en commence une autre que si quelque chose la suit.
+    is_finished is reader.line > first and (reader.content[reader.rank - 1] : endsLine)
+    last is reader.line - 1 when is_finished else reader.line
+    give fail (Mistake at line = last, reason = "guillemet ouvert ligne {first} et jamais fermé")
+end
+
+state reader Reader : endLine gives nothing
+    when reader.rank < reader.content.length
+        is_return is reader.content[reader.rank] = carriage_return
+        reader.rank becomes reader.rank + 1
+        when is_return and (reader : sees line_feed)
+            reader.rank becomes reader.rank + 1
+        end
+        reader.line becomes reader.line + 1
+    end
+end
+
+reader Reader : sees wanted byte gives bool
+    give reader.rank < reader.content.length and reader.content[reader.rank] = wanted
+end
+
+one byte : endsLine gives bool
+    give one = line_feed or one = carriage_return
+end
+
+reader Reader : isAtLineEnd gives bool
+    give reader.rank >= reader.content.length or (reader.content[reader.rank] : endsLine)
+end
+
+reader Reader : isAtFieldEnd gives bool
+    give (reader : isAtLineEnd) or reader.content[reader.rank] = reader.separator
+end

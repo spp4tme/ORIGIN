@@ -14,7 +14,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::{Cursor, ErrorKind, Read};
 
-use crate::services::{self, Answer, Event, Services, reason, too_many};
+use crate::services::{self, Answer, Event, Mode, Services, reason, too_many};
 
 const SCRIPT: &str = ":reseau";
 /// Dossier temporaire du système.
@@ -156,7 +156,11 @@ impl Services for Memory {
         Ok(Box::new(Cursor::new(content)))
     }
 
-    fn file_write(&mut self, path: &str, content: &[u8], is_added: bool) -> Answer<()> {
+    fn file_same(&mut self, path: &str, other: &str) -> bool {
+        self.file_kind(path) != 0 && plain(path) == plain(other)
+    }
+
+    fn file_write(&mut self, path: &str, content: &[u8], mode: Mode) -> Answer<()> {
         let path = plain(path);
         if self.is_folder(&path) {
             return refuse(ErrorKind::IsADirectory);
@@ -164,9 +168,12 @@ impl Services for Memory {
         if !self.is_folder(parent(&path)) {
             return refuse(ErrorKind::NotFound);
         }
+        if mode == Mode::Create && self.files.contains_key(&path) {
+            return refuse(ErrorKind::AlreadyExists);
+        }
         self.change(&path);
         let file = self.files.entry(path).or_default();
-        if !is_added {
+        if mode == Mode::Replace {
             file.clear();
         }
         file.extend_from_slice(content);

@@ -45,6 +45,10 @@ pub fn translate(program: &Program, main: &str) -> Vec<Produced> {
             }
             Work::Define(ty) => emitter.define(ty),
             Work::Write(ty) => emitter.write_function(ty),
+            Work::Constant(rank) => {
+                let text = Body::informed(&mut emitter, None, 0).constant(rank);
+                emitter.definitions += &text;
+            }
         }
     }
 
@@ -128,6 +132,7 @@ enum Work {
     Rule(usize, u32),
     Define(Ty),
     Write(Ty),
+    Constant(usize),
 }
 
 struct Emitter<'p> {
@@ -144,6 +149,8 @@ struct Emitter<'p> {
     used: BTreeSet<Ty>,
     /// Types dont la fonction d'écriture est produite, ou demandée.
     written: BTreeSet<Ty>,
+    /// Constantes déjà produites, ou demandées.
+    constants: BTreeSet<usize>,
     waiting: Vec<Work>,
     definitions: String,
 }
@@ -160,6 +167,7 @@ impl<'p> Emitter<'p> {
             used: BTreeSet::new(),
             waiting: Vec::new(),
             written: BTreeSet::new(),
+            constants: BTreeSet::new(),
             definitions: String::new(),
         }
     }
@@ -202,6 +210,14 @@ impl<'p> Emitter<'p> {
         self.rule_name(rank, owned)
     }
 
+    /// Nom d'une constante composée, qui est produite.
+    fn constant(&mut self, rank: usize) -> String {
+        if self.constants.insert(rank) {
+            self.waiting.push(Work::Constant(rank));
+        }
+        format!("C{rank}")
+    }
+
     /// Vrai si ce type se copie sans rien coûter. Il se transmet alors par valeur.
     fn is_scalar(&self, ty: Ty) -> bool {
         self.types().is_scalar(ty)
@@ -237,7 +253,7 @@ impl<'p> Emitter<'p> {
                 let (value, reason) = (self.type_name(parts[0]), self.type_name(parts[1]));
                 format!("Result<{value}, {reason}>")
             }
-            Kind::Data(Types::ROW, _) => "Result<Text, Text>".to_string(),
+            Kind::Data(Types::ROW, _) => "Read".to_string(),
             Kind::Data(0 | Types::READING, parts) => {
                 format!("Option<{}>", self.type_name(parts[0]))
             }
@@ -281,8 +297,11 @@ impl<'p> Emitter<'p> {
     /// Motif ou construction d'un cas, avec ces valeurs.
     fn case(&self, ty: Ty, rank: usize, values: &[String]) -> String {
         let name = match (self.types().kind(ty), rank) {
-            (Kind::Data(Types::OUTCOME | Types::ROW, _), 0) => "Ok".to_string(),
-            (Kind::Data(Types::OUTCOME | Types::ROW, _), _) => "Err".to_string(),
+            (Kind::Data(Types::OUTCOME, _), 0) => "Ok".to_string(),
+            (Kind::Data(Types::OUTCOME, _), _) => "Err".to_string(),
+            (Kind::Data(Types::ROW, _), 0) => "Read::Line".to_string(),
+            (Kind::Data(Types::ROW, _), 1) => "Read::Broken".to_string(),
+            (Kind::Data(Types::ROW, _), _) => "Read::Unreadable".to_string(),
             (Kind::Data(0 | Types::READING, _), 0) => "Some".to_string(),
             (Kind::Data(0 | Types::READING, _), _) => "None".to_string(),
             _ => format!("D{}::V{rank}", ty.rank()),

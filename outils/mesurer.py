@@ -286,7 +286,8 @@ def par_le_banc(noms):
     for rang, nom in enumerate(noms):
         generer, _, _, taille = CHARGES[nom]
         contenu, attendue = generer(random.Random(GRAINES[0]), taille)
-        essais += [(rang, [], contenu), (rang + len(noms), [], contenu)]
+        demande = invite.Demande([], {}, contenu)
+        essais += [(rang, demande), (rang + len(noms), demande)]
         attendues += [attendue, attendue]
     reponses = natif.lancer(programme, essais, compter=True)
     print("%-9s %7s  %14s %14s %6s   %s" % (

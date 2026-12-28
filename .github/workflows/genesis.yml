@@ -63,6 +63,10 @@ jobs:
       - name: Programmes natifs
         run: python outils/natif.py --moteur ${{ matrix.nova }} 2>&1 | tee target/resultats/G-03-natif.txt
 
+      # De nouvelles données à chaque exécution. Le numéro de l'exécution permet de les refaire.
+      - name: Applications
+        run: python outils/applications.py --moteur ${{ matrix.nova }} --graine ${{ github.run_number }} 2>&1 | tee target/resultats/G-04-applications.txt
+
       - name: Résultats
         if: always()
         run: python outils/resultats.py

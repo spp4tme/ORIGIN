@@ -354,6 +354,10 @@ pub fn codes(whole: &(impl Written + ?Sized)) -> Vec<i64> {
     codes.map(|c| i64::from(u32::from(c))).collect()
 }
 
+pub fn decode_codes(content: &[i64]) -> Option<Text> {
+    rt::from_codes(content.iter().copied()).map(Text::Owned)
+}
+
 pub fn decode_utf8(content: &[u8]) -> Option<Text> {
     let text = std::str::from_utf8(content).ok()?;
     Some(Text::Owned(text.to_string()))

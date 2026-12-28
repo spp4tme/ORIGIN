@@ -36,6 +36,9 @@ path text : lengths gives list of int
             case broken reason
                 "{path} : {reason}" : show
                 found : add -1
+            case unreadable reason
+                "{path} : {reason}" : show
+                found : add -2
         end
     end
     give found
@@ -57,7 +60,7 @@ a.txt : ligne trop longue
 [2, 0, -1, 3, -1]
 []
 absent.txt : introuvable
-[-1]
+[-2]
 === fichier-lignes-arret | Quitter le parcours ferme le fichier, qui peut alors être déplacé
 nova next
 bring nova.files
@@ -67,7 +70,7 @@ path text : opening gives outcome of text, text
         inspect given
             case line content
                 give ok content
-            case broken reason
+            case broken reason or unreadable reason
                 give fail reason
         end
     end
@@ -106,6 +109,10 @@ bring nova.files
 "b.txt" : files.append "été\n" : show
 "a.txt" : files.write "neuf\n" : show
 "absent/b.txt" : files.write "x" : show
+"b.txt" : files.create "x" : show
+"d.txt" : files.create "seul\n" : show
+("d.txt" : files.isSame "./d.txt") : show
+("d.txt" : files.isSame "b.txt") : show
 "b.txt" : files.read 100 : show
 "c.bin" : files.writeBytes [(200 : byte), (10 : byte), (0 : byte)] : show
 "c.bin" : files.read 10 : show
@@ -119,6 +126,10 @@ ok 8
 ok 6
 ok 5
 fail "introuvable"
+fail "existe déjà"
+ok 5
+true
+false
 ok "bonjour\nété\n"
 ok 3
 fail "UTF-8 incorrect"
@@ -130,6 +141,8 @@ neuf
 --- produit b.txt
 bonjour
 été
+--- produit d.txt
+seul
 === fichier-deplacer | Un déplacement ne remplace jamais un fichier
 nova next
 bring nova.files

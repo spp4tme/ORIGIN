@@ -1,0 +1,29 @@
+nova next
+
+// Textes en colonnes. Chaque ligne donne le contenu de ses cases, la première étant souvent un titre.
+
+// Lignes dont les colonnes sont alignées et séparées par deux espaces. Les colonnes de left, à
+// partir de 0, commencent au même endroit. Les autres finissent au même endroit, comme des nombres.
+lines list of list of text : aligned left list of int gives list of text
+    state widths list of int is []
+    each line in lines
+        each cell, column in line
+            when column = widths.length
+                widths : add 0
+            end
+            widths[column] becomes widths[column] : max cell.chars
+        end
+    end
+    state aligned list of text is []
+    each line in lines
+        state written is ""
+        each cell, column in line
+            is_left is left : contains column
+            is_last is column = line.length - 1
+            padded is (cell when is_last else (cell : padEnd widths[column])) when is_left else (cell : padStart widths[column])
+            written becomes written + ("  " when column > 0 else "") + padded
+        end
+        aligned : add written
+    end
+    give aligned
+end

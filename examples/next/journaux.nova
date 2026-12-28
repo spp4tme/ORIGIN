@@ -31,7 +31,7 @@ given row : checked gives outcome of Entry, text
     inspect given
         case line content
             give content : entry
-        case broken reason
+        case broken reason or unreadable reason
             give fail reason
     end
 end

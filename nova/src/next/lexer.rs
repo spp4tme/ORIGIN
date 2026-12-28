@@ -116,6 +116,7 @@ pub(crate) fn tokenize(text: &str, file: u16) -> Result<Tokens<'_>, Vec<Diagnost
         comments: Vec::new(),
         errors: Vec::new(),
         groups: 0,
+        awaited: 0,
         texts: Vec::new(),
     };
     while lexer.errors.len() < MAX_ERRORS && lexer.skip_blanks() {
@@ -182,6 +183,8 @@ struct Lexer<'s> {
     errors: Vec<Diagnostic>,
     /// Parenthèses et crochets ouverts.
     groups: usize,
+    /// `when` de l'instruction en cours qui choisissent entre deux valeurs, sans leur `else`.
+    awaited: usize,
     /// Textes interrompus par une accolade : leur guillemet ouvrant et les groupes d'alors.
     texts: Vec<(Position, usize)>,
 }
@@ -212,11 +215,15 @@ impl<'s> Lexer<'s> {
         }
     }
 
-    /// Une fin de ligne ne termine rien dans un groupe, après une virgule ou après une autre.
+    /// Une fin de ligne ne termine rien dans un groupe, après une virgule ou après une autre. Elle
+    /// ne termine rien non plus avant l'`else` qu'attend `a when condition`.
     fn end_line(&mut self) {
+        let line = self.rest.trim_start_matches([' ', '\t']);
+        let word = line.split(|c: char| !is_word(c)).next().unwrap_or_default();
+        if self.awaited > 0 && word == "else" {
+            return;
+        }
         if self.groups > 0 {
-            let line = self.rest.trim_start_matches([' ', '\t']);
-            let word = line.split(|c: char| !is_word(c)).next().unwrap_or_default();
             if !LINE_WORDS.contains(&word) {
                 return;
             }
@@ -229,6 +236,7 @@ impl<'s> Lexer<'s> {
             return;
         }
         let position = last.end();
+        self.awaited = 0;
         self.tokens.push(Token {
             kind: Kind::NewLine,
             raw: "",
@@ -316,6 +324,11 @@ impl<'s> Lexer<'s> {
             }
             _ => self.symbol()?,
         };
+        match kind {
+            Kind::Fixed("when") if !self.starts_statement() => self.awaited += 1,
+            Kind::Fixed("else") => self.awaited = self.awaited.saturating_sub(1),
+            _ => {}
+        }
         self.tokens.push(Token {
             kind,
             raw: &start[..start.len() - self.rest.len()],
@@ -323,6 +336,16 @@ impl<'s> Lexer<'s> {
             width: self.position.column - position.column,
         });
         Ok(())
+    }
+
+    /// Vrai si le prochain jeton commence une instruction, ou suit l'`else` qui en commence une.
+    fn starts_statement(&self) -> bool {
+        let is_end = |token: &Token<'_>| token.kind == Kind::NewLine;
+        match &self.tokens[..] {
+            [] => true,
+            [.., last] if is_end(last) => true,
+            [before @ .., last] => last.raw == "else" && before.last().is_none_or(is_end),
+        }
     }
 
     /// Entier, entier en base 16, ou réel. `_` sépare deux chiffres.
@@ -583,6 +606,12 @@ mod tests {
             ("x is 1\n\n  // rien\n\ty", "x is 1 ; y ; $"),
             ("(1\n+ 2)\nf 3,\r\n4", "( 1 + 2 ) ; f 3 , 4 ; $"),
             ("[\n1,\n2\n]\n", "[ 1 , 2 ] ; $"),
+            ("x is a when b\n  else c\ny", "x is a when b else c ; y ; $"),
+            (
+                "when b\nelse when c\nelse\nend",
+                "when b ; else when c ; else ; end ; $",
+            ),
+            ("x is a when b\ny", "x is a when b ; y ; $"),
             // Ces mots commencent toujours une ligne : la parenthèse oubliée ne va pas plus loin.
             ("(1\nend\n", "( 1 ; end ; $"),
             ("// seul", "$"),

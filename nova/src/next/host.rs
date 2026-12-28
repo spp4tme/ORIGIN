@@ -16,7 +16,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{env, process};
 
-use super::services::{self, Answer, Event, Services, reason, too_many};
+use super::services::{self, Answer, Event, Mode, Services, reason, too_many};
 
 /// Ce PC, avec les droits de la personne qui lance le programme.
 #[derive(Default)]
@@ -65,47 +65,42 @@ impl Services for Computer {
         Ok(Box::new(open(path)?))
     }
 
-    fn file_write(&mut self, path: &str, content: &[u8], is_added: bool) -> Answer<()> {
-        if is_added {
-            let file = OpenOptions::new().append(true).create(true).open(path);
-            let written = file.and_then(|mut file| file.write_all(content));
-            return written.map_err(say);
-        }
+    fn file_same(&mut self, path: &str, other: &str) -> bool {
+        matches!((fs::canonicalize(path), fs::canonicalize(other)), (Ok(one), Ok(two)) if one == two)
+    }
+
+    fn file_write(&mut self, path: &str, content: &[u8], mode: Mode) -> Answer<()> {
         let place = Path::new(path);
-        let written = match fs::symlink_metadata(place) {
-            Ok(present) if present.is_file() => replace(place, content, Some(present)),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => replace(place, content, None),
+        let written = match (mode, fs::symlink_metadata(place)) {
+            (Mode::Append, _) => {
+                let file = OpenOptions::new().append(true).create(true).open(place);
+                file.and_then(|mut file| file.write_all(content))
+            }
+            (Mode::Create, Ok(_)) => Err(io::ErrorKind::AlreadyExists.into()),
+            (Mode::Create, Err(_)) => write_beside(place, content, None, |other| {
+                move_without_replacing(other, place)
+            }),
+            (Mode::Replace, Ok(present)) if present.is_file() => {
+                write_beside(place, content, Some(present), |other| {
+                    fs::rename(other, place)
+                })
+            }
+            (Mode::Replace, Err(error)) if error.kind() == io::ErrorKind::NotFound => {
+                write_beside(place, content, None, |other| fs::rename(other, place))
+            }
             // Un lien, un tube ou un appareil s'écrit là où il mène.
-            _ => fs::write(place, content),
+            (Mode::Replace, _) => fs::write(place, content),
         };
         written.map_err(say)
     }
 
     fn file_move(&mut self, path: &str, target: &str) -> Answer<()> {
-        let source = fs::symlink_metadata(path).map_err(say)?;
-        let is_respelled = is_respelled(path, target);
-        // Un second nom ne peut pas remplacer un fichier : aucun autre programme ne peut se
-        // glisser entre ce contrôle et le déplacement.
-        if source.is_file() && !is_respelled {
-            match fs::hard_link(path, target) {
-                Ok(()) => {
-                    let removed = fs::remove_file(path);
-                    return removed.map_err(|error| {
-                        let _ = fs::remove_file(target);
-                        say(error)
-                    });
-                }
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                    return Err(say(error));
-                }
-                // Ce disque n'accepte qu'un nom par fichier.
-                Err(_) => {}
-            }
-        }
-        if !is_respelled && fs::symlink_metadata(target).is_ok() {
-            return Err(say(io::ErrorKind::AlreadyExists.into()));
-        }
-        fs::rename(path, target).map_err(|error| match error.kind() {
+        fs::symlink_metadata(path).map_err(say)?;
+        let moved = match is_respelled(path, target) {
+            true => fs::rename(path, target),
+            false => move_without_replacing(Path::new(path), Path::new(target)),
+        };
+        moved.map_err(|error| match error.kind() {
             io::ErrorKind::NotFound => "dossier d'arrivée introuvable".to_string(),
             _ => say(error),
         })
@@ -220,13 +215,18 @@ fn is_respelled(path: &str, target: &str) -> bool {
         && matches!((fs::canonicalize(path), fs::canonicalize(target)), (Ok(one), Ok(other)) if one == other)
 }
 
-/// Écrit un fichier voisin, puis lui donne ce nom : le contenu précédent reste entier jusque-là.
-fn replace(place: &Path, content: &[u8], present: Option<fs::Metadata>) -> io::Result<()> {
-    let name = place.file_name().ok_or(io::ErrorKind::InvalidInput)?;
-    let name = name.to_string_lossy();
+/// Écrit un fichier voisin, puis lui donne son nom : personne ne voit un contenu incomplet.
+fn write_beside(
+    place: &Path,
+    content: &[u8],
+    present: Option<fs::Metadata>,
+    name: impl FnOnce(&Path) -> io::Result<()>,
+) -> io::Result<()> {
+    let own_name = place.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+    let own_name = own_name.to_string_lossy();
     let mut rank = 0;
     let (other, mut file) = loop {
-        let other = place.with_file_name(format!("{name}.{}-{rank}.tmp", process::id()));
+        let other = place.with_file_name(format!("{own_name}.{}-{rank}.tmp", process::id()));
         match OpenOptions::new().write(true).create_new(true).open(&other) {
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists && rank < 100 => rank += 1,
             file => break (other, file?),
@@ -238,11 +238,32 @@ fn replace(place: &Path, content: &[u8], present: Option<fs::Metadata>) -> io::R
         None => Ok(()),
     });
     drop(file);
-    let written = written.and_then(|()| fs::rename(&other, place));
+    let written = written.and_then(|()| name(&other));
     if written.is_err() {
         let _ = fs::remove_file(&other);
     }
     written
+}
+
+/// Un second nom ne peut pas remplacer un fichier : aucun autre programme ne peut se glisser entre
+/// un contrôle et le déplacement. Un dossier, ou un disque qui n'accepte qu'un nom par fichier,
+/// n'a que ce contrôle.
+fn move_without_replacing(path: &Path, target: &Path) -> io::Result<()> {
+    if fs::symlink_metadata(path)?.is_file() {
+        match fs::hard_link(path, target) {
+            Ok(()) => {
+                return fs::remove_file(path).inspect_err(|_| {
+                    let _ = fs::remove_file(target);
+                });
+            }
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return Err(error),
+            Err(_) => {}
+        }
+    }
+    match fs::symlink_metadata(target) {
+        Ok(_) => Err(io::ErrorKind::AlreadyExists.into()),
+        Err(_) => fs::rename(path, target),
+    }
 }
 
 // --- Connexions ---
@@ -598,24 +619,28 @@ mod tests {
         let mut computer = Computer::default();
         let folder = Folder::new(&mut computer);
         let path = folder.path("a.txt");
-        assert_eq!(computer.file_write(&path, b"ancien", false), Ok(()));
-        assert_eq!(computer.file_write(&path, b"neuf", false), Ok(()));
-        assert_eq!(computer.file_write(&path, b"+", true), Ok(()));
+        assert_eq!(computer.file_write(&path, b"ancien", Mode::Replace), Ok(()));
+        assert_eq!(computer.file_write(&path, b"neuf", Mode::Replace), Ok(()));
+        assert_eq!(computer.file_write(&path, b"+", Mode::Append), Ok(()));
         assert_eq!(computer.file_read(&path, 5), Ok(b"neuf+".to_vec()));
         let mut rights = fs::metadata(&path).expect("droits").permissions();
         rights.set_readonly(true);
         fs::set_permissions(&path, rights.clone()).expect("droits");
         // Windows refuse de remplacer un fichier en lecture seule, Linux non : l'un des deux
         // contenus est là, entier, et aucun fichier provisoire ne reste.
-        let written = computer.file_write(&path, b"autre", false);
+        let written = computer.file_write(&path, b"autre", Mode::Replace);
         let content = computer.file_read(&path, 100);
         assert_eq!(content == Ok(b"autre".to_vec()), written.is_ok());
         assert!(written.is_ok() || content == Ok(b"neuf+".to_vec()));
         assert_eq!(computer.folder_list(&folder.0, 9), Ok(vec!["a.txt".into()]));
+        let taken = computer.file_write(&path, b"x", Mode::Create);
+        assert_eq!(taken, Err("existe déjà".to_string()));
+        assert!(computer.file_same(&path, &folder.path("./a.txt")));
+        assert!(!computer.file_same(&path, &folder.path("b.txt")));
         #[allow(clippy::permissions_set_readonly_false)]
         rights.set_readonly(false);
         fs::set_permissions(&path, rights).expect("droits");
-        let refused = computer.file_write(&folder.path("absent/a.txt"), b"x", false);
+        let refused = computer.file_write(&folder.path("absent/a.txt"), b"x", Mode::Replace);
         assert_eq!(refused, Err("introuvable".to_string()));
     }
 
@@ -625,8 +650,8 @@ mod tests {
         let folder = Folder::new(&mut computer);
         let (one, other) = (folder.path("un.txt"), folder.path("deux.txt"));
         let present = Err("existe déjà".to_string());
-        assert_eq!(computer.file_write(&one, b"1", false), Ok(()));
-        assert_eq!(computer.file_write(&other, b"2", false), Ok(()));
+        assert_eq!(computer.file_write(&one, b"1", Mode::Create), Ok(()));
+        assert_eq!(computer.file_write(&other, b"2", Mode::Create), Ok(()));
         assert_eq!(computer.file_move(&one, &other), present);
         assert_eq!(computer.file_move(&one, &one), present);
         assert_eq!(computer.file_read(&other, 1), Ok(b"2".to_vec()));

@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use nova::Unreadable;
 use nova::command::{self, Host, STACK_BYTES};
-use nova::next::services::{self, Services};
+use nova::next::services::{self, Mode, Services};
 use nova::next::{Produced, System};
 
 use memory::{Memory, plain};
@@ -139,7 +139,7 @@ impl Host for Computer {
         // Le dossier d'arrivée peut manquer : la demande ne donne que des fichiers.
         let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
         let written = self.memory.folder_create(folder);
-        let written = written.and_then(|_| self.memory.file_write(&path, content, false));
+        let written = written.and_then(|_| self.memory.file_write(&path, content, Mode::Replace));
         written.map_err(io::Error::other)
     }
 

@@ -4,8 +4,9 @@
 //! n'arrête un programme : ce qui échoue donne sa raison, la même sous tous les systèmes.
 //! `nova build` joint ce fichier au programme qu'il produit.
 
-use std::io::{self, Read};
+use std::io::Read;
 
+pub use super::runtime::reason;
 use super::runtime::{Lines, Row};
 
 /// Résultat, ou raison de l'échec.
@@ -23,6 +24,28 @@ pub enum Event {
     Closed(i64, String),
 }
 
+/// Ce que devient un fichier qui existe déjà quand un programme l'écrit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// Son contenu est remplacé d'un coup : un échec laisse intact le précédent.
+    Replace,
+    /// Il s'allonge.
+    Append,
+    /// Il reste tel quel, et l'écriture échoue.
+    Create,
+}
+
+impl Mode {
+    /// Les modules du langage donnent 0, 1 ou 2.
+    pub fn of(rank: i64) -> Self {
+        match rank {
+            0 => Mode::Replace,
+            1 => Mode::Append,
+            _ => Mode::Create,
+        }
+    }
+}
+
 /// Octets qu'un programme peut confier à l'envoi en une fois.
 pub const MAX_SENT: usize = 16 << 20;
 /// Octets qui peuvent attendre qu'une connexion les accepte.
@@ -35,8 +58,9 @@ pub trait Services {
     /// Contenu entier, refusé au-delà de `limit` octets.
     fn file_read(&mut self, path: &str, limit: usize) -> Answer<Vec<u8>>;
     fn file_open(&mut self, path: &str) -> Answer<Box<dyn Read>>;
-    /// Remplace le contenu, ou l'allonge. Un échec laisse intact le contenu précédent.
-    fn file_write(&mut self, path: &str, content: &[u8], is_added: bool) -> Answer<()>;
+    fn file_write(&mut self, path: &str, content: &[u8], mode: Mode) -> Answer<()>;
+    /// Vrai si ces deux chemins mènent au même fichier.
+    fn file_same(&mut self, path: &str, other: &str) -> bool;
     /// Ne remplace jamais une destination qui existe.
     fn file_move(&mut self, path: &str, target: &str) -> Answer<()>;
     /// Efface un fichier, ou un dossier vide.
@@ -60,14 +84,12 @@ pub trait Services {
     fn finish(&mut self);
 }
 
-/// Lignes d'un fichier, lues une par une. S'il ne s'ouvre pas ou ne se lit plus, une dernière
-/// ligne donne la raison.
+/// Lignes d'un fichier, lues une par une.
 pub struct Rows {
     source: Answer<Box<dyn Read>>,
     lines: Lines,
     /// Octets d'une ligne, au plus.
     limit: usize,
-    is_over: bool,
 }
 
 impl Rows {
@@ -76,52 +98,17 @@ impl Rows {
             source,
             lines: Lines::default(),
             limit,
-            is_over: false,
         }
     }
 
-    /// Prochaine ligne, ou la raison pour laquelle elle est incorrecte.
-    pub fn row(&mut self) -> Option<Result<&str, String>> {
-        if self.is_over {
-            return None;
+    pub fn row(&mut self) -> Option<Row<'_>> {
+        match &mut self.source {
+            Ok(source) => self.lines.row(source, self.limit),
+            // Un fichier qui ne s'ouvre pas le dit une fois.
+            Err(reason) if reason.is_empty() => None,
+            Err(reason) => Some(Row::Unreadable(std::mem::take(reason))),
         }
-        let failure = match &mut self.source {
-            Ok(source) => match self.lines.next(source, self.limit) {
-                Ok(row) => {
-                    return row.map(|row| match row {
-                        Row::Line(line) => Ok(line),
-                        refused => Err(refused.reason().to_string()),
-                    });
-                }
-                Err(error) => reason(&error),
-            },
-            Err(reason) => std::mem::take(reason),
-        };
-        self.is_over = true;
-        Some(Err(failure))
     }
-}
-
-/// Raison d'un échec du système, en peu de mots.
-pub fn reason(error: &io::Error) -> String {
-    use io::ErrorKind::*;
-    let known = match error.kind() {
-        NotFound => "introuvable",
-        PermissionDenied => "accès refusé",
-        AlreadyExists => "existe déjà",
-        NotADirectory => "n'est pas un dossier",
-        IsADirectory => "est un dossier",
-        DirectoryNotEmpty => "n'est pas vide",
-        StorageFull => "plus de place",
-        ReadOnlyFilesystem => "en lecture seule",
-        InvalidInput => "nom incorrect",
-        ConnectionRefused => "connexion refusée",
-        ConnectionReset | ConnectionAborted | BrokenPipe | NotConnected => "connexion coupée",
-        AddrInUse => "port déjà pris",
-        TimedOut | WouldBlock => "délai dépassé",
-        _ => return error.to_string(),
-    };
-    known.to_string()
 }
 
 /// Refus au-delà d'une limite. `what` est au singulier, comme « octet ».

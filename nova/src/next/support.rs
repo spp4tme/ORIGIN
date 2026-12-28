@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 use super::platform;
 use super::runtime::{self as rt, Fault, Key, Lines, MAX_LENGTH, Row, Table, mix};
-use super::services::{Answer, Event, Rows, Services};
+use super::services::{Answer, Event, Mode, Rows, Services};
 use super::texts::{Text, Written, digits, push_int, push_real, push_real32};
 
 // --- Début, fautes et fin ---
@@ -218,22 +218,30 @@ impl io::Read for Input<'_> {
     }
 }
 
-fn next(limit: usize, site: u32) -> Option<(Result<Text, &'static str>, u64)> {
-    let row = CONSOLE.with_borrow_mut(|console| {
-        let row = console.lines.next(&mut Input(&mut console.output), limit);
-        console.line += 1;
-        let row = row.map(|row| {
-            row.map(|row| match row {
-                Row::Line(line) => Ok(kept(&mut console.text, line)),
-                refused => Err(refused.reason()),
-            })
-        });
-        (row, console.line)
-    });
+/// Valeur d'un flux de `row`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Read {
+    Line(Text),
+    Broken(Text),
+    Unreadable(Text),
+}
+
+/// `text` est la dernière ligne lue au même endroit.
+fn received(row: Row<'_>, text: &mut Rc<String>) -> Read {
     match row {
-        (Ok(row), line) => row.map(|row| (row, line)),
-        (Err(error), _) => stop(rt::unreadable(error), site),
+        Row::Line(line) => Read::Line(kept(text, line)),
+        Row::Broken(reason) => Read::Broken(Text::Static(reason)),
+        Row::Unreadable(reason) => Read::Unreadable(Text::Owned(reason)),
     }
+}
+
+/// Prochaine ligne de l'entrée et son numéro.
+fn next(limit: usize) -> Option<(Read, u64)> {
+    CONSOLE.with_borrow_mut(|console| {
+        let row = console.lines.row(&mut Input(&mut console.output), limit)?;
+        console.line += 1;
+        Some((received(row, &mut console.text), console.line))
+    })
 }
 
 /// Copie une ligne à la place de la précédente, si plus personne ne la tient.
@@ -250,9 +258,13 @@ fn kept(place: &mut Rc<String>, line: &str) -> Text {
 
 /// Prochaine ligne de l'entrée. Une ligne incorrecte arrête le programme.
 pub fn next_line(site: u32) -> Option<Text> {
-    match next(MAX_LINE, site)? {
-        (Ok(text), _) => Some(text),
-        (Err(reason), line) => stop(rt::unreadable(format!("ligne {line}, {reason}")), site),
+    match next(MAX_LINE)? {
+        (Read::Line(text), _) => Some(text),
+        (Read::Broken(reason), line) => {
+            let reason = format!("ligne {line}, {}", reason.text());
+            stop(rt::unreadable(reason), site)
+        }
+        (Read::Unreadable(reason), _) => stop(rt::unreadable(reason.text()), site),
     }
 }
 
@@ -262,16 +274,13 @@ pub fn next_text(_: &mut Stream, site: u32) -> Option<Text> {
 }
 
 /// Prochaine ligne de la console ou d'un fichier, ou la raison pour laquelle elle est incorrecte.
-pub fn next_row(stream: &mut Stream, site: u32) -> Option<Result<Text, Text>> {
+pub fn next_row(stream: &mut Stream, _: u32) -> Option<Read> {
     let limit = match stream {
         Stream::Lines => MAX_LINE,
         Stream::Rows(limit) => *limit,
-        Stream::File(rows, text) => {
-            let row = rows.row()?;
-            return Some(row.map(|line| kept(text, line)).map_err(Text::Owned));
-        }
+        Stream::File(rows, text) => return Some(received(rows.row()?, text)),
     };
-    next(limit, site).map(|(row, _)| row.map_err(Text::Static))
+    next(limit).map(|(row, _)| row)
 }
 
 pub fn arguments() -> Vec<Text> {
@@ -319,8 +328,13 @@ pub fn file_rows(path: &str, limit: i64, site: u32) -> Stream {
     Stream::File(Rows::new(source, limit), Rc::default())
 }
 
-pub fn file_write(path: &str, content: &[u8], is_added: bool) -> Result<i64, Text> {
-    let written = platform::with_services(|services| services.file_write(path, content, is_added));
+pub fn file_same(path: &str, other: &str) -> bool {
+    platform::with_services(|services| services.file_same(path, other))
+}
+
+pub fn file_write(path: &str, content: &[u8], mode: i64) -> Result<i64, Text> {
+    let mode = Mode::of(mode);
+    let written = platform::with_services(|services| services.file_write(path, content, mode));
     counted(written, content)
 }
 
@@ -848,6 +862,16 @@ impl<T: Key, E: Key> Key for Result<T, E> {
         match self {
             Ok(value) => mix(5, value.hash()),
             Err(reason) => mix(6, reason.hash()),
+        }
+    }
+}
+
+impl Key for Read {
+    fn hash(&self) -> u64 {
+        match self {
+            Read::Line(content) => mix(7, content.hash()),
+            Read::Broken(reason) => mix(8, reason.hash()),
+            Read::Unreadable(reason) => mix(9, reason.hash()),
         }
     }
 }

@@ -1,0 +1,356 @@
+nova next
+bring nova.csv
+bring nova.files
+bring nova.json
+bring nova.options
+bring nova.tables
+
+// Prépare la mise à jour de plusieurs sites par vagues, à partir d'un tableau CSV. Les postes d'une
+// vague avancent ensemble, les vagues se suivent, et tout doit finir dans un créneau. Aucune
+// machine n'est contactée : le programme lit un tableau, calcule et écrit.
+//
+//     nova run examples/next/maintenance.nova examples/maintenance/sites-fictifs.csv
+//     nova run examples/next/maintenance.nova mes-sites.csv --export plan.json
+//
+// Le tableau est en UTF-8, séparé par des « ; » ou des « , », avec cette première ligne :
+//     site;postes;simultanes;minutes;creneau
+// Code de retour : 0 si tous les sites tiennent, 1 sinon, 2 si le tableau ou la demande est à
+// corriger, 3 si un fichier ne peut pas être lu ou écrit.
+
+constant columns is ["site", "postes", "simultanes", "minutes", "creneau"]
+constant largest_table is 65536
+constant most_sites is 200
+constant longest_name is 40
+// Aucune durée ne dépasse alors 64 bits.
+constant largest_value is 100000
+constant shown_faults is 10
+constant titles is ["Site", "Postes", "À la fois", "Vagues", "Durée", "Créneau", "Résultat", "Minimum"]
+
+shape Site
+    line int
+    name text
+    posts int
+    batch int
+    minutes int
+    window int
+end
+
+choice State
+    fits
+    // Il faut traiter plus de postes à la fois.
+    late
+    // Une seule vague dure plus que le créneau.
+    impossible
+end
+
+shape Advice
+    batch int
+    duration int
+    margin int
+end
+
+shape Plan
+    site Site
+    state_of State
+    waves int
+    duration int
+    margin int
+    // Plus petit nombre de postes à la fois qui tient.
+    smallest maybe of int
+    advice maybe of Advice
+end
+
+choice Trouble
+    // À corriger par la personne qui demande.
+    refused reason text
+    // Le système n'a pas pu lire ou écrire.
+    broken_down reason text
+end
+
+// --- Calculs ---
+
+posts int : waves batch int gives int
+    give (posts - 1) / batch + 1
+end
+
+site Site : smallest gives maybe of int
+    when site.window < site.minutes
+        give none
+    end
+    give some (site.posts : waves site.window / site.minutes)
+end
+
+site Site : durationWith batch int gives int
+    give (site.posts : waves batch) * site.minutes
+end
+
+site Site : plan gives Plan
+    duration is site : durationWith site.batch
+    smallest is site : smallest
+    margin is site.window - duration
+    state advice maybe of Advice is none
+    state found State is fits
+    when margin < 0
+        inspect smallest
+            case none
+                found becomes impossible
+            case some batch
+                found becomes late
+                better is site : durationWith batch
+                advice becomes some (Advice at batch = batch, duration = better, margin = site.window - better)
+        end
+    end
+    waves is site.posts : waves site.batch
+    give Plan at site = site, state_of = found, waves = waves, duration = duration,
+        margin = margin, smallest = smallest, advice = advice
+end
+
+// --- Lire le tableau ---
+
+value text : number column text gives outcome of int, text
+    digits is value : replace "-", ""
+    is_signed is digits.bytes = value.bytes or ((value : starts "-") and digits.bytes = value.bytes - 1)
+    when not is_signed or digits.bytes < 1 or digits.bytes > 18 or (digits : natural : otherwise -1) < 0
+        shown is value : characters
+        start is shown : slice 0, (shown.length : min 20) : joined ""
+        give fail "{column} vaut « {start} », un nombre entier est attendu"
+    end
+    give value : decimal : orFail "{column} illisible"
+end
+
+record csv.Record : site gives outcome of Site, text
+    fields is record.fields : map (field gives field : trim)
+    when fields.length != columns.length
+        give fail "{fields.length} colonnes au lieu de {columns.length}"
+    end
+    name is fields[0]
+    when name = "" or name.chars > longest_name or not (name : isPrintable)
+        give fail "le nom du site a de 1 à {longest_name} caractères affichables"
+    end
+    posts is fields[1] : number columns[1] : try
+    batch is fields[2] : number columns[2] : try
+    minutes is fields[3] : number columns[3] : try
+    window is fields[4] : number columns[4] : try
+    give ok (Site at line = record.line, name = name, posts = posts, batch = batch, minutes = minutes, window = window)
+end
+
+record csv.Record : isBlank gives bool
+    give record.fields : all (field gives (field : trim) = "")
+end
+
+body text : sites gives outcome of list of Site, text
+    expected is "ligne 1 : l'en-tête attendu est " + (columns : joined ";")
+    when (body : trim) = ""
+        give fail expected
+    end
+    first is body : before "\n" : otherwise body
+    separator is ";" when (first : contains ";") else ","
+    records is body : csv.records separator
+        : failAs (mistake gives "ligne {mistake.line} : guillemets mal placés ({mistake.reason})")
+        : try
+    when (records[0].fields : map (field gives field : trim)) != columns
+        give fail expected
+    end
+    state sites list of Site is []
+    state faults list of text is []
+    each record, rank in records
+        when rank > 0 and not (record : isBlank)
+            inspect (record : site)
+                case ok site
+                    sites : add site
+                case fail reason
+                    faults : add "ligne {record.line} : {reason}"
+            end
+        end
+    end
+    when faults.length > shown_faults
+        others is faults.length - shown_faults
+        give fail (faults : slice 0, shown_faults : joined "\n") + "\net {others} autres"
+    end
+    when faults.length > 0
+        give fail (faults : joined "\n")
+    end
+    when sites.length < 1 or sites.length > most_sites
+        give fail "{sites.length} sites, il en faut de 1 à {most_sites}"
+    end
+    give ok sites
+end
+
+site Site : isInRange gives bool
+    values is [site.posts, site.batch, site.minutes, site.window]
+    give values : all (value gives value >= 1 and value <= largest_value)
+end
+
+// Contenu du tableau, sans la marque qu'Excel place au début.
+source text : content gives outcome of text, Trouble
+    size is source : files.size : failAs (reason gives broken_down "lecture de {source} impossible : {reason}") : try
+    when size > largest_table
+        give fail (refused "{source} dépasse {largest_table} octets")
+    end
+    bytes is source : files.readBytes largest_table
+        : failAs (reason gives broken_down "lecture de {source} impossible : {reason}")
+        : try
+    not_text is refused "{source} n'est pas en UTF-8. Dans Excel, choisir « CSV UTF-8 »"
+    whole is bytes : decodeUtf8 : orFail not_text : try
+    give ok ((whole : after "\u{feff}" : otherwise whole) when (whole : starts "\u{feff}") else whole)
+end
+
+// --- Présenter ---
+
+plan Plan : row gives list of text
+    site is plan.site
+    result is plan : result
+    smallest is (plan.smallest : otherwise 0 : text) when plan.smallest != none else "-"
+    give [site.name, (site.posts : text), (site.batch : text), (plan.waves : text), "{plan.duration} min",
+        "{site.window} min", result, smallest]
+end
+
+plan Plan : result gives text
+    inspect plan.state_of
+        case fits
+            give "marge de {plan.margin} min"
+        case late
+            give "dépassement de {-plan.margin} min"
+        case impossible
+            give "impossible"
+    end
+end
+
+// Conseil pour un site qui ne tient pas, ou rien.
+plan Plan : advised gives text
+    site is plan.site
+    when plan.state_of = impossible
+        give "{site.name} : une seule vague dure {site.minutes} min, plus que le créneau de {site.window} min."
+    end
+    inspect plan.advice
+        case some advice
+            give "{site.name} : {advice.batch} à la fois suffisent, {advice.duration} min et {advice.margin} min de marge."
+        case none
+            give ""
+    end
+end
+
+plans list of Plan : report gives text
+    lines is [titles] + (plans : map row) : tables.aligned [0, 6]
+    advised is plans : map advised : keep (line gives line != "")
+    good is plans : count (plan gives plan.state_of = fits)
+    end_of_line is "sites sur {plans.length} tiennent dans leur créneau."
+    alone is "site sur {plans.length} tient dans son créneau."
+    verdict is end_of_line when good > 1 else alone
+    advice is (advised : joined "\n") + "\n\n" when advised.length > 0 else ""
+    give (lines : joined "\n") + "\n\n" + advice + "{good} {verdict}"
+end
+
+value maybe of int : optional gives json.Json
+    inspect value
+        case some found
+            give whole found
+        case none
+            give null
+    end
+end
+
+plan Plan : exported gives json.Json
+    site is plan.site
+    state advice json.Json is null
+    inspect plan.advice
+        case some one
+            advice becomes object [
+                ("simultanes" : json.member (whole one.batch)),
+                ("duree" : json.member (whole one.duration)),
+                ("marge" : json.member (whole one.margin))]
+        case none
+    end
+    result is "tient" when plan.state_of = fits else ("dépasse" when plan.state_of = late else "impossible")
+    give object [
+        ("site" : json.member (string site.name)),
+        ("postes" : json.member (whole site.posts)),
+        ("simultanes" : json.member (whole site.batch)),
+        ("minutes" : json.member (whole site.minutes)),
+        ("creneau" : json.member (whole site.window)),
+        ("etat" : json.member (string result)),
+        ("vagues" : json.member (whole plan.waves)),
+        ("duree" : json.member (whole plan.duration)),
+        ("marge" : json.member (whole plan.margin)),
+        ("minimum" : json.member (plan.smallest : optional)),
+        ("conseil" : json.member advice)]
+end
+
+// Écrit l'export, sans jamais laisser un fichier à moitié écrit.
+plans list of Plan : export path text, source text, may_replace bool gives outcome of text, Trouble
+    content is object [
+        ("version" : json.member (whole 1)),
+        ("source" : json.member (string (source : files.name))),
+        ("unite" : json.member (string "minute")),
+        ("sites" : json.member (array (plans : map exported)))]
+    written is (content : json.indented 2 : json.inAscii) + "\n"
+    result is (path : files.write written) when may_replace else (path : files.create written)
+    result : failAs (reason gives broken_down "écriture de {path} impossible : {reason}") : try : ignore
+    give ok "Export écrit dans {path}."
+end
+
+// Refuse d'effacer un fichier sans accord, et le tableau lu dans tous les cas.
+path text : checkExport source text, may_replace bool gives outcome of text, Trouble
+    kind is path : files.kind
+    when kind = absent
+        give ok path
+    end
+    when path : files.isSame source
+        give fail (refused "{path} est le tableau lu, choisir un autre nom")
+    end
+    when not may_replace or kind != file
+        give fail (refused "{path} existe déjà. Choisir un autre nom, ou ajouter --remplacer")
+    end
+    give ok path
+end
+
+arguments list of text : prepared gives outcome of bool, Trouble
+    asked is arguments : options.read ["export"], ["remplacer"] : failAs (reason gives refused reason) : try
+    when asked.values.length != 1
+        give fail (refused "donner un seul tableau CSV, par exemple examples/maintenance/sites-fictifs.csv")
+    end
+    source is asked.values[0]
+    export is asked.named : get "export"
+    may_replace is asked.flags : has "remplacer"
+    sites is source : content : try : sites : failAs (reason gives refused reason) : try
+    inspect export
+        case some path
+            path : checkExport source, may_replace : try : ignore
+        case none
+    end
+    each site in sites
+        when not (site : isInRange)
+            give fail (refused "ligne {site.line} : chaque nombre va de 1 à {largest_value}")
+        end
+    end
+    plans is sites : map plan
+    plans : report : console.write
+    "" : show
+    inspect export
+        case some path
+            plans : export path, source, may_replace : try : show
+        case none
+    end
+    give ok (plans : all (plan gives plan.state_of = fits))
+end
+
+// Une ligne à la fois : show et warn n'écrivent jamais un signe qui commande le terminal.
+lines text : complain gives nothing
+    each line in (lines : split "\n")
+        line : warn
+    end
+end
+
+inspect ((: program.arguments) : prepared)
+    case ok all_fit
+        (0 when all_fit else 1) : program.exit
+    case fail trouble
+        inspect trouble
+            case refused reason
+                reason : complain
+                2 : program.exit
+            case broken_down reason
+                reason : complain
+                3 : program.exit
+        end
+end

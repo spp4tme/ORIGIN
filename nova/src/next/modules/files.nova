@@ -28,6 +28,11 @@ path text : size gives outcome of int, text
     give path : host.fileSize
 end
 
+// Vrai si ces deux chemins mènent au même fichier.
+path text : isSame other text gives bool
+    give path : host.fileSame other
+end
+
 // Contenu entier. Au-delà de cette limite d'octets, c'est un échec.
 path text : read limit int gives outcome of text, text
     content is path : host.fileRead limit : try
@@ -38,24 +43,30 @@ path text : readBytes limit int gives outcome of list of byte, text
     give path : host.fileRead limit
 end
 
-// Lignes lues une par une, sans garder le fichier. S'il ne s'ouvre pas, une seule ligne le dit :
-// broken, avec la raison.
+// Lignes lues une par une, sans garder le fichier. Une ligne trop longue ou mal codée donne broken,
+// et la lecture continue. Si le fichier ne s'ouvre pas ou ne se lit plus, une dernière valeur le
+// dit : unreadable.
 path text : rows limit int gives stream of row
     give path : host.fileRows limit
 end
 
 // Crée le fichier, ou remplace son contenu. Donne le nombre d'octets écrits.
 path text : write content text gives outcome of int, text
-    give path : host.fileWrite (content : utf8), false
+    give path : host.fileWrite (content : utf8), 0
 end
 
 path text : writeBytes content list of byte gives outcome of int, text
-    give path : host.fileWrite content, false
+    give path : host.fileWrite content, 0
+end
+
+// Crée le fichier, et échoue s'il existe déjà.
+path text : create content text gives outcome of int, text
+    give path : host.fileWrite (content : utf8), 2
 end
 
 // Ajoute à la fin d'un fichier, qui est créé s'il manque.
 path text : append content text gives outcome of int, text
-    give path : host.fileWrite (content : utf8), true
+    give path : host.fileWrite (content : utf8), 1
 end
 
 // Déplace ou renomme. Une destination qui existe déjà n'est jamais remplacée.

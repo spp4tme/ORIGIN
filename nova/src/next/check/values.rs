@@ -90,15 +90,18 @@ impl Checker<'_> {
                 Some(ty) => self.coerce(&mut body, value, ty),
                 None => self.value(&mut body, value, None),
             };
-            Some(Expression {
-                kind: fold(&typed)?,
-                ..typed
-            })
+            let mut kind = fold(&typed, &self.constants)?;
+            if matches!(kind, Kind::List(_) | Kind::Record(_) | Kind::Variant(..)) {
+                self.constants.push(Expression { kind, ..typed });
+                kind = Kind::Constant(self.constants.len() - 1);
+            }
+            Some(Expression { kind, ..typed })
         });
         folded.flatten().unwrap_or_else(|| {
             if self.errors.len() == errors {
                 let message = "valeur connue à l'avance attendue";
-                let help = "une constante est un nombre, un booléen, un texte ou leur calcul";
+                let help = "une constante est un nombre, un booléen, un texte, leur calcul, une forme, un \
+                            cas, ou une liste qui n'en contient pas d'autre";
                 self.fail_with(value.place, Code::NotConstant, message, help);
             }
             Expression {
@@ -635,6 +638,18 @@ impl Checker<'_> {
             .into_iter()
             .chain(rest.iter().map(|one| &one.operand))
             .collect();
+        if let (Operator::Subtract, ExpressionKind::Name(name)) = (rest[0].operator, &first.kind) {
+            if self.is_case_with_values(body, name, expected) {
+                let message = format!("« - » soustrait, et « {} » n'est pas un nombre", name.text);
+                let help = format!("donnez-lui un nombre négatif ainsi : {} (-3)", name.text);
+                self.fail_with(rest[0].place, Code::WrongType, message, &help);
+                return Expression {
+                    kind: Kind::Boolean(false),
+                    ty: Ty::UNKNOWN,
+                    place: first.place,
+                };
+            }
+        }
         let is_logic = matches!(rest[0].operator, Operator::Or | Operator::And);
         let is_comparison = matches!(
             rest[0].operator,
@@ -813,6 +828,19 @@ impl Checker<'_> {
         let (choice, rank) = built_in.ok_or(0_usize)?;
         let parameters = self.types.definitions[choice].parameters;
         Ok((choice, rank, vec![None; parameters]))
+    }
+
+    /// Vrai si ce nom est celui d'un cas qui porte des valeurs, et de rien d'autre.
+    fn is_case_with_values(&self, body: &Body, name: &Word, expected: Option<Ty>) -> bool {
+        self.find_local(body, &name.text).is_none()
+            && !self.scopes[body.file].constants.contains_key(&name.text)
+            && self
+                .choice_of(body.file, &name.text, expected)
+                .is_ok_and(|(choice, rank, _)| {
+                    !self.types.definitions[choice].variants[rank]
+                        .fields
+                        .is_empty()
+                })
     }
 
     fn variant(
@@ -1052,6 +1080,13 @@ fn known_in_advance(value: &syntax::Expression) -> bool {
             pieces.all(|piece| matches!(piece, Piece::Written(_)))
         }
         ExpressionKind::Field { base, .. } => matches!(base.kind, ExpressionKind::Name(_)),
+        ExpressionKind::Empty(_) => true,
+        ExpressionKind::List(values) | ExpressionKind::Variant { values, .. } => {
+            values.iter().all(known_in_advance)
+        }
+        ExpressionKind::Build { fields, .. } => {
+            fields.iter().all(|(_, value)| known_in_advance(value))
+        }
         ExpressionKind::Signed { operand, .. } => known_in_advance(operand),
         ExpressionKind::Operations { first, rest } => {
             known_in_advance(first) && rest.iter().all(|one| known_in_advance(&one.operand))
@@ -1060,16 +1095,34 @@ fn known_in_advance(value: &syntax::Expression) -> bool {
     }
 }
 
-/// Valeur d'un calcul qui n'emploie que des constantes.
-fn fold(value: &Expression) -> Option<Kind> {
+/// Valeur d'un calcul qui n'emploie que des constantes. `known` contient celles qui sont composées.
+fn fold(value: &Expression, known: &[Expression]) -> Option<Kind> {
+    // Une valeur rangée dans une autre. Une liste ne s'y trouve jamais.
+    let part = |one: &Expression| {
+        let kind = fold(one, known).filter(|kind| !matches!(kind, Kind::List(_)))?;
+        Some(Expression {
+            kind,
+            ..one.clone()
+        })
+    };
     Some(match &value.kind {
         Kind::Integer(_) | Kind::Real(_) | Kind::Boolean(_) | Kind::Text(_) => value.kind.clone(),
-        Kind::Negate(operand) => match fold(operand)? {
+        Kind::Constant(rank) => known[*rank].kind.clone(),
+        Kind::Empty => Kind::List(Vec::new()),
+        Kind::List(values) => Kind::List(values.iter().map(part).collect::<Option<_>>()?),
+        Kind::Variant(rank, values) => {
+            Kind::Variant(*rank, values.iter().map(part).collect::<Option<_>>()?)
+        }
+        Kind::Record(fields) => {
+            let fields = fields.iter().map(|(rank, one)| Some((*rank, part(one)?)));
+            Kind::Record(fields.collect::<Option<_>>()?)
+        }
+        Kind::Negate(operand) => match fold(operand, known)? {
             Kind::Integer(value) => Kind::Integer(value.checked_neg()?),
             Kind::Real(value) => Kind::Real(-value),
             _ => return None,
         },
-        Kind::Calculate(operator, left, right) => match (fold(left)?, fold(right)?) {
+        Kind::Calculate(operator, left, right) => match (fold(left, known)?, fold(right, known)?) {
             (Kind::Integer(left), Kind::Integer(right)) if value.ty == Ty::INT => {
                 Kind::Integer(match operator {
                     Operator::Add => left.checked_add(right)?,

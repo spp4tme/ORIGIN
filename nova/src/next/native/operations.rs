@@ -28,7 +28,7 @@ impl<'p> Body<'_, 'p> {
         }
         macro_rules! view {
             ($rank:literal) => {
-                self.view(&arguments[$rank])
+                self.sequence(&arguments[$rank])
             };
         }
         macro_rules! text {
@@ -107,6 +107,7 @@ impl<'p> Body<'_, 'p> {
             Starts => format!("starts({}, {})", text!(0), text!(1)),
             Ends => format!("ends({}, {})", text!(0), text!(1)),
             ContainsText => format!("find_text({}, {}).is_some()", text!(0), text!(1)),
+            IsPrintable => format!("rt::is_printable({})", text!(0)),
             FindText => format!("find_text({}, {})", text!(0), text!(1)),
             Before => format!("before({}, {})", view!(0), text!(1)),
             After => format!("after({}, {})", view!(0), text!(1)),
@@ -123,6 +124,7 @@ impl<'p> Body<'_, 'p> {
             }
             Characters => format!("characters({})", view!(0)),
             Codes => format!("codes({})", text!(0)),
+            DecodeCodes => format!("decode_codes({})", view!(0)),
             Decimal => format!("rt::decimal({})", text!(0)),
             DecimalReal => format!("rt::decimal_real({})", text!(0)),
             Utf8 => format!("bytes({}).to_vec()", text!(0)),
@@ -194,6 +196,7 @@ impl<'p> Body<'_, 'p> {
             ConsoleRows => format!("rows({}, {})", own!(0), site!()),
             Sleep => format!("sleep({})", own!(0)),
             FileKind => format!("file_kind({})", text!(0)),
+            FileSame => format!("file_same({}, {})", text!(0), text!(1)),
             FileSize => format!("file_size({})", text!(0)),
             FileRead => format!("file_read({}, {}, {})", text!(0), own!(1), site!()),
             FileRows => format!("file_rows({}, {}, {})", text!(0), own!(1), site!()),
@@ -291,7 +294,7 @@ impl<'p> Body<'_, 'p> {
         let (list, action) = (&arguments[0], &arguments[1]);
         let is_kept = self.is_place(list) && !self.leaves_as(list);
         let owner = match is_kept {
-            true => self.view(list),
+            true => self.sequence(list),
             false => self.own(list),
         };
         let action = self.element_action(action, None);

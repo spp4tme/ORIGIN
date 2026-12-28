@@ -45,6 +45,7 @@ pub(crate) fn check(
         scopes: Vec::new(),
         signatures: Vec::new(),
         library: BTreeMap::new(),
+        constants: Vec::new(),
         rules: Vec::new(),
         instances: BTreeMap::new(),
         pending: Vec::new(),
@@ -69,6 +70,8 @@ pub(super) struct Checker<'u> {
     signatures: Vec<Signature<'u>>,
     /// Opérations du langage, sous leur nom complet, comme `show` ou `console.lines`.
     library: BTreeMap<String, Vec<usize>>,
+    /// Voir `Program::constants`.
+    constants: Vec<Expression>,
     /// Une par règle et par combinaison de types.
     rules: Vec<Option<typed::Rule>>,
     instances: BTreeMap<(usize, Vec<Ty>), usize>,
@@ -638,6 +641,7 @@ impl<'u> Checker<'u> {
             types: self.types,
             members,
             files: self.scopes.into_iter().map(|scope| scope.path).collect(),
+            constants: self.constants,
             rules,
             script,
         })
