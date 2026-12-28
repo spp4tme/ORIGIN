@@ -1,0 +1,255 @@
+nova next
+
+// Balises : un planeur vu de dessus ramasse des balises qui dérivent et évite des obstacles. Ce
+// module contient toutes les règles et rien d'autre : ni clavier, ni horloge, ni écran. La même
+// graine et les mêmes commandes donnent donc toujours la même partie.
+//
+// Le temps avance par pas d'un cent-vingtième de seconde. À chaque pas, dans cet ordre :
+//   1. redémarrer, puis mettre en pause ou reprendre, si la commande vient d'être donnée ;
+//   2. déplacer le planeur, les balises et les obstacles ;
+//   3. ramasser chaque balise touchée, dans leur ordre ;
+//   4. perdre au plus un bouclier, même si plusieurs obstacles sont touchés.
+// Une balise ramassée au pas où le dernier bouclier tombe compte donc.
+
+constant ticks_per_second is 120
+constant width is 960.0
+constant height is 540.0
+
+constant ship_radius is 12.0
+constant beacon_radius is 9.0
+// Vitesse gagnée par pas en tenant une direction, et part qui en reste au pas suivant.
+constant thrust is 0.0625
+constant glide is 0.984375
+constant beacons_at_once is 3
+constant first_shields is 3
+// Pas pendant lesquels un planeur touché ne craint rien.
+constant shelter is 180
+// Un niveau de plus toutes les cinq balises, avec un obstacle de plus, et tous vont plus vite.
+constant beacons_per_level is 5
+constant faster is 1.0625
+
+shape Body
+    x real
+    y real
+    // Distance parcourue en un pas.
+    dx real
+    dy real
+    radius real
+end
+
+// Ce que la personne tient enfoncé pendant un pas.
+shape Command
+    up bool
+    down bool
+    left bool
+    right bool
+    pause bool
+    restart bool
+end
+
+choice Phase
+    playing
+    paused
+    lost
+end
+
+shape Game
+    seed int
+    random nat32
+    tick int
+    phase Phase
+    ship Body
+    beacons list of Body
+    obstacles list of Body
+    score int
+    collected int
+    shields int
+    // Pas jusqu'auquel le planeur est à l'abri.
+    safe_until int
+    // Commande du pas précédent : tenir une touche ne la répète pas.
+    last Command
+end
+
+constant idle is Command at up = false, down = false, left = false, right = false, pause = false, restart = false
+
+// --- Hasard ---
+
+// Suite de Marsaglia, xorshift sur 32 bits. Elle ne passe jamais par zéro.
+state random nat32 : draw gives real
+    random becomes random : bitXor (random : shiftLeft 13)
+    random becomes random : bitXor (random : shiftRight 17)
+    random becomes random : bitXor (random : shiftLeft 5)
+    give (random : real) / 4294967296.0
+end
+
+state random nat32 : between low real, high real gives real
+    give low + (random : draw) * (high - low)
+end
+
+// --- Début ---
+
+seed int : start gives Game
+    ship is Body at x = width / 2.0, y = height / 2.0, dx = 0.0, dy = 0.0, radius = ship_radius
+    // Une petite graine donne sinon de petits premiers tirages.
+    mixed is (seed : bitXor 0x5bd1e995) : wrapNat32 : wrapMultiply 2654435761
+    state game is Game at seed = seed, random = (mixed when mixed != 0 else 1), tick = 0, phase = playing,
+        ship = ship, beacons = [], obstacles = [], score = 0, collected = 0, shields = first_shields,
+        safe_until = shelter, last = idle
+    while game.beacons.length < beacons_at_once
+        game.beacons : add (game.random : appear ship, beacon_radius, 0.5)
+    end
+    game.obstacles : add (game.random : obstacle ship, 1)
+    game.obstacles : add (game.random : obstacle ship, 1)
+    give game
+end
+
+// Un corps loin du planeur, dans une direction au hasard.
+state random nat32 : appear ship Body, radius real, speed real gives Body
+    state x is random : between radius, width - radius
+    state y is random : between radius, height - radius
+    while (x : distanceTo y, ship) < 160.0
+        x becomes random : between radius, width - radius
+        y becomes random : between radius, height - radius
+    end
+    dx is random : between -speed, speed
+    dy is random : between -speed, speed
+    give Body at x = x, y = y, dx = dx, dy = dy, radius = radius
+end
+
+state random nat32 : obstacle ship Body, level int gives Body
+    radius is random : between 14.0, 26.0
+    state speed is 1.0
+    each _ in 1 until level
+        speed becomes speed * faster
+    end
+    give random : appear ship, radius, speed
+end
+
+x real : distanceTo y real, body Body gives real
+    dx is x - body.x
+    dy is y - body.y
+    give dx * dx + dy * dy : squareRoot
+end
+
+game Game : level gives int
+    give 1 + game.collected / beacons_per_level
+end
+
+// --- Un pas ---
+
+state game Game : step command Command gives nothing
+    is_pausing is command.pause and not game.last.pause
+    is_restarting is command.restart and not game.last.restart
+    game.tick becomes game.tick + 1
+    game.last becomes command
+    when is_restarting
+        // La partie suivante est une autre partie, mais toujours la même après celle-ci.
+        tick is game.tick
+        game becomes (game.seed + 1 : start) with last = command
+        game.tick becomes tick
+        game.safe_until becomes tick + shelter
+        give
+    end
+    when is_pausing and game.phase != lost
+        game.phase becomes playing when game.phase = paused else paused
+    end
+    when game.phase = playing
+        before is game.ship
+        game.ship : steer command
+        game : collect before
+        game : collide before
+    end
+end
+
+state ship Body : steer command Command gives nothing
+    across is (1.0 when command.right else 0.0) - (1.0 when command.left else 0.0)
+    along is (1.0 when command.down else 0.0) - (1.0 when command.up else 0.0)
+    // En diagonale, la poussée totale reste la même.
+    force is thrust * 0.70710678118654752 when across != 0.0 and along != 0.0
+        else thrust
+    ship.dx becomes ship.dx * glide + across * force
+    ship.dy becomes ship.dy * glide + along * force
+    ship.x becomes ship.x + ship.dx
+    ship.y becomes ship.y + ship.dy
+    // Le bord arrête le planeur. Il fait rebondir tout le reste.
+    when ship.x < ship.radius or ship.x > width - ship.radius
+        ship.x becomes ship.x : clamp ship.radius, width - ship.radius
+        ship.dx becomes 0.0
+    end
+    when ship.y < ship.radius or ship.y > height - ship.radius
+        ship.y becomes ship.y : clamp ship.radius, height - ship.radius
+        ship.dy becomes 0.0
+    end
+end
+
+state body Body : drift gives nothing
+    body.x becomes body.x + body.dx
+    body.y becomes body.y + body.dy
+    when (body.x < body.radius and body.dx < 0.0) or (body.x > width - body.radius and body.dx > 0.0)
+        body.dx becomes -body.dx
+    end
+    when (body.y < body.radius and body.dy < 0.0) or (body.y > height - body.radius and body.dy > 0.0)
+        body.dy becomes -body.dy
+    end
+end
+
+// Vrai si deux corps se touchent à un moment du pas, bord contre bord compris. from et other_from
+// sont leurs places au début du pas : un corps rapide ne peut pas en traverser un autre.
+body Body : touches from Body, other Body, other_from Body gives bool
+    x is from.x - other_from.x
+    y is from.y - other_from.y
+    dx is body.x - other.x - x
+    dy is body.y - other.y - y
+    square is dx * dx + dy * dy
+    // Moment du pas où ils sont le plus près l'un de l'autre, de 0 à 1.
+    nearest is (-(x * dx + y * dy) / square : clamp 0.0, 1.0) when square > 0.0 else 0.0
+    near_x is x + dx * nearest
+    near_y is y + dy * nearest
+    reach is body.radius + other.radius
+    give near_x * near_x + near_y * near_y <= reach * reach
+end
+
+state game Game : collect before Body gives nothing
+    ship is game.ship
+    each rank in 0 until game.beacons.length
+        from is game.beacons[rank]
+        game.beacons[rank] : drift
+        when ship : touches before, game.beacons[rank], from
+            level is game : level
+            game.score becomes game.score + 10 * level
+            game.collected becomes game.collected + 1
+            game.beacons[rank] becomes game.random : appear ship, beacon_radius, 0.5
+            when (game : level) > level
+                game : harden
+            end
+        end
+    end
+end
+
+state game Game : harden gives nothing
+    each state obstacle in game.obstacles
+        obstacle.dx becomes obstacle.dx * faster
+        obstacle.dy becomes obstacle.dy * faster
+    end
+    game.obstacles : add (game.random : obstacle game.ship, (game : level))
+end
+
+state game Game : collide before Body gives nothing
+    ship is game.ship
+    is_safe is game.tick <= game.safe_until
+    state is_hit is false
+    each state obstacle in game.obstacles
+        from is obstacle
+        obstacle : drift
+        when not is_safe and (ship : touches before, obstacle, from)
+            is_hit becomes true
+        end
+    end
+    when is_hit
+        game.shields becomes game.shields - 1
+        game.safe_until becomes game.tick + shelter
+        when game.shields = 0
+            game.phase becomes lost
+        end
+    end
+end

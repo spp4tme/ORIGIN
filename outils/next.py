@@ -6,7 +6,8 @@ doit alors rester stable et donner les mêmes réponses. Sans exécutable, les c
 banc invité : voir outils/invite.py. Python 3.8+, bibliothèque standard.
 
 Sections d'un cas, après le source : « module chemin » et « fichier chemin » pour ce qu'il peut
-lire, « arguments », « entree », « reseau » pour un scénario de connexions (voir reseau.py), puis
+lire, « copie chemin » pour un module pris dans le dépôt, « arguments », « entree », « reseau » pour
+un scénario de connexions (voir reseau.py), puis
 ce qui est attendu : « sortie », « avertissements », « code », « erreurs » avant l'exécution,
 « arret » pendant, « produit chemin » pour un fichier écrit, « changements » pour les fichiers
 effacés et les dossiers ajoutés, « envoye 1 » pour les octets reçus par une connexion.
@@ -43,12 +44,15 @@ class Cas(NamedTuple):
             genre, _, chemin = titre.partition(" ")
             if genre in ("module", "fichier"):
                 fichiers[chemin] = texte.encode("utf-8")
+            elif genre == "copie":
+                fichiers[Path(chemin).name] = (invite.RACINE / chemin).read_bytes()
         return fichiers
 
     @property
     def donnees(self):
         """Ce que le programme lit pendant son exécution, sans ses sources."""
         sources = [PRINCIPAL] + [titre[7:] for titre in self.sections if titre.startswith("module ")]
+        sources += [Path(titre[6:]).name for titre in self.sections if titre.startswith("copie ")]
         return {nom: octets for nom, octets in self.demande.fichiers.items() if nom not in sources}
 
     @property
@@ -207,6 +211,18 @@ def verifier_presentation(cas, executer):
     return fautes
 
 
+def verifier_les_sources(executer):
+    """Écarts des sources modernes du dépôt : ils sont tous déjà bien présentés."""
+    dossiers = [invite.RACINE / "examples" / "next", invite.RACINE / "nova" / "src" / "next"]
+    sources = [un for dossier in dossiers for un in sorted(dossier.rglob("*.nova"))]
+    reponses = executer([invite.Demande(["fmt", "--check", PRINCIPAL], {PRINCIPAL: un.read_bytes()}) for un in sources])
+    changes = [un.relative_to(invite.RACINE).as_posix() for un, reponse in zip(sources, reponses) if reponse.code]
+    for nom in changes:
+        print("à présenter avec nova fmt : " + nom)
+    print("Sources modernes du dépôt : %d, dont %d à présenter." % (len(sources), len(changes)))
+    return len(changes)
+
+
 def verifier_machine(cas, executer):
     """Écarts de la machine virtuelle, pour les programmes qu'elle accepte.
 
@@ -252,6 +268,7 @@ def main():
         print("Corpus de l'édition moderne : %d cas, %d écart(s)." % (len(cas), fautes))
         fautes += verifier_presentation(cas, executer)
         fautes += verifier_machine(cas, executer)
+        fautes += 0 if choix.cas else verifier_les_sources(executer)
     except invite.Panne as panne:
         print(panne, file=sys.stderr)
         return 3

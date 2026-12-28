@@ -123,11 +123,16 @@ impl Text {
         }
     }
 
-    /// Ajoute à la fin, sur place si personne d'autre ne tient ce texte.
-    pub fn append(&mut self, other: &(impl Written + ?Sized)) {
+    /// Ce texte, prêt à grandir : sur place si personne d'autre ne le tient.
+    pub fn growing(&mut self) -> &mut String {
+        if !matches!(self, Text::Owned(_)) {
+            let mut text = String::with_capacity(2 * self.len() + 32);
+            text.push_str(self.as_str());
+            *self = Text::Owned(text);
+        }
         match self {
-            Text::Owned(text) => text.push_str(other.text()),
-            _ => *self = join(&*self, other),
+            Text::Owned(text) => text,
+            _ => unreachable!("il vient de changer"),
         }
     }
 }
@@ -249,6 +254,10 @@ pub fn push_real32(target: &mut String, value: f32) {
 
 pub fn push_text(target: &mut String, text: &(impl Written + ?Sized)) {
     target.push_str(text.text());
+}
+
+pub fn push_fixed(target: &mut String, value: f64, digits: i64, site: u32) {
+    or_stop(rt::push_fixed(target, value, digits), site);
 }
 
 pub fn join(left: &(impl Written + ?Sized), right: &(impl Written + ?Sized)) -> Text {
@@ -412,8 +421,8 @@ mod tests {
     fn a_text_grows_in_place() {
         let mut text = Text::Static("a");
         let copy = text.clone();
-        text.append("b");
-        text.append(&copy);
+        text.growing().push('b');
+        text.growing().push_str(&copy);
         assert_eq!((text.as_str(), copy.as_str()), ("aba", "a"));
         assert!(matches!(text, Text::Owned(_)));
     }

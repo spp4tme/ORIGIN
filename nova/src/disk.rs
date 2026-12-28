@@ -33,6 +33,7 @@ pub fn read_module(root: &Path, module: &str, max_bytes: usize) -> Result<Vec<u8
     read(&find(root, module)?, max_bytes).map_err(|message| Unreadable {
         message,
         help: None,
+        is_absent: false,
     })
 }
 
@@ -58,6 +59,7 @@ pub fn find(root: &Path, file: &str) -> Result<PathBuf, Unreadable> {
         return Err(Unreadable {
             message: format!("« {name} » {problem}"),
             help: Some("il faut un fichier ordinaire, les liens ne sont pas suivis".to_string()),
+            is_absent: false,
         });
     }
     Ok(place(root, file))
@@ -89,6 +91,7 @@ fn check_spelling(folder: &Path, name: &str, file: &str, root: &Path) -> Result<
     Err(Unreadable {
         message: format!("aucun fichier {file}"),
         help: Some(help),
+        is_absent: true,
     })
 }
 
@@ -96,6 +99,7 @@ fn unreadable(place: &Path, error: impl std::fmt::Display) -> Unreadable {
     Unreadable {
         message: format!("lecture de « {} » impossible : {error}", place.display()),
         help: None,
+        is_absent: false,
     }
 }
 

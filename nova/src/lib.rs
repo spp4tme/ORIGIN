@@ -44,6 +44,7 @@ pub fn analyze(source: &[u8]) -> Result<Program, diagnostic::Diagnostic> {
         Err(Unreadable {
             message: "aucun autre fichier n'est lu ici".to_string(),
             help: None,
+            is_absent: true,
         })
     };
     Project::new(None, source.to_vec()).analyze(no_module)

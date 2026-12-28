@@ -155,3 +155,127 @@ bring ancien
 fn f(n: int) -> int { return n; }
 --- erreurs
 N701 2:7
+=== module-voisin | Un module se cherche à côté de celui qui l'emploie, puis dans la racine
+nova next
+bring scores.table
+bring rules
+
+table.origin : show
+rules.origin : show
+(: table.other) : show
+table.double_limit : show
+--- module scores/table.nova
+nova next
+bring rules
+bring shared.limits
+
+constant origin is "scores/table"
+constant double_limit is limits.most * 2
+
+: other gives text
+    give rules.origin
+end
+--- module scores/rules.nova
+nova next
+
+constant origin is "scores/rules"
+--- module rules.nova
+nova next
+
+constant origin is "rules"
+--- module shared/limits.nova
+nova next
+
+constant most is 21
+--- sortie
+scores/table
+rules
+scores/rules
+42
+=== module-voisin-absent | Cherché aux deux endroits, il manque
+nova next
+bring scores.table
+
+table.origin : show
+--- module scores/table.nova
+nova next
+bring rules
+
+constant origin is rules.origin
+--- erreurs
+scores/table.nova N701 2:7
+=== module-voisin-en-cycle | Un cycle se voit aussi entre voisins
+nova next
+bring a.first
+
+first.x : show
+--- module a/first.nova
+nova next
+bring second
+
+constant x is second.y
+--- module a/second.nova
+nova next
+bring first
+
+constant y is first.x
+--- erreurs
+a/second.nova N702 2:7
+=== fichier-embarque | Son contenu est connu à la compilation, le fichier n'a plus à suivre
+nova next
+bring "vue/page é.txt" as page
+bring vue.part
+
+constant title is "[" + page + "]"
+page.bytes : show
+page : split "\n" : show
+title.chars : show
+part.style : show
+--- module vue/page é.txt
+<a href="x">{été}</a>
+fin\
+--- module vue/part.nova
+nova next
+bring "style.txt" as style
+--- module vue/style.txt
+b
+--- sortie
+29
+["<a href=\"x\">\{été\}</a>", "fin\\", ""]
+29
+b·
+=== fichier-embarque-refus | Un voisin seulement, un nom sans calcul, et une seule fois
+nova next
+bring "../secret.txt" as a
+bring "page.txt" as b
+b : show
+--- module page.txt
+x
+--- erreurs
+N701 2:7
+=== fichier-embarque-absent | Il manque, ou n'a pas de nom
+nova next
+bring "absent.txt" as a
+a : show
+--- erreurs
+N701 2:7
+=== fichier-embarque-sans-nom | Le contenu se nomme
+nova next
+bring "page.txt"
+bring "page{1}.txt" as b
+bring "page.txt" as when
+--- erreurs
+N302 2:17
+N304 3:7
+N304 4:21
+=== fichier-embarque-double | Son nom ne peut pas servir deux fois
+nova next
+bring "page.txt" as page
+bring "page.txt" as page
+constant page is 3
+page : show
+--- module page.txt
+x
+--- erreurs
+N402 3:21
+N402 4:10

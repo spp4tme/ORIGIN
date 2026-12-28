@@ -2,8 +2,9 @@
 //! Un module amené par deux chemins n'est lu qu'une fois.
 
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
-use super::syntax::{Bring, Unit};
+use super::syntax::{Bring, Embed, Place, Unit};
 use super::{MAX_PROGRAM_BYTES, MAX_SOURCE_BYTES, lexer, library, parser};
 use crate::diagnostic::{Code, Diagnostic};
 use crate::edition::Edition;
@@ -15,10 +16,12 @@ pub(super) struct Loaded {
     pub unit: Unit,
     /// Rang du fichier que désigne chacune de ses lignes `bring`.
     pub modules: Vec<usize>,
+    /// Contenu de chaque fichier embarqué.
+    pub texts: Vec<Rc<str>>,
 }
 
 /// Analyse le premier fichier, puis chaque module dans l'ordre où il est amené. `read` donne
-/// le contenu d'un module d'après son chemin dans la racine.
+/// le contenu d'un fichier d'après son chemin dans la racine.
 pub(super) fn load(
     sources: &mut Vec<Source>,
     read: impl FnMut(&str) -> Result<Vec<u8>, Unreadable>,
@@ -53,8 +56,10 @@ struct Walk<'s, R> {
     bytes: usize,
 }
 
+type Checked<T> = Result<T, Vec<Diagnostic>>;
+
 impl<R: FnMut(&str) -> Result<Vec<u8>, Unreadable>> Walk<'_, R> {
-    fn parse(&mut self, rank: usize) -> Result<(), Vec<Diagnostic>> {
+    fn parse(&mut self, rank: usize) -> Checked<()> {
         let file = rank as u16;
         let content = &self.sources[rank].content;
         let text = decode_within(content, file, MAX_SOURCE_BYTES).map_err(|error| vec![error])?;
@@ -62,76 +67,93 @@ impl<R: FnMut(&str) -> Result<Vec<u8>, Unreadable>> Walk<'_, R> {
         self.files.push(Loaded {
             unit,
             modules: Vec::new(),
+            texts: Vec::new(),
         });
         Ok(())
     }
 
-    fn follow(&mut self, rank: usize) -> Result<(), Vec<Diagnostic>> {
+    fn follow(&mut self, rank: usize) -> Checked<()> {
+        for embed in self.files[rank].unit.embeds.clone() {
+            let text = self.embedded(rank, &embed)?;
+            self.files[rank].texts.push(text);
+        }
         self.open.push(rank);
         for bring in self.files[rank].unit.brings.clone() {
-            let module = self.find(&bring)?;
+            let module = self.find(rank, &bring)?;
             self.files[rank].modules.push(module);
         }
         self.open.pop();
         Ok(())
     }
 
-    /// Rang du module amené, qui est lu s'il ne l'a pas encore été.
-    fn find(&mut self, bring: &Bring) -> Result<usize, Vec<Diagnostic>> {
-        let path = bring.file();
-        let written = bring.written();
-        let refuse = |code, message: String, help: &str| {
-            Err(vec![bring.place().error(code, message).with_help(help)])
-        };
-        if path.len() > MAX_PATH_BYTES {
-            let length = path.len();
-            let message = format!("chemin de {length} octets, au-delà de {MAX_PATH_BYTES}");
-            return refuse(Code::TooManySources, message, "raccourcissez les noms");
-        }
-        if let Some(known) = self.other_spelling(&path) {
-            let message = format!("module « {written} » : « {known} » existe déjà");
-            let help = "deux noms ne peuvent pas différer seulement par leurs majuscules";
-            return refuse(Code::UnreadableModule, message, help);
-        }
-        let is_same = |source: &Source| source.path.as_ref() == Some(&path);
-        if let Some(rank) = self.sources.iter().position(is_same) {
-            if self.open.contains(&rank) {
-                let message = format!("« {written} » finit par s'amener lui-même");
-                let help = "placez ce que les deux emploient dans un troisième module";
-                return refuse(Code::CyclicImport, message, help);
+    /// Chemin d'un fichier voisin de celui-ci. Un source hors de la racine n'en connaît pas.
+    fn beside(&self, rank: usize, name: &str) -> Option<String> {
+        let path = self.sources[rank].path.as_ref()?;
+        let folder = path.rfind('/').map_or(0, |at| at + 1);
+        Some(format!("{}{name}", &path[..folder]))
+    }
+
+    /// Rang du module amené, qui est lu s'il ne l'a pas encore été. Il est à côté du fichier
+    /// qui l'emploie, sinon dans la racine.
+    fn find(&mut self, from: usize, bring: &Bring) -> Checked<usize> {
+        let (name, place) = (bring.file(), bring.place());
+        let written = format!("module « {} »", bring.written());
+        let is_own = name.starts_with(library::FOLDER);
+        let beside = self.beside(from, &name).filter(|_| !is_own);
+        let mut paths: Vec<String> = beside.into_iter().chain([name]).collect();
+        paths.dedup();
+        let last = paths.len() - 1;
+        for (rank, path) in paths.into_iter().enumerate() {
+            check_length(&path, place)?;
+            let is_same = |source: &Source| source.path.as_ref() == Some(&path);
+            if let Some(known) = self.sources.iter().position(is_same) {
+                if self.open.contains(&known) {
+                    let message = format!("« {} » finit par s'amener lui-même", bring.written());
+                    let help = "placez ce que les deux emploient dans un troisième module";
+                    return refuse(place, Code::CyclicImport, message, help);
+                }
+                return Ok(known);
             }
-            return Ok(rank);
+            if self.sources.len() > MAX_MODULES {
+                let message = format!("plus de {MAX_MODULES} modules");
+                let help = "réunissez de petits modules";
+                return refuse(place, Code::TooManySources, message, help);
+            }
+            let content = self.content(&path);
+            if rank < last && content.as_ref().is_err_and(|reason| reason.is_absent) {
+                continue;
+            }
+            if let Some(known) = self.other_spelling(&path) {
+                let message = format!("{written} : « {known} » existe déjà");
+                let help = "deux noms ne peuvent pas différer seulement par leurs majuscules";
+                return refuse(place, Code::UnreadableModule, message, help);
+            }
+            let content = content.map_err(|reason| unreadable(&written, place, reason))?;
+            return self.add(path, content, bring);
         }
-        if self.sources.len() > MAX_MODULES {
-            let message = format!("plus de {MAX_MODULES} modules");
-            return refuse(Code::TooManySources, message, "réunissez de petits modules");
-        }
-        let own = library::module(&path).map(|own| match own {
-            Ok(source) => Ok(source.as_bytes().to_vec()),
-            Err(known) => Err(Unreadable {
+        unreachable!("un module a au moins un chemin")
+    }
+
+    /// Contenu d'un fichier du langage ou du programme.
+    fn content(&mut self, path: &str) -> Result<Vec<u8>, Unreadable> {
+        match library::file(path) {
+            None => (self.read)(path),
+            Some(Ok(source)) => Ok(source.as_bytes().to_vec()),
+            Some(Err(known)) => Err(Unreadable {
                 message: "le langage n'a pas ce module".to_string(),
                 help: Some(known),
+                is_absent: true,
             }),
-        });
-        let content = own
-            .unwrap_or_else(|| (self.read)(&path))
-            .map_err(|reason| {
-                let message = format!("module « {written} » : {}", reason.message);
-                let mut error = bring.place().error(Code::UnreadableModule, message);
-                error.help = reason.help;
-                vec![error]
-            })?;
-        self.bytes += content.len();
-        if self.bytes > MAX_PROGRAM_BYTES {
-            let message =
-                format!("avec ce module, le programme dépasse {MAX_PROGRAM_BYTES} octets");
-            let help = "cette limite vaut pour tous les fichiers réunis";
-            return refuse(Code::TooManySources, message, help);
         }
+    }
+
+    /// Lit un module, puis ceux qu'il amène.
+    fn add(&mut self, path: String, content: Vec<u8>, bring: &Bring) -> Checked<usize> {
+        self.count(content.len(), bring.place())?;
         if Edition::of(&content) != Edition::Next {
-            let message = format!("« {written} » suit l'édition historique");
+            let message = format!("« {} » suit l'édition historique", bring.written());
             let help = "un programme moderne amène des modules qui commencent par « nova next »";
-            return refuse(Code::UnreadableModule, message, help);
+            return refuse(bring.place(), Code::UnreadableModule, message, help);
         }
         let rank = self.sources.len();
         self.sources.push(Source {
@@ -140,14 +162,49 @@ impl<R: FnMut(&str) -> Result<Vec<u8>, Unreadable>> Walk<'_, R> {
         });
         self.parse(rank)?;
         if let Some(first) = self.files[rank].unit.script.first() {
-            let error = first
-                .place
-                .error(Code::StatementInModule, "instruction dans un module");
+            let message = "instruction dans un module".to_string();
             let help = "un module contient des déclarations, le programme les emploie";
-            return Err(vec![error.with_help(help)]);
+            return refuse(first.place, Code::StatementInModule, message, help);
         }
         self.follow(rank)?;
         Ok(rank)
+    }
+
+    /// Contenu d'un fichier embarqué. Il voyage avec le source qui l'emploie : il est à côté de
+    /// lui, ou dans un de ses sous-dossiers.
+    fn embedded(&mut self, from: usize, embed: &Embed) -> Checked<Rc<str>> {
+        let place = embed.place;
+        let written = format!("fichier « {} »", embed.path);
+        let is_plain =
+            |name: &str| !matches!(name, "" | "." | "..") && !name.contains(['\\', ':', '\0']);
+        if !embed.path.split('/').all(is_plain) {
+            let message = format!("{written} : ce n'est pas un voisin de ce source");
+            let help = "écrivez son chemin à partir d'ici, comme \"vue/page.html\"";
+            return refuse(place, Code::UnreadableModule, message, help);
+        }
+        let beside = self.beside(from, &embed.path);
+        let path = beside.unwrap_or_else(|| embed.path.to_string());
+        check_length(&path, place)?;
+        let content = self.content(&path);
+        let content = content.map_err(|reason| unreadable(&written, place, reason))?;
+        self.count(content.len(), place)?;
+        let text = String::from_utf8(content).or_else(|_| {
+            let message = format!("{written} : il n'est pas en UTF-8");
+            let help = "seul un texte peut être embarqué";
+            refuse(place, Code::UnreadableModule, message, help)
+        })?;
+        Ok(Rc::from(text))
+    }
+
+    /// Compte les octets d'un fichier de plus.
+    fn count(&mut self, bytes: usize, place: Place) -> Checked<()> {
+        self.bytes += bytes;
+        if self.bytes <= MAX_PROGRAM_BYTES {
+            return Ok(());
+        }
+        let message = format!("avec ce fichier, le programme dépasse {MAX_PROGRAM_BYTES} octets");
+        let help = "cette limite vaut pour tous les fichiers réunis";
+        refuse(place, Code::TooManySources, message, help)
     }
 
     /// Autre écriture déjà connue de ce fichier ou d'un de ses dossiers.
@@ -160,4 +217,29 @@ impl<R: FnMut(&str) -> Result<Vec<u8>, Unreadable>> Walk<'_, R> {
             (known != part).then(|| known.clone())
         })
     }
+}
+
+fn refuse<T>(place: Place, code: Code, message: String, help: &str) -> Checked<T> {
+    Err(vec![place.error(code, message).with_help(help)])
+}
+
+fn check_length(path: &str, place: Place) -> Checked<()> {
+    let length = path.len();
+    if length <= MAX_PATH_BYTES {
+        return Ok(());
+    }
+    let message = format!("chemin de {length} octets, au-delà de {MAX_PATH_BYTES}");
+    refuse(
+        place,
+        Code::TooManySources,
+        message,
+        "raccourcissez les noms",
+    )
+}
+
+fn unreadable(written: &str, place: Place, reason: Unreadable) -> Vec<Diagnostic> {
+    let message = format!("{written} : {}", reason.message);
+    let mut error = place.error(Code::UnreadableModule, message);
+    error.help = reason.help;
+    vec![error]
 }

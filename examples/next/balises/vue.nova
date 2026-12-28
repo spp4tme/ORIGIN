@@ -1,0 +1,92 @@
+nova next
+bring nova.window
+bring regles
+
+// Dessine une partie. La vue lit l'état et ne change rien. Balises et obstacles se distinguent par
+// leur forme, pas seulement par leur couleur.
+
+game regles.Game : drawn gives window.Picture
+    state picture is "#101820" : window.blank
+    each column in 1 until 12
+        x is (column : real) * 80.0
+        picture : window.segment x, 0.0, x, regles.height, 1.0, "#1b2733"
+    end
+    each row in 1 until 7
+        y is (row : real) * 80.0
+        picture : window.segment 0.0, y, regles.width, y, 1.0, "#1b2733"
+    end
+    each beacon in game.beacons
+        picture : beacon beacon
+    end
+    each obstacle in game.obstacles
+        picture : obstacle obstacle
+    end
+    // Un planeur à l'abri clignote.
+    when game.tick > game.safe_until or game.tick / 8 % 2 = 0 or game.phase != playing
+        picture : ship game.ship, game.last
+    end
+    picture : window.label 16.0, 30.0, 20, "#e6edf3", "Score {game.score}"
+    picture : window.label 16.0, 54.0, 15, "#9fb1c1", "Niveau {game : regles.level}"
+    each rank in 0 until game.shields
+        x is regles.width - 24.0 - (rank : real) * 26.0
+        picture : window.circle x, 24.0, 9.0, "#4cc9f0"
+    end
+    inspect game.phase
+        case playing
+        case paused
+            picture : notice "Pause", "P pour reprendre"
+        case lost
+            picture : notice "Partie finie, score {game.score}", "R pour recommencer, Échap pour quitter"
+    end
+    give picture
+end
+
+state picture window.Picture : notice title text, help text gives nothing
+    middle is regles.height / 2.0
+    picture : window.rectangle 0.0, middle - 56.0, regles.width, 112.0, "#0b0f14d0"
+    picture : window.centered regles.width / 2.0, middle - 4.0, 32, "#ffffff", title
+    picture : window.centered regles.width / 2.0, middle + 30.0, 17, "#c9d4e0", help
+end
+
+// Un losange clair, bordé d'un anneau.
+state picture window.Picture : beacon beacon regles.Body gives nothing
+    picture : window.circle beacon.x, beacon.y, beacon.radius + 4.0, "#ffd16640"
+    size is beacon.radius
+    points is [beacon.x, beacon.y - size, beacon.x + size, beacon.y, beacon.x, beacon.y + size, beacon.x - size, beacon.y]
+    picture : window.polygon points, "#ffd166"
+end
+
+// Un disque sombre à huit pointes.
+state picture window.Picture : obstacle body regles.Body gives nothing
+    far is body.radius
+    near is far * 0.70710678118654752
+    points is [body.x, body.y - far, body.x + near, body.y + near, body.x - near, body.y + near]
+    others is [body.x, body.y + far, body.x + near, body.y - near, body.x - near, body.y - near]
+    picture : window.polygon points, "#ef476f"
+    picture : window.polygon others, "#ef476f"
+    picture : window.circle body.x, body.y, far * 0.62, "#8d1f3c"
+end
+
+// Un triangle tourné vers la direction tenue, sinon vers celle où il glisse.
+state picture window.Picture : ship body regles.Body, command regles.Command gives nothing
+    across is (1.0 when command.right else 0.0) - (1.0 when command.left else 0.0)
+    along is (1.0 when command.down else 0.0) - (1.0 when command.up else 0.0)
+    is_steered is across != 0.0 or along != 0.0
+    x is across when is_steered else body.dx
+    y is along when is_steered else body.dy
+    length is x * x + y * y : squareRoot
+    // Immobile, il regarde vers le haut.
+    forward_x is x / length when length > 0.001 else 0.0
+    forward_y is y / length when length > 0.001 else -1.0
+    size is body.radius
+    back_x is body.x - forward_x * size * 0.8
+    back_y is body.y - forward_y * size * 0.8
+    side_x is -forward_y * size * 0.9
+    side_y is forward_x * size * 0.9
+    points is [body.x + forward_x * size * 1.4, body.y + forward_y * size * 1.4, back_x + side_x, back_y + side_y, back_x - side_x, back_y - side_y]
+    when is_steered
+        tail is size * 1.7
+        picture : window.segment back_x, back_y, body.x - forward_x * tail, body.y - forward_y * tail, 5.0, "#ff9f1c"
+    end
+    picture : window.polygon points, "#4cc9f0"
+end

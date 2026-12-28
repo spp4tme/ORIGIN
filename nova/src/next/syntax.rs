@@ -39,6 +39,7 @@ pub(crate) struct Word {
 #[derive(Debug, Default)]
 pub(crate) struct Unit {
     pub brings: Vec<Bring>,
+    pub embeds: Vec<Embed>,
     pub constants: Vec<Constant>,
     pub shapes: Vec<Shape>,
     pub choices: Vec<Choice>,
@@ -51,6 +52,14 @@ pub(crate) struct Unit {
 pub(crate) struct Bring {
     /// Au moins un nom.
     pub path: Vec<Word>,
+}
+
+/// `bring "page.html" as page` : le contenu d'un fichier devient une constante du programme.
+#[derive(Clone, Debug)]
+pub(crate) struct Embed {
+    pub path: Rc<str>,
+    pub place: Place,
+    pub name: Word,
 }
 
 #[derive(Debug)]

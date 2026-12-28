@@ -1,0 +1,282 @@
+nova next
+bring "window.html" as page
+bring nova.http
+bring nova.net
+bring nova.websocket
+
+// Une fenêtre pour un programme : une page que le programme sert lui-même, sur ce PC seulement,
+// et qu'un navigateur affiche. Elle montre des formes et rend les touches. Tout ce qui se passe
+// dans la fenêtre est décidé par le programme.
+//
+// La page demande chaque image quand la précédente est affichée. Le programme en envoie alors une,
+// jamais plus : une page lente ne ralentit rien et rien ne s'accumule.
+
+constant most_links is 16
+constant longest_message is 256
+
+shape Window
+    title text
+    width int
+    height int
+    port int
+    links map of int, Link
+    waiting queue of Event
+end
+
+shape Link
+    // Faux tant que la connexion n'est qu'une demande HTTP.
+    is_page bool
+    head list of byte
+    source websocket.Reader
+    // La page attend une image.
+    wants bool
+end
+
+choice Event
+    // Rien n'est arrivé pendant le délai.
+    quiet
+    // Une page s'est ouverte, ou fermée.
+    joined
+    parted
+    // Une page attend une image : répondre avec show.
+    wanted
+    // Nom de la touche d'après sa place sur le clavier, comme « ArrowUp », « KeyW » ou « Space ».
+    pressed key text
+    released key text
+    // La fenêtre n'est plus au premier plan. Ses touches tenues sont déjà relâchées.
+    left
+end
+
+// --- Ouvrir et fermer ---
+
+// Le port est choisi par le système si c'est 0. Les images auront cette largeur et cette hauteur,
+// que la page agrandit à la taille de l'écran.
+title text : open width int, height int, port int gives outcome of Window, text
+    chosen is port : net.listen : try
+    give ok (Window at title = title, width = width, height = height, port = chosen,
+        links = map of int, Link, waiting = queue of Event)
+end
+
+// Adresse à ouvrir dans un navigateur de ce PC.
+window Window : address gives text
+    give "http://127.0.0.1:{window.port}/"
+end
+
+// Nombre de pages ouvertes.
+window Window : pages gives int
+    give window.links : values : count (link gives link.is_page)
+end
+
+state window Window : shut gives nothing
+    : net.stopListening
+    each client in (window.links : keys)
+        when window.links[client].is_page
+            client : net.send (: websocket.goodbye) : ignore
+        end
+        client : net.close
+    end
+    window.links : clear
+end
+
+// --- Événements ---
+
+// Prochain événement, attendu au plus ce délai.
+state window Window : next milliseconds int gives Event
+    when window.waiting.length = 0
+        inspect (: net.next milliseconds)
+            case opened client
+                window : welcome client
+            case received client, content
+                window : receive client, content
+            case closed client, _
+                window : forget client
+            case quiet
+        end
+    end
+    give window.waiting : pull : otherwise quiet
+end
+
+state window Window : welcome client int gives nothing
+    when window.links.length = most_links
+        client : net.close
+        give
+    end
+    source is longest_message : websocket.reader
+    window.links[client] becomes Link at is_page = false, head = [], source = source, wants = false
+end
+
+state window Window : forget client int gives nothing
+    client : net.close
+    inspect (window.links : remove client)
+        case some link
+            when link.is_page
+                window.waiting : push parted
+            end
+        case none
+    end
+end
+
+state window Window : receive client int, content list of byte gives nothing
+    when not (window.links : has client)
+        give
+    end
+    when not window.links[client].is_page
+        window.links[client].head becomes window.links[client].head + content
+        inspect (window.links[client].head : http.head)
+            case waiting
+                give
+            case malformed _
+                window : answer client, "400 Bad Request", "Demande incorrecte."
+                give
+            case complete request, size
+                rest is window.links[client].head : slice size, window.links[client].head.length
+                when not (window : accepts client, request)
+                    give
+                end
+                window.links[client].source : websocket.feed rest
+        end
+    else
+        window.links[client].source : websocket.feed content
+    end
+    while (window.links : has client) and (window : obeyed client)
+    end
+end
+
+state window Window : answer client int, status text, message text gives nothing
+    client : net.send (message : utf8 : http.response status, "text/plain; charset=utf-8") : ignore
+    window : forget client
+end
+
+// Vrai si la connexion devient celle d'une page. Une autre page du navigateur ne peut pas parler
+// au programme : son origine n'est pas celle-ci.
+state window Window : accepts client int, request http.Request gives bool
+    hosts is ["127.0.0.1:{window.port}", "localhost:{window.port}"]
+    host is request : http.header "host"
+    when not (hosts : contains host)
+        window : answer client, "403 Forbidden", "Adresse inconnue."
+        give false
+    end
+    when request.method != "GET"
+        window : answer client, "405 Method Not Allowed", "Seule la lecture est possible."
+        give false
+    end
+    when request.path = "/"
+        client : net.send (page : utf8 : http.response "200 OK", "text/html; charset=utf-8") : ignore
+        window : forget client
+        give false
+    end
+    when request.path != "/link"
+        window : answer client, "404 Not Found", "Il n'y a qu'une page, « / »."
+        give false
+    end
+    when (request : http.header "origin") != "http://" + host
+        window : answer client, "403 Forbidden", "Origine inconnue."
+        give false
+    end
+    inspect (request : websocket.accepted)
+        case fail reason
+            window : answer client, "400 Bad Request", reason
+            give false
+        case ok greeting
+            title is window.title : replace "\n", " "
+            size is "size\n{window.width} {window.height}\n{title}"
+            client : net.send greeting + (size : websocket.message) : ignore
+            window.links[client].is_page becomes true
+            window.links[client].head becomes []
+            window.waiting : push joined
+            give true
+    end
+end
+
+// Traite un message complet. Faux s'il n'y en a plus.
+state window Window : obeyed client int gives bool
+    inspect (window.links[client].source : websocket.next)
+        case waiting
+            give false
+        case words content
+            window : note client, content
+        case ping content
+            client : net.send (content : websocket.answerToPing) : ignore
+        case pong or binary _
+        case closing or broken _
+            client : net.send (: websocket.goodbye) : ignore
+            window : forget client
+    end
+    give true
+end
+
+// Ce que dit la page : « ? » demande une image, « + » et « - » précèdent le nom d'une touche.
+state window Window : note client int, content text gives nothing
+    when content = "?"
+        window.links[client].wants becomes true
+        window.waiting : push wanted
+    else when content = "!"
+        window.waiting : push left
+    else when content : starts "+"
+        window.waiting : push (pressed (content : slice 1, content.bytes))
+    else when content : starts "-"
+        window.waiting : push (released (content : slice 1, content.bytes))
+    end
+end
+
+// --- Images ---
+
+// Les formes se dessinent dans l'ordre où elles sont ajoutées. L'origine est en haut à gauche. Une
+// couleur s'écrit comme dans une page, « #ffd166 » ou « gold », sans espace.
+shape Picture
+    commands text
+end
+
+background text : blank gives Picture
+    give Picture at commands = "picture\nb {background}"
+end
+
+state picture Picture : circle x real, y real, radius real, color text gives nothing
+    picture.commands becomes picture.commands + "\nc {x : fixed 1} {y : fixed 1} {radius : fixed 1} {color}"
+end
+
+state picture Picture : rectangle x real, y real, width real, height real, color text gives nothing
+    picture.commands becomes picture.commands + "\nr {x : fixed 1} {y : fixed 1} {width : fixed 1} {height : fixed 1} {color}"
+end
+
+state picture Picture : segment x real, y real, to_x real, to_y real, width real, color text gives nothing
+    picture.commands becomes picture.commands + "\nl {x : fixed 1} {y : fixed 1} {to_x : fixed 1} {to_y : fixed 1} {width : fixed 1} {color}"
+end
+
+// Une suite de x et de y, un sommet après l'autre.
+state picture Picture : polygon points list of real, color text gives nothing
+    picture.commands becomes picture.commands + "\np {color}"
+    each point in points
+        picture.commands becomes picture.commands + " {point : fixed 1}"
+    end
+end
+
+// Un texte d'une ligne, dont x est le début et y le bas.
+state picture Picture : label x real, y real, height int, color text, content text gives nothing
+    picture : write x, y, height, "left", color, content
+end
+
+state picture Picture : centered x real, y real, height int, color text, content text gives nothing
+    picture : write x, y, height, "center", color, content
+end
+
+state picture Picture : write x real, y real, height int, align text, color text, content text gives nothing
+    line is content : replace "\n", " "
+    picture.commands becomes picture.commands + "\nt {x : fixed 1} {y : fixed 1} {height} {align} {color} {line}"
+end
+
+// Envoie l'image aux pages qui en attendent une.
+state window Window : show picture Picture gives nothing
+    state content is list of byte
+    each client in (window.links : keys)
+        when window.links[client].wants
+            when content.length = 0
+                content becomes picture.commands : websocket.message
+            end
+            window.links[client].wants becomes false
+            when (client : net.send content) : isFail
+                window : forget client
+            end
+        end
+    end
+end

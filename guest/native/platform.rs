@@ -5,7 +5,7 @@ use std::io;
 
 use crate::memory::Memory;
 use crate::request::{self, Requests};
-use crate::{allocations, machine};
+use crate::{allocations, live, machine};
 
 const TICKS_PER_NANOSECOND: u64 = 2;
 /// Réservés d'avance pour la sortie d'un programme.
@@ -66,7 +66,11 @@ pub fn answer(code: u8) {
         let counted = format!("{count} {total} {peak}").into_bytes();
         files.push(("allocations".to_string(), counted));
         let parts = [&state.output[..], &state.error];
-        machine::send(&request::answer(code, ticks, parts, &files));
+        let answer = request::answer(code, ticks, parts, &files);
+        match is_interactive() {
+            true => live::end(&answer),
+            false => machine::send(&answer),
+        }
     });
 }
 
@@ -85,17 +89,26 @@ pub fn read_input(buffer: &mut [u8]) -> io::Result<usize> {
 }
 
 pub fn write_output(bytes: &[u8]) -> io::Result<()> {
+    if is_interactive() {
+        live::send(live::OUTPUT, 0, bytes);
+        return Ok(());
+    }
     STATE.with_borrow_mut(|state| state.output.extend_from_slice(bytes));
     Ok(())
 }
 
 pub fn write_error(bytes: &[u8]) -> io::Result<()> {
+    if is_interactive() {
+        live::send(live::ERROR, 0, bytes);
+        return Ok(());
+    }
     STATE.with_borrow_mut(|state| state.error.extend_from_slice(bytes));
     Ok(())
 }
 
+/// Vrai si le programme est relié à ce PC : ce qu'il écrit se montre alors sans attendre.
 pub fn is_interactive() -> bool {
-    false
+    with_services(|memory| memory.live.is_some())
 }
 
 pub fn arguments() -> Vec<String> {
@@ -103,6 +116,9 @@ pub fn arguments() -> Vec<String> {
 }
 
 pub fn nanoseconds() -> i64 {
+    if let Some(now) = with_services(|memory| memory.live.as_ref().map(live::Live::nanoseconds)) {
+        return now;
+    }
     let start = STATE.with_borrow(|state| state.start);
     let waited = with_services(|memory| memory.waited) * 1_000_000;
     ((machine::ticks() - start) / TICKS_PER_NANOSECOND) as i64 + waited

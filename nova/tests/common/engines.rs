@@ -129,6 +129,7 @@ impl Sources {
             self.0.get(path).cloned().ok_or_else(|| Unreadable {
                 message: "absent".to_string(),
                 help: None,
+                is_absent: true,
             })
         });
         (project, program)

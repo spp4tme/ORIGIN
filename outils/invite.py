@@ -136,29 +136,39 @@ def construire():
     return sortie / CIBLE / "release" / "nova-guest.efi"
 
 
+def dossier_d_essai():
+    """Dossier temporaire d'une machine, à fermer après elle."""
+    essais = RACINE / "target" / "invite"
+    essais.mkdir(parents=True, exist_ok=True)
+    return tempfile.TemporaryDirectory(dir=str(essais), ignore_cleanup_errors=True)
+
+
+def preparer(dossier, programme, donnees, console=("-debugcon", "file:reponses.bin")):
+    """Remplit le dossier d'une machine et rend la commande de QEMU, à lancer dans ce dossier."""
+    qemu = trouver_qemu()
+    demarrage = dossier / "disque" / "EFI" / "BOOT"
+    demarrage.mkdir(parents=True)
+    shutil.copyfile(str(programme), str(demarrage / "BOOTX64.EFI"))
+    shutil.copyfile(str(trouver_micrologiciel(qemu)), str(dossier / "code.fd"))
+    (dossier / "demandes.bin").write_bytes(donnees)
+    return [
+        str(qemu), "-nodefaults", "-no-reboot", "-nic", "none", "-display", "none",
+        "-machine", "q35", "-cpu", "max", "-m", MEMOIRE, "-serial", "file:serie.txt",
+        "-drive", "if=pflash,format=raw,unit=0,readonly=on,file=code.fd",
+        "-drive", "format=raw,file=fat:rw:disque",
+        "-device", "loader,file=demandes.bin,addr=%#x,force-raw=on" % ADRESSE,
+        "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04", *console]
+
+
 def demarrer(programme, donnees, delai=60, compter=False):
     """Démarre un programme UEFI et rend ce qu'il a envoyé, puis ce que dit le micrologiciel.
 
     Avec `compter`, le compteur du processeur avance de 1 à chaque instruction : une mesure est
     alors la même à chaque fois.
     """
-    qemu = trouver_qemu()
-    essais = RACINE / "target" / "invite"
-    essais.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=str(essais), ignore_cleanup_errors=True) as dossier:
+    with dossier_d_essai() as dossier:
         dossier = Path(dossier)
-        demarrage = dossier / "disque" / "EFI" / "BOOT"
-        demarrage.mkdir(parents=True)
-        shutil.copyfile(str(programme), str(demarrage / "BOOTX64.EFI"))
-        shutil.copyfile(str(trouver_micrologiciel(qemu)), str(dossier / "code.fd"))
-        (dossier / "demandes.bin").write_bytes(donnees)
-        commande = [
-            str(qemu), "-nodefaults", "-no-reboot", "-nic", "none", "-display", "none",
-            "-machine", "q35", "-cpu", "max", "-m", MEMOIRE, "-serial", "file:serie.txt",
-            "-drive", "if=pflash,format=raw,unit=0,readonly=on,file=code.fd",
-            "-drive", "format=raw,file=fat:rw:disque",
-            "-device", "loader,file=demandes.bin,addr=%#x,force-raw=on" % ADRESSE,
-            "-debugcon", "file:reponses.bin", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04"]
+        commande = preparer(dossier, programme, donnees)
         if compter:
             commande += ["-icount", "shift=0,sleep=off"]
         with open(str(dossier / "qemu.txt"), "wb") as messages:

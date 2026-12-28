@@ -1,0 +1,128 @@
+=== jeu-contact | Au bord exact, un contact compte. Un corps rapide n'en traverse pas un autre
+nova next
+bring regles
+
+x real : body y real, radius real gives regles.Body
+    give regles.Body at x = x, y = y, dx = 0.0, dy = 0.0, radius = radius
+end
+
+still is 0.0 : body 0.0, 3.0
+each x in [7.0, 7.0000001, 6.9]
+    other is x : body 0.0, 4.0
+    still : regles.touches still, other, other : show
+end
+// Trois, quatre, cinq : la distance est exacte.
+corner is 3.0 : body 4.0, 2.0
+still : regles.touches still, corner, corner : show
+from is -50.0 : body 0.0, 1.0
+crossed is 50.0 : body 0.0, 1.0
+"traversé {crossed : regles.touches from, still, still}" : show
+above is 50.0 : body 4.0, 1.0
+from_above is -50.0 : body 4.0, 1.0
+"frôlé {above : regles.touches from_above, still, still}" : show
+higher is 50.0 : body 4.001, 1.0
+from_higher is -50.0 : body 4.001, 1.0
+"manqué {higher : regles.touches from_higher, still, still}" : show
+// Deux corps qui se croisent, et deux qui vont ensemble.
+"croisés {crossed : regles.touches from, from, crossed}" : show
+beside is 60.0 : body 0.0, 1.0
+from_beside is -40.0 : body 0.0, 1.0
+"ensemble {crossed : regles.touches from, beside, from_beside}" : show
+gone is 100.0 : body 0.0, 1.0
+"parti {gone : regles.touches crossed, still, still}" : show
+--- copie examples/next/balises/regles.nova
+--- sortie
+true
+false
+true
+true
+traversé true
+frôlé true
+manqué false
+croisés true
+ensemble false
+parti false
+=== jeu-ensemble | Deux balises et deux obstacles touchés au même pas, au dernier bouclier
+nova next
+bring regles
+
+at_ship real : around radius real gives regles.Body
+    give regles.Body at x = 480.0 + at_ship, y = 270.0, dx = 0.0, dy = 0.0, radius = radius
+end
+
+far is regles.Body at x = 900.0, y = 500.0, dx = 0.0, dy = 0.0, radius = 9.0
+state game is 5 : regles.start
+game.beacons becomes [(0.0 : around 9.0), far, (21.0 : around 9.0)]
+game.obstacles becomes [(0.0 : around 20.0), (32.0 : around 20.0), (32.5 : around 20.0)]
+game.shields becomes 1
+game.tick becomes 180
+game.collected becomes 3
+
+// Encore à l'abri au pas 180, plus au pas 181.
+"abri jusqu'à {game.safe_until}" : show
+game : regles.step regles.idle
+"score {game.score}, {game.collected} balises, {game.shields} bouclier, {game.phase}" : show
+"niveau {game : regles.level}, {game.obstacles.length} obstacles" : show
+state tick is game.tick
+paused is regles.idle with pause = true
+game : regles.step paused
+"finie, la pause ne change rien : {game.phase}" : show
+restarted is regles.idle with restart = true
+game : regles.step restarted
+"{game.phase}, graine {game.seed}, pas {game.tick}, abri {game.safe_until}, score {game.score}" : show
+game : regles.step restarted
+"tenue, elle ne recommence pas deux fois : graine {game.seed}" : show
+--- copie examples/next/balises/regles.nova
+--- sortie
+abri jusqu'à 180
+score 20, 5 balises, 0 bouclier, lost
+niveau 2, 4 obstacles
+finie, la pause ne change rien : lost
+playing, graine 6, pas 183, abri 363, score 0
+tenue, elle ne recommence pas deux fois : graine 6
+=== jeu-pause | Rien ne bouge en pause, et une touche tenue ne bascule qu'une fois
+nova next
+bring regles
+
+state game is 9 : regles.start
+right is regles.idle with right = true
+each _ in 1 to 30
+    game : regles.step right
+end
+moving is game
+"en route {moving.ship.x > 480.0}, {moving.phase}" : show
+pressed is right with pause = true
+each _ in 1 to 5
+    game : regles.step pressed
+end
+"{game.phase}, immobile {game.ship = moving.ship and game.beacons = moving.beacons and game.obstacles = moving.obstacles}, pas {game.tick}" : show
+game : regles.step right
+game : regles.step pressed
+"{game.phase}, repart {game.ship.x > moving.ship.x}" : show
+--- copie examples/next/balises/regles.nova
+--- sortie
+en route true, playing
+paused, immobile true, pas 35
+playing, repart true
+=== jeu-bords | Le planeur s'arrête au bord, une balise y rebondit
+nova next
+bring regles
+
+state game is 1 : regles.start
+game.safe_until becomes 100000
+left is regles.idle with left = true, up = true
+each _ in 1 to 2000
+    game : regles.step left
+end
+"{game.ship.x} {game.ship.y} {game.ship.dx} {game.ship.dy}" : show
+state ball is regles.Body at x = 950.0, y = 11.0, dx = 2.0, dy = -4.0, radius = 9.0
+each _ in 1 to 3
+    ball : regles.drift
+    "{ball.x} {ball.y} {ball.dx} {ball.dy}" : show
+end
+--- copie examples/next/balises/regles.nova
+--- sortie
+12.0 12.0 0.0 0.0
+952.0 7.0 -2.0 4.0
+950.0 11.0 -2.0 4.0
+948.0 15.0 -2.0 4.0

@@ -229,7 +229,7 @@ impl<'p> Body<'_, 'p> {
     }
 
     /// Réel de n'importe quelle largeur, sur 64 bits.
-    fn long(&mut self, value: &'p Expression) -> String {
+    pub(super) fn long(&mut self, value: &'p Expression) -> String {
         let written = self.own(value);
         match value.ty {
             Ty::REAL => format!("({written})"),

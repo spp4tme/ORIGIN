@@ -38,6 +38,37 @@ pub fn send(bytes: &[u8]) {
     }
 }
 
+/// Troisième port série : le micrologiciel n'emploie que les deux premiers.
+const LINE: u16 = 0x3E8;
+
+fn write_port(port: u16, value: u8) {
+    // SAFETY: seuls les registres de ce port série sont écrits, et rien d'autre ne l'emploie.
+    unsafe {
+        asm!("out dx, al", in("dx") port, in("al") value, options(nomem, nostack));
+    }
+}
+
+fn read_port(port: u16) -> u8 {
+    let value;
+    // SAFETY: lire un registre de ce port série n'agit que sur lui.
+    unsafe {
+        asm!("in al, dx", in("dx") port, out("al") value, options(nomem, nostack));
+    }
+    value
+}
+
+/// Prépare le port série de la liaison en direct : aucune interruption, files vides.
+pub fn open_line() {
+    write_port(LINE + 1, 0);
+    write_port(LINE + 2, 0x07);
+}
+
+/// Prochain octet que le PC a envoyé par la liaison en direct, s'il y en a un.
+pub fn receive() -> Option<u8> {
+    let is_ready = read_port(LINE + 5) & 1 != 0;
+    is_ready.then(|| read_port(LINE))
+}
+
 /// Arrête la machine virtuelle.
 pub fn stop() {
     // SAFETY: cet appareil arrête QEMU. Sans lui, l'écriture n'a pas d'effet.

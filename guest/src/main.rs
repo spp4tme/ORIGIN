@@ -2,6 +2,7 @@
 //! réseau. Les fichiers et l'entrée sont en mémoire, les réponses reviennent par la console de
 //! mise au point. `outils/invite.py` prépare les demandes et lit les réponses.
 
+mod live;
 mod machine;
 mod memory;
 mod request;
@@ -46,7 +47,11 @@ extern "C" fn work() {
         let ticks = machine::ticks() - start;
         let files = computer.memory.changes();
         let parts = [&computer.output[..], &computer.error];
-        machine::send(&request::answer(code, ticks, parts, &files));
+        let answer = request::answer(code, ticks, parts, &files);
+        match computer.memory.live {
+            Some(_) => live::end(&answer),
+            None => machine::send(&answer),
+        }
     }
     machine::stop();
 }
@@ -73,16 +78,31 @@ impl System for Computer {
     }
 
     fn write_output(&mut self, bytes: &[u8]) -> io::Result<()> {
+        if self.memory.live.is_some() {
+            live::send(live::OUTPUT, 0, bytes);
+            return Ok(());
+        }
         self.output.extend_from_slice(bytes);
         Ok(())
     }
 
     fn write_error(&mut self, bytes: &[u8]) -> io::Result<()> {
+        if self.memory.live.is_some() {
+            live::send(live::ERROR, 0, bytes);
+            return Ok(());
+        }
         self.error.extend_from_slice(bytes);
         Ok(())
     }
 
+    fn is_interactive(&mut self) -> bool {
+        self.memory.live.is_some()
+    }
+
     fn nanoseconds(&mut self) -> i64 {
+        if let Some(live) = &self.memory.live {
+            return live.nanoseconds();
+        }
         (machine::ticks() / TICKS_PER_NANOSECOND) as i64 + self.memory.waited * 1_000_000
     }
 
@@ -112,6 +132,7 @@ impl Host for Computer {
         self.read(&place, limit).map_err(|message| Unreadable {
             message,
             help: None,
+            is_absent: false,
         })
     }
 
@@ -122,6 +143,7 @@ impl Host for Computer {
             _ => Err(Unreadable {
                 message: format!("aucun fichier {file}"),
                 help: Some(format!("cherché dans « {} »", root.display())),
+                is_absent: true,
             }),
         }
     }

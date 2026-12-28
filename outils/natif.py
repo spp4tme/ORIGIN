@@ -65,7 +65,7 @@ def reunir(produits, references=()):
         shutil.rmtree(str(DOSSIER))
     DOSSIER.mkdir(parents=True)
     invite_natif = invite.RACINE / "guest" / "native"
-    partages = [invite.RACINE / "guest" / "src" / nom for nom in ("machine.rs", "memory.rs", "request.rs")]
+    partages = [invite.RACINE / "guest" / "src" / nom for nom in ("live.rs", "machine.rs", "memory.rs", "request.rs")]
     for fichier in [*sorted(invite_natif.glob("*.rs")), *partages]:
         shutil.copyfile(str(fichier), str(DOSSIER / fichier.name))
     for nom in COMMUNS:

@@ -1,0 +1,149 @@
+nova next
+bring nova.base64
+bring nova.digest
+bring nova.http
+
+// WebSocket, RFC 6455, côté serveur : une connexion HTTP devient un échange de messages dans les
+// deux sens. Les messages reçus tiennent en un seul morceau, comme ceux d'un navigateur.
+
+constant suffix is "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+shape Reader
+    // Octets d'un message reçu, au plus.
+    limit int
+    pending list of byte
+end
+
+choice Message
+    // Il manque des octets.
+    waiting
+    words content text
+    binary content list of byte
+    // L'autre côté demande un signe de vie, auquel répond pong.
+    ping content list of byte
+    pong
+    closing
+    // Le protocole n'est pas respecté : il faut fermer.
+    broken reason text
+end
+
+limit int : reader gives Reader
+    give Reader at limit = limit, pending = []
+end
+
+// Réponse qui accepte le changement de protocole, ou ce qui manque à la demande.
+request http.Request : accepted gives outcome of list of byte, text
+    is_upgrade is (request : http.header "upgrade" : lower) = "websocket"
+    when request.method != "GET" or not is_upgrade
+        give fail "ce n'est pas une demande WebSocket"
+    end
+    when (request : http.header "sec-websocket-version") != "13"
+        give fail "version de WebSocket inconnue"
+    end
+    key is request : http.header "sec-websocket-key"
+    when (key : base64.decoded : otherwise []).length != 16
+        give fail "clé WebSocket incorrecte"
+    end
+    answer is key + suffix : utf8 : digest.sha1 : base64.encoded
+    state head is "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+    head becomes head + "Sec-WebSocket-Accept: {answer}\r\n\r\n"
+    give ok (head : utf8)
+end
+
+state source Reader : feed content list of byte gives nothing
+    source.pending becomes source.pending + content
+end
+
+// Prochain message complet.
+state source Reader : next gives Message
+    content is source.pending
+    when content.length < 2
+        give waiting
+    end
+    first is content[0] : int
+    second is content[1] : int
+    when first / 16 != 8
+        give broken "message en plusieurs morceaux, ou bits réservés"
+    end
+    when second < 128
+        give broken "message sans masque"
+    end
+    short is second - 128
+    size_bytes is 0 when short < 126
+        else (2 when short = 126 else 8)
+    start is 2 + size_bytes + 4
+    when content.length < start
+        give waiting
+    end
+    state length is short when size_bytes = 0 else 0
+    each rank in 2 until 2 + size_bytes
+        when length > source.limit
+            give broken "message trop long"
+        end
+        length becomes length * 256 + (content[rank] : int)
+    end
+    when length > source.limit or (first % 16 >= 8 and length > 125)
+        give broken "message trop long"
+    end
+    when content.length - start < length
+        give waiting
+    end
+    state body list of byte is []
+    body : reserve length
+    each rank in 0 until length
+        body : add (content[start + rank] : bitXor content[start - 4 + rank % 4])
+    end
+    source.pending becomes content : slice start + length, content.length
+    inspect first % 16
+        case 1
+            inspect (body : decodeUtf8)
+                case some written
+                    give words written
+                case none
+                    give broken "UTF-8 incorrect"
+            end
+        case 2
+            give binary body
+        case 8
+            give closing
+        case 9
+            give ping body
+        case 10
+            give pong
+        else
+            give broken "genre de message inconnu"
+    end
+end
+
+// --- Envoyer ---
+
+content list of byte : framed kind int gives list of byte
+    state head list of byte is [(128 + kind : byte)]
+    length is content.length
+    when length < 126
+        head : add (length : byte)
+    else when length < 65536
+        head : add 126
+        head : add (length / 256 : byte)
+        head : add (length % 256 : byte)
+    else
+        head : add 127
+        each rank in 0 until 8
+            head : add ((length : shiftRight 56 - rank * 8) % 256 : byte)
+        end
+    end
+    give head + content
+end
+
+content text : message gives list of byte
+    give content : utf8 : framed 1
+end
+
+content list of byte : answerToPing gives list of byte
+    give content : framed 10
+end
+
+// Fin normale.
+: goodbye gives list of byte
+    give [3, 232] : framed 8
+end

@@ -1,0 +1,148 @@
+nova next
+bring nova.bytes
+
+// Empreintes d'une suite d'octets. sha256 convient pour reconnaître un contenu. sha1 ne protège
+// plus de rien : il ne sert ici qu'aux protocoles anciens qui l'exigent, comme WebSocket.
+
+constant first_state list of nat32 is [
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]
+
+constant round_words list of nat32 is [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2]
+
+value nat32 : rotatedLeft count int gives nat32
+    give (value : shiftLeft count) : bitOr (value : shiftRight 32 - count)
+end
+
+value nat32 : rotatedRight count int gives nat32
+    give (value : shiftRight count) : bitOr (value : shiftLeft 32 - count)
+end
+
+// Un bloc de 64 octets, en 16 mots suivis de zéros.
+content list of byte : words start int, count int gives list of nat32
+    state words is (0 : nat32) : copies count
+    each rank in 0 until 16
+        at_word is start + rank * 4
+        high is (content[at_word] : nat32) * 16777216 + (content[at_word + 1] : nat32) * 65536
+        words[rank] becomes high + (content[at_word + 2] : nat32) * 256 + (content[at_word + 3] : nat32)
+    end
+    give words
+end
+
+// Un octet 128, des zéros, puis la longueur en bits, pour finir un bloc.
+content list of byte : completed gives list of byte
+    state whole is content
+    whole : add 128
+    while whole.length % 64 != 56
+        whole : add 0
+    end
+    bits is content.length * 8
+    give whole + (bits / 4294967296 : nat32 : bytes.bigEndian) + (bits % 4294967296 : nat32 : bytes.bigEndian)
+end
+
+content list of byte : sha256 gives list of byte
+    whole is content : completed
+    state hash is first_state
+    each block in 0 until whole.length / 64
+        state words is whole : words block * 64, 64
+        each rank in 16 until 64
+            before is words[rank - 15]
+            after is words[rank - 2]
+            low is (before : rotatedRight 7) : bitXor (before : rotatedRight 18) : bitXor (before : shiftRight 3)
+            high is (after : rotatedRight 17) : bitXor (after : rotatedRight 19) : bitXor (after : shiftRight 10)
+            words[rank] becomes words[rank - 16] : wrapAdd low : wrapAdd words[rank - 7] : wrapAdd high
+        end
+        state a is hash[0]
+        state b is hash[1]
+        state c is hash[2]
+        state d is hash[3]
+        state e is hash[4]
+        state f is hash[5]
+        state g is hash[6]
+        state h is hash[7]
+        each rank in 0 until 64
+            high is (e : rotatedRight 6) : bitXor (e : rotatedRight 11) : bitXor (e : rotatedRight 25)
+            chosen is (e : bitAnd f) : bitXor ((e : bitXor 0xffffffff) : bitAnd g)
+            first is h : wrapAdd high : wrapAdd chosen : wrapAdd round_words[rank] : wrapAdd words[rank]
+            low is (a : rotatedRight 2) : bitXor (a : rotatedRight 13) : bitXor (a : rotatedRight 22)
+            most is (a : bitAnd b) : bitXor (a : bitAnd c) : bitXor (b : bitAnd c)
+            h becomes g
+            g becomes f
+            f becomes e
+            e becomes d : wrapAdd first
+            d becomes c
+            c becomes b
+            b becomes a
+            a becomes first : wrapAdd (low : wrapAdd most)
+        end
+        each value, rank in [a, b, c, d, e, f, g, h]
+            hash[rank] becomes hash[rank] : wrapAdd value
+        end
+    end
+    give hash : joinedBytes
+end
+
+content list of byte : sha1 gives list of byte
+    whole is content : completed
+    state hash list of nat32 is [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0]
+    each block in 0 until whole.length / 64
+        state words is whole : words block * 64, 80
+        each rank in 16 until 80
+            mixed is words[rank - 3] : bitXor words[rank - 8] : bitXor words[rank - 14] : bitXor words[rank - 16]
+            words[rank] becomes mixed : rotatedLeft 1
+        end
+        state a is hash[0]
+        state b is hash[1]
+        state c is hash[2]
+        state d is hash[3]
+        state e is hash[4]
+        each rank in 0 until 80
+            state mixed is b : bitXor c : bitXor d
+            state added nat32 is 0x6ed9eba1
+            when rank < 20
+                mixed becomes (b : bitAnd c) : bitOr ((b : bitXor 0xffffffff) : bitAnd d)
+                added becomes 0x5a827999
+            else when rank >= 40 and rank < 60
+                mixed becomes (b : bitAnd c) : bitOr (b : bitAnd d) : bitOr (c : bitAnd d)
+                added becomes 0x8f1bbcdc
+            else when rank >= 60
+                added becomes 0xca62c1d6
+            end
+            next is (a : rotatedLeft 5) : wrapAdd mixed : wrapAdd e : wrapAdd added : wrapAdd words[rank]
+            e becomes d
+            d becomes c
+            c becomes b : rotatedLeft 30
+            b becomes a
+            a becomes next
+        end
+        each value, rank in [a, b, c, d, e]
+            hash[rank] becomes hash[rank] : wrapAdd value
+        end
+    end
+    give hash : joinedBytes
+end
+
+words list of nat32 : joinedBytes gives list of byte
+    state whole list of byte is []
+    each one in words
+        whole becomes whole + (one : bytes.bigEndian)
+    end
+    give whole
+end
+
+// Octets en hexadécimal, comme les outils habituels les montrent.
+content list of byte : hexadecimal gives text
+    digits is "0123456789abcdef" : characters
+    state written is ""
+    each one in content
+        written becomes written + digits[(one : int) / 16] + digits[(one : int) % 16]
+    end
+    give written
+end

@@ -1,7 +1,7 @@
 //! Étapes d'un calcul : quelle opération convient, et ce qu'elle reçoit.
 
 use super::statements::Body;
-use super::{Checker, Signature, Source, closest, plural};
+use super::{Checker, Signature, Source, plural, suggested};
 use crate::diagnostic::Code;
 use crate::next::library::{FOLDER, HOST, Need, Primitive, reads_as_list};
 use crate::next::syntax::{self, ExpressionKind, Place, Stage, StageKind, Word};
@@ -140,8 +140,9 @@ impl Checker<'_> {
             let own = self.scopes[file].operations.keys();
             let own = own.map(|name| name.to_string());
             let library = self.library.keys().filter(|name| !name.contains('.'));
+            let known: Vec<String> = own.chain(library.cloned()).collect();
             let message = format!("opération « {text} » inconnue");
-            let help = match closest(text, own.chain(library.cloned())) {
+            let help = match suggested(text, &known) {
                 Some(near) => format!("« {near} » existe"),
                 None => format!("déclarez-la, comme : value int : {text} gives int"),
             };
@@ -167,7 +168,7 @@ impl Checker<'_> {
             return;
         }
         let message = format!("« {} » n'a pas d'opération « {text} »", module.text);
-        let help = match closest(text, known.iter().cloned()) {
+        let help = match suggested(text, &known) {
             Some(near) => format!("« {near} » existe"),
             None => format!("ce module a : {}", known.join(", ")),
         };

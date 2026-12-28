@@ -14,6 +14,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::{Cursor, ErrorKind, Read};
 
+use crate::live::{self, Live};
 use crate::services::{self, Answer, Event, Mode, Services, reason, too_many};
 
 const SCRIPT: &str = ":reseau";
@@ -45,6 +46,8 @@ pub struct Memory {
     temporary: u32,
     /// Attente simulée, en millisecondes.
     pub waited: i64,
+    /// Liaison avec ce PC : elle remplace alors le scénario.
+    pub live: Option<Live>,
 }
 
 /// Chemin écrit avec des `/`, sans dossier courant.
@@ -70,6 +73,10 @@ impl Memory {
             if path == SCRIPT {
                 let script = String::from_utf8_lossy(&content).into_owned();
                 memory.script = script.lines().map(String::from).collect();
+                continue;
+            }
+            if path == live::REQUEST {
+                memory.live = Some(Live::open());
                 continue;
             }
             let path = plain(&path);
@@ -269,6 +276,9 @@ impl Services for Memory {
     }
 
     fn net_listen(&mut self, port: i64) -> Answer<i64> {
+        if let Some(live) = &mut self.live {
+            return live.listen(port);
+        }
         let port = i64::from(services::port_of(port)?);
         let port = if port == 0 { FREE_PORT } else { port };
         if self.is_listening {
@@ -280,13 +290,19 @@ impl Services for Memory {
     }
 
     fn net_stop(&mut self) {
+        if self.live.is_some() {
+            return live::send(b'S', 0, &[]);
+        }
         if self.is_listening {
             self.note("arrete");
         }
         self.is_listening = false;
     }
 
-    fn net_connect(&mut self, port: i64, _: i64) -> Answer<i64> {
+    fn net_connect(&mut self, port: i64, milliseconds: i64) -> Answer<i64> {
+        if let Some(live) = &mut self.live {
+            return live.connect(port, milliseconds);
+        }
         services::port_of(port)?;
         if self.script.front().is_some_and(|line| line == "refuse") {
             self.script.pop_front();
@@ -299,6 +315,11 @@ impl Services for Memory {
     }
 
     fn net_send(&mut self, client: i64, content: &[u8]) -> Answer<()> {
+        if self.live.is_some() {
+            services::check_sent(content.len(), 0)?;
+            live::send(b'D', client, content);
+            return Ok(());
+        }
         let Some(pending) = self.clients.get_mut(&client) else {
             return Err("connexion fermée".to_string());
         };
@@ -311,12 +332,18 @@ impl Services for Memory {
     }
 
     fn net_close(&mut self, client: i64) {
+        if self.live.is_some() {
+            return live::send(b'X', client, &[]);
+        }
         if self.clients.remove(&client).is_some() {
             self.note(&format!("ferme {client}"));
         }
     }
 
     fn net_next(&mut self, milliseconds: i64) -> Event {
+        if let Some(live) = &mut self.live {
+            return live.next(milliseconds);
+        }
         while let Some(line) = self.script.pop_front() {
             let mut words = line.split(' ');
             let verb = words.next().unwrap_or_default();
@@ -362,6 +389,9 @@ impl Services for Memory {
     }
 
     fn sleep(&mut self, milliseconds: i64) {
+        if let Some(live) = &self.live {
+            return live.sleep(milliseconds);
+        }
         self.waited += milliseconds.max(0);
     }
 

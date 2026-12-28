@@ -1,0 +1,75 @@
+nova next
+
+// Octets écrits avec 64 signes ASCII, RFC 4648 : trois octets deviennent quatre signes, et des
+// « = » complètent le dernier groupe.
+
+constant signs is "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+content list of byte : encoded gives text
+    known is signs : utf8
+    state written list of byte is []
+    state rank is 0
+    while rank < content.length
+        left is content.length - rank
+        second is (content[rank + 1] : int) when left > 1 else 0
+        third is (content[rank + 2] : int) when left > 2 else 0
+        group is (content[rank] : int) * 65536 + second * 256 + third
+        written : add known[group / 262144]
+        written : add known[group / 4096 % 64]
+        written : add (known[group / 64 % 64] when left > 1 else 61)
+        written : add (known[group % 64] when left > 2 else 61)
+        rank becomes rank + 3
+    end
+    give written : decodeUtf8 : otherwise ""
+end
+
+// Les octets, ou none si un signe est incorrect ou si le dernier groupe n'est pas complet.
+written text : decoded gives maybe of list of byte
+    content is written : utf8
+    when content.length % 4 != 0
+        give none
+    end
+    state whole list of byte is []
+    state rank is 0
+    while rank < content.length
+        is_last is rank + 4 = content.length
+        missing is (2 when content[rank + 2] = 61 else 1) when is_last and content[rank + 3] = 61
+            else 0
+        state group is 0
+        each one, place in (content : slice rank, rank + 4)
+            is_filler is place >= 4 - missing
+            value is 0 when is_filler
+                else (one : sign)
+            when value < 0 or (is_filler and one != 61)
+                give none
+            end
+            group becomes group * 64 + value
+        end
+        // Les bits qui ne servent à aucun octet sont nuls : un contenu n'a qu'une écriture.
+        when (missing = 1 and group % 256 != 0) or (missing = 2 and group % 65536 != 0)
+            give none
+        end
+        whole : add (group / 65536 : byte)
+        when missing < 2
+            whole : add (group / 256 % 256 : byte)
+        end
+        when missing < 1
+            whole : add (group % 256 : byte)
+        end
+        rank becomes rank + 4
+    end
+    give some whole
+end
+
+// Valeur d'un signe, ou -1.
+one byte : sign gives int
+    code is one : int
+    when code >= 65 and code <= 90
+        give code - 65
+    else when code >= 97 and code <= 122
+        give code - 71
+    else when code >= 48 and code <= 57
+        give code + 4
+    end
+    give 62 when code = 43 else (63 when code = 47 else -1)
+end

@@ -71,6 +71,14 @@ jobs:
       - name: Service local
         run: python outils/service.py --moteur ${{ matrix.nova }} --graine ${{ github.run_number }} 2>&1 | tee target/resultats/G-05-service.txt
 
+      # Parties refaites au bit près, puis jouées par de vraies connexions à deux cadences.
+      - name: Jeu
+        run: python outils/jeu.py --moteur ${{ matrix.nova }} --graine ${{ github.run_number }} 2>&1 | tee target/resultats/G-06-jeu.txt
+
+      # Clavier et pixels, dans le navigateur déjà installé sur la machine.
+      - name: Jeu dans un navigateur
+        run: python outils/jeu.py --vue --moteur ${{ matrix.nova }} 2>&1 | tee target/resultats/G-07-vue.txt
+
       - name: Résultats
         if: always()
         run: python outils/resultats.py

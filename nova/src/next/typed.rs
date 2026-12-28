@@ -213,6 +213,26 @@ impl Expression {
         }
     }
 
+    /// Vrai si ces deux calculs désignent sûrement le même endroit : une variable, ses champs, et
+    /// ses cases quand leur indice est lui-même un endroit ou s'écrit en toutes lettres.
+    pub(crate) fn is_same_place(&self, other: &Expression) -> bool {
+        match (&self.kind, &other.kind) {
+            (Kind::Local(one), Kind::Local(two)) => one == two,
+            (Kind::Field(one, field), Kind::Field(two, rank)) => {
+                field == rank && one.is_same_place(two)
+            }
+            (Kind::Index(one, key), Kind::Index(two, rank)) => {
+                let is_same_key = match (&key.kind, &rank.kind) {
+                    (Kind::Integer(one), Kind::Integer(two)) => one == two,
+                    (Kind::Text(one), Kind::Text(two)) => one == two,
+                    _ => key.is_same_place(rank),
+                };
+                is_same_key && one.is_same_place(two)
+            }
+            _ => false,
+        }
+    }
+
     /// Vrai si aucun indice ne sépare cet endroit de sa variable.
     fn is_direct(&self) -> bool {
         match &self.kind {

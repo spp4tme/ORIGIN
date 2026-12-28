@@ -6,6 +6,7 @@ use std::vec::IntoIter;
 
 use super::body::{Body, Variable, matched};
 use super::occurrences;
+use crate::next::library::Primitive;
 use crate::next::syntax::{Operator, Place};
 use crate::next::typed::{Expression, Kind, Measure, Role};
 use crate::next::types::{self, Ty, Types};
@@ -428,7 +429,7 @@ impl<'p> Body<'_, 'p> {
         let size: usize = parts.iter().map(size).sum();
         let mut text = format!("{{ let mut {name} = String::with_capacity({size}); ");
         for part in parts {
-            text += &self.push(part, &name);
+            text += &self.push(part, &format!("&mut {name}"));
         }
         text + &format!("{name} }}")
     }
@@ -438,20 +439,39 @@ impl<'p> Body<'_, 'p> {
         let name = self.fresh("t");
         let mut text = format!("{{ let mut {name} = scratch(); ");
         for part in parts {
-            text += &self.push(part, &name);
+            text += &self.push(part, &format!("&mut {name}"));
         }
         text + &format!("{operation}(&{name}[..]); recycle({name}); }}")
     }
 
-    /// Instruction qui ajoute une valeur au texte `target`, comme `show` l'écrit.
+    /// Instruction qui ajoute une valeur à `target`, un `&mut String`, comme `show` l'écrit. Un
+    /// texte fait de morceaux y va morceau par morceau.
     pub(super) fn push(&mut self, part: &'p Expression, target: &str) -> String {
+        match &part.kind {
+            Kind::Join(parts) => return parts.iter().map(|one| self.push(one, target)).collect(),
+            Kind::Calculate(Operator::Add, left, right) if part.ty == Ty::TEXT => {
+                return self.push(left, target) + &self.push(right, target);
+            }
+            Kind::Choose(parts) => {
+                let condition = self.own(&parts[0]);
+                let (yes, no) = (self.push(&parts[1], target), self.push(&parts[2], target));
+                return format!("if {condition} {{ {yes}}} else {{ {no}}} ");
+            }
+            Kind::Primitive(Primitive::ToText, one) => return self.push(&one[0], target),
+            Kind::Primitive(Primitive::Fixed, parts) => {
+                let (long, digits) = (self.long(&parts[0]), self.own(&parts[1]));
+                let site = self.site(part.place);
+                return format!("push_fixed({target}, {long}, {digits}, {site}); ");
+            }
+            _ => {}
+        }
         match self.emitter.types().kind(part.ty) {
-            types::Kind::Text => format!("push_text(&mut {target}, {}); ", self.text(part)),
-            types::Kind::Int => format!("push_int(&mut {target}, {}); ", self.own(part)),
-            types::Kind::Real => format!("push_real(&mut {target}, {}); ", self.own(part)),
+            types::Kind::Text => format!("push_text({target}, {}); ", self.text(part)),
+            types::Kind::Int => format!("push_int({target}, {}); ", self.own(part)),
+            types::Kind::Real => format!("push_real({target}, {}); ", self.own(part)),
             _ => {
                 let writer = self.emitter.writer(part.ty);
-                format!("{writer}({}, 0, &mut {target}); ", self.key(part))
+                format!("{writer}({}, 0, {target}); ", self.key(part))
             }
         }
     }

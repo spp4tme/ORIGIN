@@ -197,11 +197,63 @@ impl Display for Shown<f32> {
 
 /// Réel écrit avec ce nombre de chiffres après le point, 0 à 100.
 pub fn fixed(value: f64, digits: i64) -> Result<String, Fault> {
+    let mut text = String::new();
+    push_fixed(&mut text, value, digits)?;
+    Ok(text)
+}
+
+/// De même, à la fin d'un texte en cours d'écriture.
+pub fn push_fixed(target: &mut String, value: f64, digits: i64) -> Result<(), Fault> {
     let digits = length_of(digits, 100)?;
-    Ok(match value.is_finite() {
-        true => format!("{value:.digits$}"),
-        false => Shown(value).to_string(),
-    })
+    if !value.is_finite() {
+        let _ = write!(target, "{}", Shown(value));
+    } else if !push_short(target, value, digits) {
+        let _ = write!(target, "{value:.digits$}");
+    }
+    Ok(())
+}
+
+/// Ce qu'écrirait la bibliothèque de Rust, par un calcul entier exact et bien plus court. Faux,
+/// sans rien écrire, si le nombre n'y tient pas.
+fn push_short(target: &mut String, value: f64, digits: usize) -> bool {
+    let bits = value.to_bits();
+    // La valeur est `mantissa / 2^shift`.
+    let mantissa = u128::from(bits & ((1 << 52) - 1) | 1 << 52);
+    let shift = 1075 - (bits >> 52 & 0x7ff) as i64;
+    let is_zero = bits << 1 == 0;
+    if digits > 19 || !(is_zero || (1..=120).contains(&shift)) {
+        return false;
+    }
+    let mut rounded = 0;
+    if !is_zero {
+        let scaled = mantissa * 10_u128.pow(digits as u32);
+        let half = 1_u128 << (shift - 1);
+        let rest = scaled & (2 * half - 1);
+        rounded = scaled >> shift;
+        // Au milieu exact, le dernier chiffre devient pair.
+        rounded += u128::from(rest > half || (rest == half && rounded % 2 == 1));
+    }
+    let Ok(mut rest) = u64::try_from(rounded) else {
+        return false;
+    };
+    let mut buffer = [0; 24];
+    let mut at = buffer.len();
+    let mut written = 0;
+    while rest > 0 || written <= digits {
+        if written == digits && digits > 0 {
+            at -= 1;
+            buffer[at] = b'.';
+        }
+        at -= 1;
+        buffer[at] = b'0' + (rest % 10) as u8;
+        rest /= 10;
+        written += 1;
+    }
+    if value.is_sign_negative() {
+        target.push('-');
+    }
+    target.push_str(std::str::from_utf8(&buffer[at..]).unwrap_or_default());
+    true
 }
 
 // --- Textes ---
@@ -885,6 +937,23 @@ mod tests {
         }
         assert_eq!(Shown(0.1_f32).to_string(), "0.1");
         assert_eq!(fixed(2.5, 2).as_deref(), Ok("2.50"));
+        // Le calcul court et celui de Rust, sur des milieux exacts et des valeurs quelconques.
+        let mut bits: u64 = 0x9e37_79b9_7f4a_7c15;
+        for turn in 0..20_000_i64 {
+            bits ^= bits << 13;
+            bits ^= bits >> 7;
+            bits ^= bits << 17;
+            let small = f64::from_bits(bits & !(0x7ff << 52) | (1003 + bits % 60) << 52);
+            let half = (turn - 10_000) as f64 / 16.0;
+            for value in [f64::from_bits(bits), small, half, -0.0] {
+                let digits = (bits >> 40) as usize % 24;
+                let expected = match value.is_finite() {
+                    true => format!("{value:.digits$}"),
+                    false => Shown(value).to_string(),
+                };
+                assert_eq!(fixed(value, digits as i64), Ok(expected), "{value:?}");
+            }
+        }
         assert_eq!(whole(-9.3e18), Err(out_of_type("-9.3e18", "int")));
         assert_eq!(whole(-9_223_372_036_854_775_808.0), Ok(i64::MIN));
         assert_eq!((round(2.5), round(-2.5)), (Ok(3), Ok(-3)));

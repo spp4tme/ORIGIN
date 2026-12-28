@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use super::{Emitter, count_uses, occurrences};
+use super::{Emitter, can_leave, count_uses, occurrences};
 use crate::next::library::Primitive;
 use crate::next::syntax::Operator;
 use crate::next::typed::{self, Each, Expression, Inspect, Kind, Pattern, Role, Rule, Statement};
@@ -328,8 +328,8 @@ impl<'e, 'p> Body<'e, 'p> {
     }
 
     fn change(&mut self, target: &'p Expression, value: &'p Expression) {
-        if let Some((local, added)) = self.added_to(target, value) {
-            return self.append(target, local, &added);
+        if let Some((grown, added)) = self.added_to(target, value) {
+            return self.append(grown, &added);
         }
         if let Kind::Index(base, key) = &target.kind {
             if let types::Kind::Map(..) = self.emitter.types().kind(base.ty) {
@@ -363,16 +363,13 @@ impl<'e, 'p> Body<'e, 'p> {
         self.line(&format!("{change};"));
     }
 
-    /// Valeurs ajoutées si l'instruction s'écrit `x becomes x + a + b`, pour un texte ou une
-    /// liste.
+    /// Endroit et valeurs ajoutées si l'instruction s'écrit `x becomes x + a + b`, pour un texte ou
+    /// une liste.
     fn added_to(
         &self,
         target: &Expression,
         value: &'p Expression,
-    ) -> Option<(usize, Vec<&'p Expression>)> {
-        let Kind::Local(local) = target.kind else {
-            return None;
-        };
+    ) -> Option<(&'p Expression, Vec<&'p Expression>)> {
         let is_list = matches!(self.emitter.types().kind(target.ty), types::Kind::List(_));
         if target.ty != Ty::TEXT && !is_list {
             return None;
@@ -384,16 +381,30 @@ impl<'e, 'p> Body<'e, 'p> {
             current = left;
         }
         added.reverse();
-        let is_same = matches!(current.kind, Kind::Local(first) if first == local);
-        (is_same && !added.is_empty()).then_some((local, added))
+        (!added.is_empty() && target.is_same_place(current)).then_some((current, added))
     }
 
-    /// Ajoute à la fin sans refaire le début. Les valeurs sont toutes calculées avant.
-    fn append(&mut self, target: &'p Expression, local: usize, added: &[&'p Expression]) {
-        let place = self.path(target, &mut Vec::new().into_iter());
+    /// Ajoute à la fin sans refaire le début. Les valeurs sont toutes calculées avant, sauf si un
+    /// texte peut les recevoir morceau par morceau sans que rien ne le voie.
+    fn append(&mut self, target: &'p Expression, added: &[&'p Expression]) {
+        let local = target.path().map_or(usize::MAX, |(local, _)| local);
+        let (mut names, mut values) = self.indices(target);
+        let place = self.path(target, &mut names.clone().into_iter());
         let is_text = target.ty == Ty::TEXT;
-        let (mut names, mut values) = (Vec::new(), Vec::new());
         let mut calls = String::new();
+        if is_text
+            && added
+                .iter()
+                .all(|one| occurrences(one, local) == 0 && !can_leave(one))
+        {
+            let text = self.fresh("t");
+            let _ = write!(calls, "let {text} = {place}.growing(); ");
+            for one in added {
+                calls += &self.push(one, &text);
+            }
+            let change = matched(&names, &values, &format!("{{ {calls}}}"));
+            return self.line(&format!("{change};"));
+        }
         for one in added {
             let name = self.fresh("v");
             let _ = match (&one.kind, is_text) {
@@ -404,11 +415,11 @@ impl<'e, 'p> Body<'e, 'p> {
                 // Un texte ne peut pas être lu pendant qu'il grandit.
                 (_, true) if occurrences(one, local) > 0 => {
                     values.push(self.own(one));
-                    write!(calls, "{place}.append(&{name}); ")
+                    write!(calls, "push_text({place}.growing(), &{name}); ")
                 }
                 (_, true) => {
                     values.push(self.text(one));
-                    write!(calls, "{place}.append({name}); ")
+                    write!(calls, "push_text({place}.growing(), {name}); ")
                 }
                 (_, false) => {
                     values.push(self.own(one));

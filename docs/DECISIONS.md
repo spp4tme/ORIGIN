@@ -453,3 +453,24 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Limites.** `rustc` est nécessaire sur le PC qui construit, pas sur celui qui exécute. Une faute nomme le fichier source, sans son dossier.
 - **Écarté.** Émettre du C : aucun compilateur ici, et il faudrait neutraliser ses comportements non définis. Écrire un générateur x86-64 et ses formats d'exécutable : bien plus long, pour un premier résultat plus lent. Cranelift : une dépendance.
 - **À revoir** quand un PC sans Rust doit construire, ou si ORIGIN OS doit charger du code machine (NOVA-07).
+
+## D-043 | Adopté le 2026-12-28 | Une fenêtre est une page que le programme sert lui-même
+
+- **Problème.** Un jeu demande des formes à l'écran et des touches tenues. Une fenêtre du système demande une bibliothèque (D-007 l'écarte) ou des appels `unsafe`, différents sous Windows et sous Linux.
+- **Choix.** `nova.window`, écrit en NOVA, sert une page sur `127.0.0.1` et lui parle par WebSocket. La page est la même pour tous les programmes : elle dessine les formes reçues et rend les touches. Elle demande chaque image quand la précédente est affichée, donc une page lente ne fait rien attendre. Tout ce qui se décide l'est par le programme.
+- **Protections.** Le port n'écoute que sur ce PC. Une autre page du navigateur est refusée par son origine, une autre adresse par son nom d'hôte. Une demande de plus de 8 192 octets, un message de plus de 256 octets ou une dix-septième page sont refusés.
+- **Limites.** Il faut un navigateur, et l'ouvrir à l'adresse affichée. Ce n'est pas une fenêtre du système. Ni image, ni son, ni souris pour l'instant.
+- **Écarté.** Un terminal : ni touche tenue, ni forme. Appeler Win32 depuis le Rust produit : `unsafe`, et rien sous Linux.
+- **À revoir** si le langage sait un jour appeler une bibliothèque du système.
+
+## D-044 | Adopté le 2026-12-28 | Un module se cherche d'abord à côté de qui l'apporte
+
+- **Problème.** Les modules se cherchaient depuis le dossier du programme principal seulement. Un dossier de modules ne pouvait donc pas être employé par un programme placé ailleurs.
+- **Choix.** `bring regles` cherche à côté du fichier qui l'écrit, puis depuis la racine. Un module du langage s'écrit `nova.nom` et ne vient que du langage. `bring "page.html" as page` donne le contenu d'un fichier texte voisin, lu à la compilation : un exécutable le contient et se déplace seul.
+- **Limites.** Un fichier joint est un voisin, sans chemin, en UTF-8.
+
+## D-045 | Adopté le 2026-12-28 | Relier la machine du banc aux connexions de ce PC
+
+- **Problème.** Un jeu ou un serveur ne s'éprouve pas entièrement par un scénario écrit d'avance, et PC-A ne lance pas les programmes qu'il vient de construire.
+- **Choix.** La machine n'a toujours ni disque, ni réseau. `outils/direct.py` lui parle par une ligne série et tient les connexions à sa place, sur `127.0.0.1` seulement. L'horloge du programme suit alors celle du PC.
+- **Limites.** Ces durées sont celles d'une machine émulée, qui calcule les réels par logiciel. Elles montrent que le jeu se joue, pas ce que vaut un exécutable.

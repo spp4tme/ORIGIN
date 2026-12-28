@@ -36,6 +36,8 @@ pub struct Source {
 pub struct Unreadable {
     pub message: String,
     pub help: Option<String>,
+    /// Vrai si rien ne porte ce nom : il peut alors être cherché ailleurs.
+    pub is_absent: bool,
 }
 
 impl Project {

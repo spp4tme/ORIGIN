@@ -530,6 +530,13 @@ fn occurrences(value: &super::typed::Expression, local: usize) -> usize {
     count
 }
 
+/// Vrai si ce calcul peut finir la règle avant d'avoir donné sa valeur.
+fn can_leave(value: &super::typed::Expression) -> bool {
+    let mut can = false;
+    value.visit(&mut |one| can |= matches!(one.kind, Value::Try(_)));
+    can
+}
+
 /// De même pour chaque variable d'une règle.
 fn count_uses(body: &[Statement], locals: usize) -> Vec<usize> {
     let mut uses = vec![0; locals];

@@ -1,0 +1,130 @@
+nova next
+bring nova.files
+bring nova.options
+bring nova.window
+bring partie
+bring regles
+bring vue
+
+// Balises, à jouer dans un navigateur de ce PC. Le programme affiche une adresse : ouvrez-la.
+//
+//     nova run examples/next/balises/jeu.nova
+//     nova run examples/next/balises/jeu.nova --graine 7 --enregistrer partie.txt
+//
+// Flèches, ou les touches W, A, S et D d'après leur place : diriger. P : pause. R : recommencer.
+// Échap : quitter. Quitter la page met la partie en pause.
+//
+// Le jeu avance à 120 pas par seconde, quelle que soit la cadence de l'écran. Après un retard de
+// plus d'un dixième de seconde, il ralentit au lieu de rattraper le temps perdu.
+
+constant nanoseconds_per_tick is 1000000000 / 120
+constant most_late_ticks is 12
+
+shape Settings
+    port int
+    seed int
+    path text
+end
+
+arguments list of text : settings gives outcome of Settings, text
+    asked is arguments : options.read ["port", "graine", "enregistrer"], [] : try
+    when asked.values.length > 0
+        give fail "« {asked.values[0]} » n'est pas une option"
+    end
+    port is asked.named : get "port" : otherwise "0" : natural : orFail "--port attend un nombre" : try
+    seed is asked.named : get "graine" : otherwise "1" : natural : orFail "--graine attend un nombre" : try
+    give ok (Settings at port = port, seed = seed, path = (asked.named : get "enregistrer" : otherwise ""))
+end
+
+// Commande que donnent les touches tenues.
+held set of text : asCommand gives regles.Command
+    give regles.Command at up = (held : hasAny ["ArrowUp", "KeyW"]), down = (held : hasAny ["ArrowDown", "KeyS"]),
+        left = (held : hasAny ["ArrowLeft", "KeyA"]), right = (held : hasAny ["ArrowRight", "KeyD"]),
+        pause = (held : has "KeyP"), restart = (held : has "KeyR")
+end
+
+held set of text : hasAny keys list of text gives bool
+    give keys : any (key gives held : has key)
+end
+
+state screen window.Window : play settings Settings gives text
+    state game is settings.seed : regles.start
+    state recording is settings.seed : partie.recording
+    state held is set of text
+    // Une touche brève, relâchée avant le pas suivant, compte quand même.
+    state tapped is set of text
+    state due is (: clock.nanoseconds)
+    state late_ticks is 0
+    state is_over is false
+    while not is_over
+        now is (: clock.nanoseconds)
+        rest is (due - now + 999999) / 1000000 : clamp 0, 100
+        inspect (screen : window.next rest)
+            case pressed key
+                held : add key
+                tapped : add key
+                is_over becomes key = "Escape"
+            case released key
+                held : remove key : ignore
+            case left
+                held : clear
+                when game.phase = playing
+                    tapped : add "KeyP"
+                end
+            case wanted
+                screen : window.show (game : vue.drawn)
+            case joined or parted or quiet
+        end
+        state steps is 0
+        while due <= (: clock.nanoseconds) and not is_over
+            due becomes due + nanoseconds_per_tick
+            // Sans page ouverte, le temps du jeu s'arrête.
+            when (screen : window.pages) > 0 and steps < most_late_ticks
+                keys is held : union tapped
+                command is keys : asCommand
+                tapped : clear
+                game : regles.step command
+                recording : partie.note command, game
+                steps becomes steps + 1
+            else when steps = most_late_ticks
+                late_ticks becomes late_ticks + 1
+            end
+        end
+    end
+    "score {game.score}, niveau {game : regles.level}, {game.tick} pas, {late_ticks} pas de retard abandonnés" : show
+    give recording : partie.written game
+end
+
+held set of text : union others set of text gives set of text
+    state all is held
+    each key in others
+        all : add key
+    end
+    give all
+end
+
+inspect ((: program.arguments) : settings)
+    case fail reason
+        reason : warn
+        2 : program.exit
+    case ok settings
+        inspect ("Balises" : window.open (regles.width : round), (regles.height : round), settings.port)
+            case fail reason
+                "port {settings.port} : {reason}" : warn
+                3 : program.exit
+            case ok opened
+                state screen is opened
+                "Balises : ouvrez {screen : window.address} dans un navigateur" : show
+                written is screen : play settings
+                screen : window.shut
+                when settings.path != ""
+                    inspect (settings.path : files.write written)
+                        case ok _
+                            "partie gardée dans {settings.path}" : show
+                        case fail reason
+                            "{settings.path} : {reason}" : warn
+                            3 : program.exit
+                    end
+                end
+        end
+end

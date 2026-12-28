@@ -15,8 +15,8 @@ const INDENT: &str = "    ";
 pub fn format(source: &[u8]) -> Result<String, Vec<Diagnostic>> {
     let text = decode_within(source, 0, MAX_SOURCE_BYTES).map_err(|error| vec![error])?;
     let read = tokenize(text, 0)?;
-    parser::parse(&read.tokens)?;
-    let formatted = Layout::new(&read.tokens, &read.comments).write();
+    let (_, calls) = parser::parse_with_calls(&read.tokens)?;
+    let formatted = Layout::new(&read.tokens, &read.comments, &calls).write();
     let again = tokenize(&formatted, 0).map(|again| content(&again.tokens, &again.comments));
     let before = content(&read.tokens, &read.comments);
     assert_eq!(again.as_ref(), Ok(&before), "défaut de la présentation");
@@ -46,6 +46,8 @@ enum Block {
 struct Layout<'t, 's> {
     tokens: &'t [Token<'s>],
     comments: &'t [Comment<'s>],
+    /// Rang de chaque « : » qui commence une instruction.
+    calls: &'t [usize],
     text: String,
     blocks: Vec<Block>,
     /// Bloc qu'ouvre l'instruction en cours, une fois finie.
@@ -57,10 +59,11 @@ struct Layout<'t, 's> {
 }
 
 impl<'t, 's> Layout<'t, 's> {
-    fn new(tokens: &'t [Token<'s>], comments: &'t [Comment<'s>]) -> Self {
+    fn new(tokens: &'t [Token<'s>], comments: &'t [Comment<'s>], calls: &'t [usize]) -> Self {
         Layout {
             tokens,
             comments,
+            calls,
             text: String::new(),
             blocks: Vec::new(),
             opened: None,
@@ -136,8 +139,7 @@ impl<'t, 's> Layout<'t, 's> {
         if !starts_statement {
             return self.indent + usize::from(!matches!(word, ")" | "]"));
         }
-        let is_rule = parser::is_rule(self.tokens, at);
-        if word == ":" && !is_rule {
+        if self.continues(at) {
             return self.indent + 1;
         }
         self.blocks.extend(self.opened.take());
@@ -151,9 +153,15 @@ impl<'t, 's> Layout<'t, 's> {
             "else" if self.blocks.last() == Some(&Block::Inspect) => Some(Block::Case),
             "inspect" => Some(Block::Inspect),
             "when" | "while" | "each" | "shape" | "choice" => Some(Block::Plain),
-            _ => is_rule.then_some(Block::Plain),
+            _ => parser::is_rule(self.tokens, at).then_some(Block::Plain),
         };
         self.indent
+    }
+
+    /// Vrai si la ligne qui commence à ce jeton prolonge la précédente.
+    fn continues(&self, at: usize) -> bool {
+        let is_new = || self.calls.contains(&at) || parser::is_rule(self.tokens, at);
+        self.tokens[at].raw == ":" && !is_new()
     }
 
     /// Ferme les blocs que termine ce mot.
@@ -170,8 +178,7 @@ impl<'t, 's> Layout<'t, 's> {
     /// bloc, dont il fait partie.
     fn indent_of_comment(&self, at: usize, starts_statement: bool) -> usize {
         let word = self.tokens[at].raw;
-        let continues = word == ":" && !parser::is_rule(self.tokens, at);
-        if !starts_statement || continues {
+        if !starts_statement || self.continues(at) {
             return self.indent + 1;
         }
         let inside = self.blocks.len() + usize::from(self.opened.is_some());
@@ -184,6 +191,14 @@ impl<'t, 's> Layout<'t, 's> {
         }
     }
 
+    /// Vrai si le jeton à ce rang nomme l'opération d'une étape, donc suivie de ses valeurs.
+    fn names_operation(&self, at: usize) -> bool {
+        let is_name = |at: usize| matches!(self.tokens[at].kind, Kind::Name(_));
+        let follows = |at: usize, word: &str| at > 0 && self.tokens[at - 1].raw == word;
+        let has_module = || follows(at, ".") && is_name(at - 2) && follows(at - 2, ":");
+        is_name(at) && (follows(at, ":") || has_module())
+    }
+
     fn has_space_before(&self, at: usize) -> bool {
         let (before, next) = (&self.tokens[at - 1], &self.tokens[at]);
         let opens = matches!(before.raw, "(" | "[" | ".")
@@ -192,12 +207,14 @@ impl<'t, 's> Layout<'t, 's> {
             || matches!(next.kind, Kind::Text(_, Part::Middle | Part::End));
         // `values[0]` lit une case, `ok [1]` donne une liste à un cas.
         let is_index = next.raw == "[" && before.end() == next.position;
-        let is_sign = before.raw == "-" && (at < 2 || !ends_value(&self.tokens[at - 2]));
+        let is_sign = before.raw == "-"
+            && (at < 2 || !ends_value(&self.tokens[at - 2]) || self.names_operation(at - 2));
         !opens && !closes && !is_index && !is_sign
     }
 }
 
-/// Vrai si une valeur peut finir par ce jeton : le `-` qui le suit est alors une soustraction.
+/// Vrai si une valeur peut finir par ce jeton : le `-` qui le suit est alors une soustraction, sauf
+/// après le nom d'une opération.
 fn ends_value(token: &Token<'_>) -> bool {
     match token.kind {
         Kind::Fixed(word) => matches!(word, ")" | "]" | "true" | "false"),
@@ -239,6 +256,22 @@ mod tests {
         check(
             "nova next\nx\n:keep (n gives n>1) // b\n// c\n:map f\nvalues is [1,\n2,\n3\n]\n",
             "nova next\nx\n    : keep (n gives n > 1) // b\n    // c\n    : map f\nvalues is [1,\n    2,\n    3\n]\n",
+        );
+    }
+
+    #[test]
+    fn a_call_without_a_value_is_its_own_line() {
+        check(
+            "nova next\nwhen a\nb\nend\n: net.halt\ninspect e\ncase quiet\n:net.halt\nend\nx\n:f\n",
+            "nova next\nwhen a\n    b\nend\n: net.halt\ninspect e\n    case quiet\n        : net.halt\nend\nx\n    : f\n",
+        );
+    }
+
+    #[test]
+    fn a_sign_touches_its_number() {
+        check(
+            "nova next\nx is v:between - 1,- 2\ny is a -b - (- 3)\nz is v:m.f -  c -1\n",
+            "nova next\nx is v : between -1, -2\ny is a - b - (-3)\nz is v : m.f -c - 1\n",
         );
     }
 

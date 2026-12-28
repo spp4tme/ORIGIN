@@ -551,3 +551,68 @@ read : read : show
 --- sortie
 6
 [2, 6]
+=== ajout-dans-une-forme | Un texte et une liste grandissent dans une forme, ses copies restent
+nova next
+
+shape Note
+    title text
+    lines list of text
+end
+
+state note Note : write n int gives nothing
+    note.title becomes note.title + "-{n}" + (" pair" when n % 2 = 0 else "") + (n : text)
+    note.lines becomes note.lines + ["l{n}"]
+end
+
+state note is Note at title = "t", lines = []
+note : write 1
+before is note
+note : write 2
+state notes is [note, before]
+notes[1].title becomes notes[1].title + "!" + "{notes[1].title.bytes}"
+notes[0].lines becomes notes[0].lines + notes[1].lines + ["fin"]
+"{note.title} {note.lines}" : show
+"{before.title} {before.lines}" : show
+notes : show
+--- sortie
+t-11-2 pair2 ["l1", "l2"]
+t-11 ["l1"]
+[(Note at title = "t-11-2 pair2", lines = ["l1", "l2", "l1", "fin"]), (Note at title = "t-11!4", lines = ["l1"])]
+=== ajout-abandonne | Un échec au milieu d'un ajout n'en laisse aucun morceau
+nova next
+
+shape Page
+    body text
+end
+
+state page Page : cell part text gives outcome of int, text
+    page.body becomes page.body + "<" + "{part : decimal : orFail "« {part} » illisible" : try}" + ">"
+    give ok page.body.bytes
+end
+
+state page is Page at body = "x"
+page : cell "12" : show
+page : cell "non" : show
+page.body : show
+--- sortie
+ok 5
+fail "« non » illisible"
+x<12>
+=== ajout-dans-une-table | La case doit exister, et sa faute est à l'endroit de la lecture
+nova next
+
+state table is map of text, text
+table["a"] becomes "1"
+key is "a"
+table[key] becomes table[key] + "2" + key
+table["a"] becomes table["a"] + "{3.25 : fixed 1}"
+table : show
+state rows is [["x"], []]
+rows[1] becomes rows[1] + ["y"] + rows[0]
+rows : show
+table["b"] becomes table["b"] + "!"
+--- sortie
+map ["a" = "12a3.2"]
+[["x"], ["y", "x"]]
+--- arret
+N503 12:25

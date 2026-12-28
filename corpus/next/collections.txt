@@ -449,3 +449,20 @@ invalid
 invalid
 number 12.5
 0
+=== liste-get | Une case absente donne none au lieu d'arrêter le programme
+nova next
+
+items is [7, 8]
+each rank in [0, 1, 2, -1]
+    items : get rank : show
+end
+items : get 5 : otherwise 0 : show
+rows is [["a"]]
+rows : get 0 : otherwise [] : get 0 : show
+--- sortie
+some 7
+some 8
+none
+none
+0
+some "a"

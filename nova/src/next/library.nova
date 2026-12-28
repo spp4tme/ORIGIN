@@ -15,60 +15,65 @@ items list of any T : last gives maybe of T
     give some items[items.length - 1] when items.length > 0 else none
 end
 
+// Valeur de ce rang, si la liste va jusque-là.
+items list of any T : get rank int gives maybe of T
+    give some items[rank] when rank >= 0 and rank < items.length else none
+end
+
 // Valeur trouvée, sinon celle qui suit.
 value maybe of any T : otherwise other T gives T
     inspect value
-    case some found
-        give found
-    case none
-        give other
+        case some found
+            give found
+        case none
+            give other
     end
 end
 
 value outcome of any T, any E : otherwise other T gives T
     inspect value
-    case ok found
-        give found
-    case fail _
-        give other
+        case ok found
+            give found
+        case fail _
+            give other
     end
 end
 
 value reading of any T : otherwise other T gives T
     inspect value
-    case number found
-        give found
-    case invalid
-        give other
+        case number found
+            give found
+        case invalid
+            give other
     end
 end
 
 // Vrai si l'opération a échoué. inspect et try en donnent la raison.
 value outcome of any T, any E : isFail gives bool
     inspect value
-    case ok _
-        give false
-    case fail _
-        give true
+        case ok _
+            give false
+        case fail _
+            give true
     end
 end
 
 // Une valeur absente ou illisible devient un échec, avec sa raison.
 value maybe of any T : orFail reason any E gives outcome of T, E
     inspect value
-    case some found
-        give ok found
-    case none
-        give fail reason
+        case some found
+            give ok found
+        case none
+            give fail reason
     end
 end
 
 value reading of any T : orFail reason any E gives outcome of T, E
     inspect value
-    case number found
-        give ok found
-    case invalid
-        give fail reason
+        case number found
+            give ok found
+        case invalid
+            give fail reason
     end
 end
 

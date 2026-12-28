@@ -57,8 +57,8 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | GEN2-04 | VALIDE | GEN2-03 | Valeurs composées, résultats typés, mémoire explicite, collections | oui | oui | oui | oui |
 | GEN2-05 | VALIDE | GEN2-04 | Services de l'hôte et applications : journaux, maintenance de bout en bout, classement de fichiers | oui | oui | oui | oui |
 | GEN2-06 | ATTENTE | GEN2-05 | Simulation déterministe, mesures et premier rapport face à Rust | non | non | non | non |
-| GEN2-07 | EN_COURS | GEN2-05 | Service local en réseau : client et serveur écrits en NOVA | oui | oui | oui | non |
-| GEN2-08 | ATTENTE | GEN2-06 | Jeu jouable et sa simulation contrôlée | non | non | non | non |
+| GEN2-07 | VALIDE | GEN2-05 | Service local en réseau : client et serveur écrits en NOVA | oui | oui | oui | oui |
+| GEN2-08 | EN_COURS | GEN2-07 | Jeu jouable et sa simulation contrôlée | oui | oui | oui | non |
 | GEN2-09 | ATTENTE | GEN2-07 | Bibliothèque, optimisations et quatrième application sans changer le compilateur | non | non | non | non |
 | GEN2-10 | ATTENTE | GEN2-09 | Premier outil de développement écrit en NOVA | non | non | non | non |
 | EVO-01 | ATTENTE | INT-02 | Comparaison reproductible d’une variante à la référence | non | non | non | non |

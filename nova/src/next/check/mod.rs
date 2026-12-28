@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use super::lexer::MAX_ERRORS;
-use super::library::Primitive;
+use super::library::{self, Primitive};
 use super::syntax::{self, Place, TypeKind, Unit, Word};
 use super::typed::{self, Expression, Program};
 use super::types::{Definition, Field, Kind, Ty, Types, Variant};
@@ -25,6 +25,8 @@ pub(crate) struct File<'u> {
     pub path: String,
     /// Rang du fichier que désigne chaque ligne `bring`.
     pub modules: Vec<usize>,
+    /// Contenu de chaque fichier embarqué.
+    pub texts: Vec<Rc<str>>,
 }
 
 /// Le fichier principal, puis ses modules. `library` contient les règles écrites en NOVA et
@@ -38,6 +40,7 @@ pub(crate) fn check(
         unit: library,
         path: "library.nova".to_string(),
         modules: Vec::new(),
+        texts: Vec::new(),
     };
     let script = files[0].unit;
     let mut checker = Checker {
@@ -173,18 +176,51 @@ impl<'u> Checker<'u> {
                     self.duplicate(name, first);
                 }
             }
+            for (embed, text) in file.unit.embeds.iter().zip(file.texts) {
+                let content = Expression {
+                    kind: typed::Kind::Text(text),
+                    ty: Ty::TEXT,
+                    place: embed.place,
+                };
+                let name = &embed.name;
+                if scope.constants.insert(name.text.clone(), content).is_some() {
+                    let message = format!("la constante « {} » existe déjà", name.text);
+                    self.fail(name.place, Code::DuplicateName, message);
+                }
+            }
             self.scopes.push(scope);
         }
         for file in 0..self.scopes.len() {
             self.declare_types(file);
         }
         self.refuse_infinite_types();
-        for file in 0..self.scopes.len() {
+        for file in self.leaves_first() {
             self.declare_constants(file);
+        }
+        for file in 0..self.scopes.len() {
             for rule in &self.scopes[file].unit.rules {
                 self.declare_rule(file, rule);
             }
         }
+    }
+
+    /// Chaque fichier après ceux qu'il amène : ses constantes peuvent employer les leurs.
+    fn leaves_first(&self) -> Vec<usize> {
+        fn visit(scopes: &[Scope<'_>], file: usize, order: &mut Vec<usize>) {
+            for module in scopes[file].modules.values() {
+                if !order.contains(module) {
+                    visit(scopes, *module, order);
+                }
+            }
+            order.push(file);
+        }
+        let mut order = Vec::new();
+        for file in 0..self.scopes.len() {
+            if !order.contains(&file) {
+                visit(&self.scopes, file, &mut order);
+            }
+        }
+        order
     }
 
     fn duplicate(&mut self, name: &Word, first: Option<Place>) {
@@ -674,6 +710,28 @@ fn closest(text: &str, known: impl Iterator<Item = String>) -> Option<String> {
     let named = known.map(|name| (distance(text, &name), name));
     let near = named.filter(|(distance, _)| *distance <= limit);
     near.min().map(|(_, name)| name)
+}
+
+/// Nom d'opération à proposer : le plus proche, sinon celui qui dit la même chose qu'un mot
+/// d'un autre langage, sinon le plus court qui commence pareil.
+fn suggested(text: &str, known: &[String]) -> Option<String> {
+    let translated = || {
+        let mut pairs = library::FAMILIAR.iter();
+        let (_, name) = pairs.find(|(word, _)| word.eq_ignore_ascii_case(text))?;
+        known.iter().find(|known| known == name).cloned()
+    };
+    let longer = || {
+        let mut names = known.iter().filter(|name| name.starts_with(text));
+        let first = names.next()?;
+        let shortest = names.fold(first, |best, name| match name.len() < best.len() {
+            true => name,
+            false => best,
+        });
+        (text.len() > 2).then(|| shortest.clone())
+    };
+    closest(text, known.iter().cloned())
+        .or_else(translated)
+        .or_else(longer)
 }
 
 /// Lettres à ajouter, à retirer, à remplacer ou à échanger pour passer d'un mot à l'autre.

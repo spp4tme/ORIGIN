@@ -22,16 +22,18 @@ type Parsed<T> = Result<T, Failed>;
 
 /// Un fichier qui commence par `nova next`, ou ses fautes dans l'ordre du source.
 pub(crate) fn parse(tokens: &[Token<'_>]) -> Result<Unit, Vec<Diagnostic>> {
-    let mut parser = Parser {
-        tokens,
-        at: 0,
-        depth: 0,
-        errors: Vec::new(),
-        is_abandoned: false,
-    };
+    parse_with_calls(tokens).map(|(unit, _)| unit)
+}
+
+/// De même, avec le rang de chaque « : » qui commence une instruction. Les autres « : » en début
+/// de ligne prolongent la ligne précédente.
+pub(super) fn parse_with_calls(
+    tokens: &[Token<'_>],
+) -> Result<(Unit, Vec<usize>), Vec<Diagnostic>> {
+    let mut parser = Parser::new(tokens, 0);
     let unit = parser.unit();
     if parser.errors.is_empty() {
-        Ok(unit)
+        Ok((unit, parser.calls))
     } else {
         Err(parser.errors)
     }
@@ -39,14 +41,7 @@ pub(crate) fn parse(tokens: &[Token<'_>]) -> Result<Unit, Vec<Diagnostic>> {
 
 /// Vrai si la ligne qui commence à ce jeton déclare une règle.
 pub(super) fn is_rule(tokens: &[Token<'_>], at: usize) -> bool {
-    let parser = Parser {
-        tokens,
-        at,
-        depth: 0,
-        errors: Vec::new(),
-        is_abandoned: false,
-    };
-    parser.is_rule_at(at)
+    Parser::new(tokens, at).is_rule_at(at)
 }
 
 /// Opérateurs par priorité, de la plus faible à la plus forte. `not` se place après `and`.
@@ -74,6 +69,8 @@ struct Parser<'t, 's> {
     errors: Vec<Diagnostic>,
     /// Vrai après une faute qui empêche de lire la suite.
     is_abandoned: bool,
+    /// Rang de chaque « : » qui commence une instruction.
+    calls: Vec<usize>,
 }
 
 impl Token<'_> {
@@ -95,7 +92,18 @@ impl Token<'_> {
     }
 }
 
-impl<'s> Parser<'_, 's> {
+impl<'t, 's> Parser<'t, 's> {
+    fn new(tokens: &'t [Token<'s>], at: usize) -> Self {
+        Parser {
+            tokens,
+            at,
+            depth: 0,
+            errors: Vec::new(),
+            is_abandoned: false,
+            calls: Vec::new(),
+        }
+    }
+
     fn peek(&self) -> Token<'s> {
         self.peek_at(0)
     }
@@ -259,6 +267,9 @@ impl<'s> Parser<'_, 's> {
                 self.fail(error.with_help(help));
             }
             let declared = match first.kind {
+                Kind::Fixed("bring") if matches!(self.peek_at(1).kind, Kind::Text(..)) => {
+                    self.embed().map(|one| unit.embeds.push(one))
+                }
                 Kind::Fixed("bring") => self.bring().map(|one| unit.brings.push(one)),
                 Kind::Fixed("constant") => self.constant().map(|one| unit.constants.push(one)),
                 Kind::Fixed("shape") => self.shape().map(|one| unit.shapes.push(one)),
@@ -280,6 +291,29 @@ impl<'s> Parser<'_, 's> {
         }
         self.end_line()?;
         Ok(Bring { path })
+    }
+
+    /// `bring "page.html" as page`.
+    fn embed(&mut self) -> Parsed<Embed> {
+        self.advance();
+        let token = self.peek();
+        let Kind::Text(written, Part::Whole) = token.kind else {
+            let help = "le nom d'un fichier embarqué est connu d'avance, sans accolades";
+            return self.unexpected(Code::ExpectedName, "nom de fichier attendu", help);
+        };
+        self.advance();
+        if self.peek().kind != Kind::Name("as") {
+            let help = "donnez un nom à ce contenu, comme : bring \"page.html\" as page";
+            return self.unexpected(Code::MissingSymbol, "« as » attendu", help);
+        }
+        self.advance();
+        let name = self.name("nom de constante attendu")?;
+        self.end_line()?;
+        Ok(Embed {
+            path: Rc::from(unescape(written)),
+            place: token.place(),
+            name,
+        })
     }
 
     fn constant(&mut self) -> Parsed<Constant> {
@@ -686,6 +720,9 @@ impl<'s> Parser<'_, 's> {
     /// Une instruction et sa fin de ligne. Après une faute, passe la ligne.
     fn statement(&mut self) -> Parsed<Statement> {
         let first = self.peek();
+        if first.is(":") {
+            self.calls.push(self.at);
+        }
         let kind = match first.kind {
             Kind::Fixed("when") => Ok(self.when()),
             Kind::Fixed("while") => {

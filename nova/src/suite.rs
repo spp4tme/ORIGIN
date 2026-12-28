@@ -139,7 +139,7 @@ impl Suite {
 
     /// Erreur à montrer quand ce source ne se lit pas.
     pub fn unreadable_source(&self, reason: Unreadable) -> Diagnostic {
-        let Unreadable { message, help } = reason;
+        let Unreadable { message, help, .. } = reason;
         self.source_place
             .refuse(Code::MisplacedSource, message, help)
     }

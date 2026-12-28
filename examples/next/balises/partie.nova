@@ -1,0 +1,165 @@
+nova next
+bring nova.digest
+bring regles
+
+// Une partie enregistrée : sa graine et la commande de chaque pas. Rejouer ces commandes la refait
+// à l'identique. Des points de contrôle disent où deux parties se séparent, s'il le faut un jour.
+//
+//     balises 1
+//     graine 42
+//     0 118            commande tenue, puis nombre de pas
+//     8 35
+//     point 600 …      empreinte de tout l'état après 600 pas
+//     fin 4512 …       nombre de pas et empreinte finale
+//
+// Une commande est la somme de 1 haut, 2 bas, 4 gauche, 8 droite, 16 pause et 32 redémarrer.
+
+// Une heure de jeu.
+constant most_ticks is 432000
+constant ticks_between_points is 600
+
+shape Run
+    mask int
+    count int
+end
+
+shape Point
+    tick int
+    print text
+end
+
+shape Recording
+    seed int
+    runs list of Run
+    points list of Point
+    ending Point
+end
+
+command regles.Command : mask gives int
+    state mask is 0
+    each held, rank in [command.up, command.down, command.left, command.right, command.pause, command.restart]
+        when held
+            mask becomes mask + (1 : shiftLeft rank)
+        end
+    end
+    give mask
+end
+
+mask int : command gives regles.Command
+    has_bit is [1, 2, 4, 8, 16, 32] : map (bit gives (mask : bitAnd bit) != 0)
+    give regles.Command at up = has_bit[0], down = has_bit[1], left = has_bit[2], right = has_bit[3],
+        pause = has_bit[4], restart = has_bit[5]
+end
+
+// Tout l'état compte, jusqu'au dernier bit de chaque réel.
+game regles.Game : print gives text
+    give "{game}" : utf8 : digest.sha256 : slice 0, 8 : digest.hexadecimal
+end
+
+// --- Enregistrer ---
+
+seed int : recording gives Recording
+    give Recording at seed = seed, runs = [], points = [], ending = (Point at tick = 0, print = "")
+end
+
+// Note la commande qui vient d'être appliquée à cette partie.
+state recording Recording : note command regles.Command, game regles.Game gives nothing
+    mask is command : mask
+    last is recording.runs.length - 1
+    when last >= 0 and recording.runs[last].mask = mask
+        recording.runs[last].count becomes recording.runs[last].count + 1
+    else
+        recording.runs : add (Run at mask = mask, count = 1)
+    end
+    when game.tick % ticks_between_points = 0
+        recording.points : add (Point at tick = game.tick, print = (game : print))
+    end
+end
+
+recording Recording : written game regles.Game gives text
+    state lines is ["balises 1", "graine {recording.seed}"]
+    each run in recording.runs
+        lines : add "{run.mask} {run.count}"
+    end
+    each point in recording.points
+        lines : add "point {point.tick} {point.print}"
+    end
+    lines : add "fin {game.tick} {game : print}\n"
+    give lines : joined "\n"
+end
+
+// --- Relire ---
+
+written text : read gives outcome of Recording, text
+    lines is written : replace "\r\n", "\n" : split "\n"
+    when lines[0] != "balises 1"
+        give fail "ligne 1 : ce n'est pas une partie de Balises"
+    end
+    state recording is (0 : recording)
+    state ticks is 0
+    state is_over is false
+    each line, rank in lines
+        when rank > 0 and line != ""
+            when is_over
+                give fail "ligne {rank + 1} : rien ne suit la fin"
+            end
+            words is line : split " "
+            wrong is "ligne {rank + 1} : « {line} » est incorrect"
+            when words[0] = "graine" and rank = 1 and words.length = 2
+                recording.seed becomes words[1] : natural : orFail wrong : try
+            else when rank = 1
+                give fail "ligne 2 : la graine est attendue"
+            else when (words[0] = "point" or words[0] = "fin") and words.length = 3
+                point is Point at tick = (words[1] : natural : orFail wrong : try), print = words[2]
+                when words[0] = "point"
+                    recording.points : add point
+                else
+                    recording.ending becomes point
+                    is_over becomes true
+                end
+            else when words.length = 2
+                mask is words[0] : natural : orFail wrong : try
+                count is words[1] : natural : orFail wrong : try
+                when mask > 63 or count < 1 or count > most_ticks - ticks
+                    give fail wrong
+                end
+                ticks becomes ticks + count
+                recording.runs : add (Run at mask = mask, count = count)
+            else
+                give fail wrong
+            end
+        end
+    end
+    when not is_over
+        give fail "partie tronquée : la ligne « fin » manque après {ticks} pas"
+    end
+    when recording.ending.tick != ticks
+        give fail "partie tronquée : {ticks} pas au lieu de {recording.ending.tick}"
+    end
+    give ok recording
+end
+
+// Refait la partie. L'échec donne le premier point de contrôle qui ne correspond plus.
+recording Recording : replayed gives outcome of regles.Game, text
+    state game is recording.seed : regles.start
+    state next is 0
+    each run in recording.runs
+        command is run.mask : command
+        each _ in 0 until run.count
+            game : regles.step command
+            when next < recording.points.length and recording.points[next].tick = game.tick
+                when recording.points[next].print != (game : print)
+                    give fail "la partie se sépare entre les pas {game.tick - ticks_between_points} et {game.tick}"
+                end
+                next becomes next + 1
+            end
+        end
+    end
+    when next < recording.points.length
+        give fail "le point de contrôle du pas {recording.points[next].tick} n'est jamais atteint"
+    end
+    when (game : print) != recording.ending.print
+        give fail "la fin ne correspond pas, après {game.tick} pas"
+    end
+    give ok game
+end

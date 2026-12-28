@@ -73,6 +73,7 @@ pub(crate) fn analyze(
             unit: &file.unit,
             path: source.path.clone().unwrap_or_default(),
             modules: file.modules.clone(),
+            texts: file.texts.clone(),
         });
     check::check(files.collect(), &library, &primitives)
 }

@@ -1,0 +1,44 @@
+nova next
+bring nova.files
+bring partie
+bring regles
+
+// Refait une partie enregistrée, sans fenêtre ni horloge, et vérifie qu'elle est identique.
+//
+//     nova run examples/next/balises/rejouer.nova partie.txt
+//
+// Code de retour : 0 si tout correspond, 1 si la partie se sépare, 2 si l'enregistrement est
+// incorrect ou tronqué, 3 s'il est illisible.
+
+constant largest_file is 4194304
+
+path text : answered gives int
+    inspect (path : files.read largest_file)
+        case fail reason
+            "{path} : {reason}" : warn
+            give 3
+        case ok written
+            inspect (written : partie.read)
+                case fail reason
+                    "{path}, {reason}" : warn
+                    give 2
+                case ok recording
+                    inspect (recording : partie.replayed)
+                        case fail reason
+                            "{path}, {reason}" : warn
+                            give 1
+                        case ok game
+                            seconds is game.tick / regles.ticks_per_second
+                            "{path} : score {game.score}, niveau {game : regles.level}, {game.shields} boucliers, {game.tick} pas, {seconds} s, identique" : show
+                            give 0
+                    end
+            end
+    end
+end
+
+arguments is (: program.arguments)
+when arguments.length = 0
+    "donner une partie enregistrée, comme : partie.txt" : warn
+    2 : program.exit
+end
+arguments : map answered : reduce 0, (worst, one gives worst : max one) : program.exit

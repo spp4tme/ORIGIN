@@ -10,21 +10,32 @@ pub(crate) const SOURCE: &str = include_str!("library.nova");
 pub(crate) const FOLDER: &str = "nova/";
 
 /// Ces modules, écrits en NOVA.
-const MODULES: [(&str, &str); 8] = [
+const MODULES: [(&str, &str); 13] = [
+    ("base64", include_str!("modules/base64.nova")),
     ("bytes", include_str!("modules/bytes.nova")),
     ("csv", include_str!("modules/csv.nova")),
+    ("digest", include_str!("modules/digest.nova")),
     ("files", include_str!("modules/files.nova")),
     ("frames", include_str!("modules/frames.nova")),
+    ("http", include_str!("modules/http.nova")),
     ("json", include_str!("modules/json.nova")),
     ("net", include_str!("modules/net.nova")),
     ("options", include_str!("modules/options.nova")),
     ("tables", include_str!("modules/tables.nova")),
+    ("websocket", include_str!("modules/websocket.nova")),
+    ("window", include_str!("modules/window.nova")),
 ];
 
-/// Source du module que désigne ce chemin, ou le nom de ceux qui existent.
-pub(crate) fn module(path: &str) -> Option<Result<&'static str, String>> {
-    let name = path.strip_prefix(FOLDER)?.strip_suffix(".nova")?;
-    let found = MODULES.iter().find(|(known, _)| *known == name);
+/// Fichiers que ces modules embarquent.
+const RESOURCES: [(&str, &str); 1] = [("window.html", include_str!("modules/window.html"))];
+
+/// Contenu du fichier du langage que désigne ce chemin, ou les modules qui existent. Rien si ce
+/// chemin est celui d'un fichier du programme.
+pub(crate) fn file(path: &str) -> Option<Result<&'static str, String>> {
+    let name = path.strip_prefix(FOLDER)?;
+    let module = name.strip_suffix(".nova");
+    let found = MODULES.iter().find(|(known, _)| Some(*known) == module);
+    let found = found.or_else(|| RESOURCES.iter().find(|(known, _)| *known == name));
     Some(found.map(|(_, source)| *source).ok_or_else(|| {
         let known: Vec<String> = MODULES
             .iter()
@@ -33,6 +44,44 @@ pub(crate) fn module(path: &str) -> Option<Result<&'static str, String>> {
         format!("le langage a : {}", known.join(", "))
     }))
 }
+
+/// Mots d'autres langages, et l'opération de NOVA qui dit la même chose.
+pub(crate) const FAMILIAR: &[(&str, &str)] = &[
+    ("print", "show"),
+    ("println", "show"),
+    ("echo", "show"),
+    ("append", "add"),
+    ("filter", "keep"),
+    ("where", "keep"),
+    ("select", "map"),
+    ("each", "map"),
+    ("fold", "reduce"),
+    ("exists", "any"),
+    ("every", "all"),
+    ("includes", "contains"),
+    ("indexOf", "find"),
+    ("search", "find"),
+    ("substring", "slice"),
+    ("concat", "joined"),
+    ("strip", "trim"),
+    ("toUpperCase", "upper"),
+    ("toLowerCase", "lower"),
+    ("parse", "decimal"),
+    ("parseInt", "decimal"),
+    ("toString", "text"),
+    ("str", "text"),
+    ("string", "text"),
+    ("float", "real"),
+    ("sqrt", "squareRoot"),
+    ("pop", "removeLast"),
+    ("delete", "remove"),
+    ("dequeue", "pull"),
+    ("enqueue", "push"),
+    ("unwrap", "otherwise"),
+    ("now", "nanoseconds"),
+    ("encode", "utf8"),
+    ("decode", "decodeUtf8"),
+];
 
 /// Module des opérations qui touchent au système. Seuls les modules du langage l'emploient.
 pub(crate) const HOST: &str = "host";

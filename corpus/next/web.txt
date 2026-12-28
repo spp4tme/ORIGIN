@@ -1,0 +1,265 @@
+=== empreintes | Tailles autour d'un bloc de 64 octets, réponses de hashlib
+nova next
+bring nova.digest
+
+length int : content gives list of byte
+    state content list of byte is []
+    each rank in 0 until length
+        content : add (rank * 7 % 256 : byte)
+    end
+    give content
+end
+
+each length in [0, 3, 55, 56, 63, 64, 65, 119, 120, 1000]
+    content is length : content
+    "{length} {content : digest.sha256 : digest.hexadecimal}" : show
+    "{length} {content : digest.sha1 : digest.hexadecimal}" : show
+end
+"abc" : utf8 : digest.sha256 : digest.hexadecimal : show
+"abc" : utf8 : digest.sha1 : digest.hexadecimal : show
+--- sortie
+0 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+0 da39a3ee5e6b4b0d3255bfef95601890afd80709
+3 b361d0f9a938a2bb4fbdc9c21dc5a859788041b0040919d8a811c1888184f4df
+3 75550941124b46eb4161d17ac200c05c4fc03ce7
+55 576a1bf8d4478657e6dc4af9398544765c2a92cde28478b019235cfed315fc09
+55 aecd1643c9903b9bae8cb94f53c50f8a4e18605b
+56 9b20501dfd1d99161c257950f3444f3e49230c351c5c8e0943ef369f85f5205d
+56 f5d65c621c02cc8e785159feff8088e3072da1bc
+63 30b345906b493f06f69444b6521113511c242f30e29840462950035043682f1e
+63 4952f0fe097e4d6410ae9eab4855aa836caf3bff
+64 d8bc63b4fc1156e5e7d95a418b9bf54cd3174bedbc2db40f74895349b229b3c0
+64 1e17ae1fc093e5daca033553c97a5192ca164486
+65 1ee23b0fbcaecc1aff4a9e8f1645f35ab2c8e13609cd73b68df8b5e3f63ce073
+65 ac44f5dbe3e9b5d2733fc9537fcad715c3c20bc3
+119 7a6589821178918ca8d9edaba5abfc1e9b2669564f4469b66885379c1530b2c8
+119 b4a4e69060d0b1e7e8ebbf7041a4211c63438b57
+120 655250427d56b1b0eeb8497d21428704273458a01772d6881b65c0abac0f8a98
+120 b651390c2996406336a3f6647e4b590c18cdd6f8
+1000 89f4ff56a25dd1db06a4ce6033603775d705fb96f30f8693733fef602a1ca532
+1000 38f3aa587f4aa04965a359f9151092759b3a4c2a
+ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+a9993e364706816aba3e25717850c26c9cd0d89d
+=== base64-ecrire | Exemples de la RFC 4648, puis les 256 octets
+nova next
+bring nova.base64
+
+each word in ["", "f", "fo", "foo", "foob", "fooba", "foobar"]
+    "«{word : utf8 : base64.encoded}»" : show
+end
+state all list of byte is []
+each value in 0 until 256
+    all : add (value : byte)
+end
+written is all : base64.encoded
+written : show
+(written : base64.decoded) = (some all) : show
+--- sortie
+«»
+«Zg==»
+«Zm8=»
+«Zm9v»
+«Zm9vYg==»
+«Zm9vYmE=»
+«Zm9vYmFy»
+AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+P0BBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn+AgYKDhIWGh4iJiouMjY6PkJGSk5SVlpeYmZqbnJ2en6ChoqOkpaanqKmqq6ytrq+wsbKztLW2t7i5uru8vb6/wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t/g4eLj5OXm5+jp6uvs7e7v8PHy8/T19vf4+fr7/P3+/w==
+true
+=== base64-lire | Un contenu n'a qu'une écriture, le reste est refusé
+nova next
+bring nova.base64
+
+each written in ["Zg==", "Zm8=", "Zm9v", "Zg=", "Zg", "Zh==", "Zm9=", "Z===", "====", "Zg==Zg==", "Zm9v ", "Zm-_", "=Zm9", "Zm=v", "Zé=="]
+    written : base64.decoded : show
+end
+--- sortie
+some [102]
+some [102, 111]
+some [102, 111, 111]
+none
+none
+none
+none
+none
+none
+none
+none
+none
+none
+none
+none
+=== websocket-morceaux | Quatre messages coupés à chaque octet donnent toujours les quatre mêmes
+nova next
+bring nova.websocket
+
+constant flow list of byte is [129, 133, 55, 250, 33, 61, 127, 159, 77, 81, 88, 129, 254, 0, 140, 18, 52, 86, 120, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 209, 157, 149, 209, 130, 130, 18, 52, 86, 120, 18, 203, 137, 129, 18, 52, 86, 120, 45]
+
+state source websocket.Reader : found gives list of text
+    state found is list of text
+    while true
+        inspect (source : websocket.next)
+            case waiting
+                give found
+            case words content
+                found : add "{content.bytes} {content : slice 0, 4}"
+            case binary content
+                found : add "{content}"
+            case ping content
+                found : add "signe {content}"
+            case broken reason
+                found : add reason
+                give found
+            case pong or closing
+        end
+    end
+end
+
+state whole is 200 : websocket.reader
+whole : websocket.feed flow
+expected is whole : found
+expected : show
+state wrong is 0
+each cut in 0 to flow.length
+    state source is 200 : websocket.reader
+    source : websocket.feed (flow : slice 0, cut)
+    first is source : found
+    source : websocket.feed (flow : slice cut, flow.length)
+    when first + (source : found) != expected
+        wrong becomes wrong + 1
+    end
+end
+wrong : show
+state slow is 200 : websocket.reader
+state found is list of text
+each one in flow
+    slow : websocket.feed [one]
+    found becomes found + (slow : found)
+end
+found = expected : show
+--- sortie
+["5 Hell", "140 éé", "[0, 255]", "signe [63]"]
+0
+true
+=== websocket-refus | Ce qui ne respecte pas le protocole est refusé, avec sa raison
+nova next
+bring nova.websocket
+
+content list of byte : tried name text gives nothing
+    state source is 200 : websocket.reader
+    source : websocket.feed content
+    "{name} : {source : websocket.next}" : show
+end
+
+[129, 5, 72, 101, 108, 108, 111] : tried "sans masque"
+[1, 131, 55, 250, 33, 61, 127, 159, 77] : tried "en morceaux"
+[193, 133, 55, 250, 33, 61, 127, 159, 77, 81, 88] : tried "bits réservés"
+[131, 129, 18, 52, 86, 120, 115] : tried "genre inconnu"
+[129, 254, 0, 201, 18, 52, 86, 120, 115, 85, 55, 25, 115, 85, 55, 25, 115, 85, 55, 25] : tried "trop long"
+[129, 255, 128, 0, 0, 0, 0, 0, 0, 5, 97, 98, 99, 100] : tried "trop long, sur huit octets"
+[137, 254, 0, 126, 18, 52, 86, 120, 115, 85, 55, 25, 115, 85, 55, 25, 115, 85, 55, 25] : tried "contrôle trop long"
+[130, 254, 0, 200, 18, 52, 86, 120, 115, 85] : tried "juste assez court"
+[129, 130, 18, 52, 86, 120, 209, 28] : tried "octets incorrects"
+[136, 130, 18, 52, 86, 120, 17, 220] : tried "fin"
+[138, 128, 18, 52, 86, 120] : tried "réponse à un signe"
+--- sortie
+sans masque : broken "message sans masque"
+en morceaux : broken "message en plusieurs morceaux, ou bits réservés"
+bits réservés : broken "message en plusieurs morceaux, ou bits réservés"
+genre inconnu : broken "genre de message inconnu"
+trop long : broken "message trop long"
+trop long, sur huit octets : broken "message trop long"
+contrôle trop long : broken "message trop long"
+juste assez court : waiting
+octets incorrects : broken "UTF-8 incorrect"
+fin : closing
+réponse à un signe : pong
+=== websocket-envoi | Un message envoyé n'est pas masqué, et sa longueur prend 1, 3 ou 9 octets
+nova next
+bring nova.websocket
+
+"Hello" : websocket.message : show
+each length in [125, 126, 65535, 65536]
+    sent is "a" : repeat length : websocket.message
+    "{length} {sent : slice 0, 10} {sent.length}" : show
+end
+[72, 105] : websocket.answerToPing : show
+(: websocket.goodbye) : show
+--- sortie
+[129, 5, 72, 101, 108, 108, 111]
+125 [129, 125, 97, 97, 97, 97, 97, 97, 97, 97] 127
+126 [129, 126, 0, 126, 97, 97, 97, 97, 97, 97] 130
+65535 [129, 126, 255, 255, 97, 97, 97, 97, 97, 97] 65539
+65536 [129, 127, 0, 0, 0, 0, 0, 1, 0, 0] 65546
+[138, 2, 72, 105]
+[136, 2, 3, 232]
+=== http-entete | Un en-tête coupé à chaque octet attend, puis donne la même demande
+nova next
+bring nova.http
+bring nova.websocket
+
+constant request is "GET /chat?a=1&b=2 HTTP/1.1\r\nHost: 127.0.0.1\r\nUPGRADE: WebSocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
+
+whole is request : utf8
+state waits is 0
+each cut in 0 until whole.length
+    when (whole : slice 0, cut : http.head) = waiting
+        waits becomes waits + 1
+    end
+end
+"{waits} attentes sur {whole.length} coupures" : show
+inspect (whole + [1, 2] : http.head)
+    case complete found, size
+        "{found.method} {found.path} {found.query}, {size} octets" : show
+        found.headers : show
+        "« {found : http.header "upgrade"} » « {found : http.header "absent"} »" : show
+        // Exemple de la RFC 6455, 1.3.
+        inspect (found : websocket.accepted)
+            case ok answer
+                answer : decodeUtf8 : otherwise "?" : split "\r\n" : show
+            case fail reason
+                reason : show
+        end
+        (found with method = "POST" : websocket.accepted) : show
+        state other is found
+        other.headers["sec-websocket-key"] becomes "Y291cnQ="
+        other : websocket.accepted : show
+        other.headers["sec-websocket-version"] becomes "8"
+        other : websocket.accepted : show
+    case waiting
+        "attente" : show
+    case malformed reason
+        reason : show
+end
+--- sortie
+139 attentes sur 139 coupures
+GET /chat a=1&b=2, 139 octets
+map ["host" = "127.0.0.1", "upgrade" = "WebSocket", "sec-websocket-version" = "13", "sec-websocket-key" = "dGhlIHNhbXBsZSBub25jZQ=="]
+« WebSocket » «  »
+["HTTP/1.1 101 Switching Protocols", "Upgrade: websocket", "Connection: Upgrade", "Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", "", ""]
+fail "ce n'est pas une demande WebSocket"
+fail "clé WebSocket incorrecte"
+fail "version de WebSocket inconnue"
+=== http-refus | Une demande incorrecte est refusée avec sa raison
+nova next
+bring nova.http
+
+each head in ["GET /", "GET / HTTP/1.1 x", "GET index HTTP/1.1", "GET / FTP/1", "", "GET / HTTP/1.1\r\nsans nom", "GET / HTTP/1.1\r\n: vide", "GET / HTTP/1.1\r\nun nom: x"]
+    head + "\r\n\r\n" : utf8 : http.head : show
+end
+[71, 69, 84, 32, 47, 255, 13, 10, 13, 10] : http.head : show
+"a" : repeat 8193 : utf8 : http.head : show
+"GET / HTTP/1.1\r\nx: {"a" : repeat 8192}\r\n\r\n" : utf8 : http.head : show
+answer is "été" : utf8 : http.response "200 OK", "text/plain"
+answer : decodeUtf8 : otherwise "?" : split "\r\n" : show
+--- sortie
+malformed "première ligne incorrecte"
+malformed "première ligne incorrecte"
+malformed "première ligne incorrecte"
+malformed "première ligne incorrecte"
+malformed "première ligne incorrecte"
+malformed "en-tête sans nom"
+malformed "nom d'en-tête incorrect"
+malformed "nom d'en-tête incorrect"
+malformed "UTF-8 incorrect"
+malformed "en-tête trop long"
+malformed "en-tête trop long"
+["HTTP/1.1 200 OK", "Content-Type: text/plain", "Content-Length: 5", "Cache-Control: no-store", "X-Content-Type-Options: nosniff", "Connection: close", "", "été"]

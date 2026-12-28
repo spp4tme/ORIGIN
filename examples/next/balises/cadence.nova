@@ -1,0 +1,82 @@
+nova next
+bring nova.files
+bring partie
+bring regles
+bring vue
+
+// Mesure le jeu sans fenêtre : refait une partie enregistrée en dessinant ses images à une cadence
+// d'écran simulée, et chronomètre à part chaque pas et chaque image.
+//
+//     nova run examples/next/balises/cadence.nova partie.txt 60
+//
+// La cadence change le nombre d'images, jamais la partie : l'empreinte finale est vérifiée à
+// chaque fois. À 60 images par seconde, chacune dispose de 16,7 ms, et chaque pas de 8,3 ms.
+
+constant largest_file is 4194304
+constant most_images is 1000
+
+times list of int : summary gives text
+    when times.length = 0
+        give "aucune mesure"
+    end
+    sorted is times : sorted
+    part is (sorted.length - 1 : real)
+    at_percent is [50, 95, 99] : map (percent gives sorted[(part * (percent : real) / 100.0 : round)] : microseconds)
+    give "médiane {at_percent[0]} µs, p95 {at_percent[1]}, p99 {at_percent[2]}, pire {sorted[sorted.length - 1] : microseconds}"
+end
+
+nanoseconds int : microseconds gives text
+    give (nanoseconds : real) / 1000.0 : fixed 1
+end
+
+recording partie.Recording : measured images int gives int
+    state game is recording.seed : regles.start
+    // Toutes les mesures ont leur place avant la première.
+    state steps is list of int
+    state pictures is list of int
+    steps : reserve recording.ending.tick
+    pictures : reserve recording.ending.tick * images / regles.ticks_per_second + 1
+    state bytes is 0
+    each run in recording.runs
+        command is run.mask : partie.command
+        each _ in 0 until run.count
+            start is (: clock.nanoseconds)
+            game : regles.step command
+            steps : add (: clock.nanoseconds) - start
+            // Un écran plus rapide que le jeu montre deux fois le même état.
+            while pictures.length < game.tick * images / regles.ticks_per_second
+                drawing is (: clock.nanoseconds)
+                picture is game : vue.drawn
+                pictures : add (: clock.nanoseconds) - drawing
+                bytes becomes bytes + picture.commands.bytes
+            end
+        end
+    end
+    when (game : partie.print) != recording.ending.print
+        "la partie dessinée à {images} images par seconde n'est plus la même" : warn
+        give 1
+    end
+    "simulation : {steps.length} pas, {steps : summary}" : show
+    "dessin : {pictures.length} images à {images} par seconde, {pictures : summary}, {bytes / (pictures.length : max 1)} octets par image" : show
+    "empreinte {game : partie.print}, identique" : show
+    give 0
+end
+
+path text : loaded gives outcome of partie.Recording, text
+    written is path : files.read largest_file : try
+    give written : partie.read
+end
+
+arguments is (: program.arguments)
+images is arguments : get 1 : otherwise "" : natural : otherwise 0
+when arguments.length != 2 or images < 1 or images > most_images
+    "donner une partie enregistrée et une cadence, comme : partie.txt 60" : warn
+    2 : program.exit
+end
+inspect (arguments[0] : loaded)
+    case fail reason
+        "{arguments[0]} : {reason}" : warn
+        2 : program.exit
+    case ok recording
+        recording : measured images : program.exit
+end
