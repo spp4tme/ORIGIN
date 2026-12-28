@@ -23,7 +23,7 @@ import invite
 import next as corpus
 
 DOSSIER = invite.RACINE / "target" / "natif"
-MODULES = "mod platform;\nmod runtime;\nmod support;\n\n"
+MODULES = "mod platform;\nmod runtime;\nmod support;\nmod texts;\n\n"
 # Une référence Rust lit et écrit par le banc, avec les mêmes tampons que chez elle.
 REFERENCE = """
 struct Bench;
@@ -65,7 +65,7 @@ def reunir(produits, references=()):
     invite_natif = invite.RACINE / "guest" / "native"
     for fichier in [*sorted(invite_natif.glob("*.rs")), invite.RACINE / "guest" / "src" / "machine.rs"]:
         shutil.copyfile(str(fichier), str(DOSSIER / fichier.name))
-    for nom in ("runtime.rs", "support.rs"):
+    for nom in ("runtime.rs", "support.rs", "texts.rs"):
         (DOSSIER / nom).write_bytes(produits[0]["rust/" + nom])
     (DOSSIER / "cases").mkdir()
     noms = []

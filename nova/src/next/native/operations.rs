@@ -2,7 +2,7 @@
 
 use super::body::{Body, matched};
 use crate::next::library::Primitive;
-use crate::next::typed::Expression;
+use crate::next::typed::{Expression, Kind};
 use crate::next::types::{self, Ty};
 
 impl<'p> Body<'_, 'p> {
@@ -42,11 +42,9 @@ impl<'p> Body<'_, 'p> {
             };
         }
         match primitive {
-            Show if ty == Ty::TEXT => format!("show({})", text!(0)),
             Show if ty == Ty::INT => format!("show_int({})", own!(0)),
-            Show => format!("show({})", self.written(&arguments[0])),
-            Warn if ty == Ty::TEXT => format!("warn({})", text!(0)),
-            Warn => format!("warn({})", self.written(&arguments[0])),
+            Show => self.display("show", &arguments[0]),
+            Warn => self.display("warn", &arguments[0]),
             Ignore => format!("{{ let _ = {}; }}", own!(0)),
             ToText if ty == Ty::TEXT => own!(0),
             ToText => format!("Text::Owned({})", self.join(arguments)),
@@ -106,9 +104,9 @@ impl<'p> Body<'_, 'p> {
                 )
             }
 
-            Starts => format!("({}).starts_with(&({})[..])", text!(0), text!(1)),
-            Ends => format!("({}).ends_with(&({})[..])", text!(0), text!(1)),
-            ContainsText => format!("rt::find({}, {}).is_some()", text!(0), text!(1)),
+            Starts => format!("starts({}, {})", text!(0), text!(1)),
+            Ends => format!("ends({}, {})", text!(0), text!(1)),
+            ContainsText => format!("find_text({}, {}).is_some()", text!(0), text!(1)),
             FindText => format!("find_text({}, {})", text!(0), text!(1)),
             Before => format!("before({}, {})", view!(0), text!(1)),
             After => format!("after({}, {})", view!(0), text!(1)),
@@ -127,7 +125,7 @@ impl<'p> Body<'_, 'p> {
             Codes => format!("codes({})", text!(0)),
             Decimal => format!("rt::decimal({})", text!(0)),
             DecimalReal => format!("rt::decimal_real({})", text!(0)),
-            Utf8 => format!("({}).as_bytes().to_vec()", text!(0)),
+            Utf8 => format!("bytes({}).to_vec()", text!(0)),
             DecodeUtf8 => format!("decode_utf8({})", view!(0)),
             Replace => {
                 format!(
@@ -186,8 +184,8 @@ impl<'p> Body<'_, 'p> {
             Keys | Members => format!("keys({})", view!(0)),
             Values => format!("values({})", view!(0)),
 
-            ConsoleWrite => format!("write({})", text!(0)),
-            ConsoleWriteError => format!("write_error({})", text!(0)),
+            ConsoleWrite => self.display("write", &arguments[0]),
+            ConsoleWriteError => self.display("write_error", &arguments[0]),
             Arguments => "arguments()".to_string(),
             Exit => format!("exit({}, {})", own!(0), site!()),
             Nanoseconds => "nanoseconds()".to_string(),
@@ -213,9 +211,13 @@ impl<'p> Body<'_, 'p> {
         }
     }
 
-    /// Texte que `show` écrit pour cette valeur, comme une référence à un `String`.
-    fn written(&mut self, value: &'p Expression) -> String {
-        format!("&{}", self.join(std::slice::from_ref(value)))
+    /// Donne à `operation` le texte que `show` écrit pour cette valeur.
+    fn display(&mut self, operation: &str, value: &'p Expression) -> String {
+        match &value.kind {
+            Kind::Join(parts) => self.passing(operation, parts),
+            _ if value.ty == Ty::TEXT => format!("{operation}({})", self.text(value)),
+            _ => self.passing(operation, std::slice::from_ref(value)),
+        }
     }
 
     /// Change une collection sur place. Tout le reste est calculé avant.
@@ -264,7 +266,7 @@ impl<'p> Body<'_, 'p> {
     /// Parcours d'une liste avec une action. Une liste qui vient d'être calculée est réemployée.
     fn walk(&mut self, primitive: Primitive, arguments: &'p [Expression]) -> String {
         let (list, action) = (&arguments[0], &arguments[1]);
-        let is_kept = self.is_place(list);
+        let is_kept = self.is_place(list) && !self.leaves_as(list);
         let owner = match is_kept {
             true => self.view(list),
             false => self.own(list),

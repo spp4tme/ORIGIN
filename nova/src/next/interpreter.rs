@@ -429,13 +429,13 @@ impl<'p, S: System> Machine<'p, S> {
         self.line += 1;
         Ok(match (row, stream) {
             (None, _) => None,
-            (Some(Row::Line(line)), Stream::Lines) => Some(Value::text(self.lines.text(line))),
+            (Some(Row::Line(line)), Stream::Lines) => Some(Value::text(line)),
             (Some(row), Stream::Lines) => {
                 let reason = format!("ligne {}, {}", self.line, row.reason());
                 return Err(fail(rt::unreadable(reason), place));
             }
             (Some(Row::Line(line)), Stream::Rows(_)) => {
-                Some(Value::data(0, vec![Value::text(self.lines.text(line))]))
+                Some(Value::data(0, vec![Value::text(line)]))
             }
             (Some(row), Stream::Rows(_)) => Some(Value::data(1, vec![Value::text(row.reason())])),
         })

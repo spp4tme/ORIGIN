@@ -9,13 +9,11 @@ use std::cmp::Ordering;
 use std::collections::VecDeque;
 use std::fmt::Write as _;
 use std::io;
-use std::ops::{Deref, Range};
 use std::rc::Rc;
 
 use super::platform;
-use super::runtime::{
-    self as rt, Fault, Key, Lines, MAX_LENGTH, MAX_TEXT, Row, Shown, Table, hash_bytes, mix,
-};
+use super::runtime::{self as rt, Fault, Key, Lines, MAX_LENGTH, Row, Table, mix};
+use super::texts::{Text, Written, digits, push_int, push_real, push_real32};
 
 // --- Début, fautes et fin ---
 
@@ -108,6 +106,8 @@ struct Console {
     lines: Lines,
     /// Lignes déjà lues.
     line: u64,
+    /// Dernière ligne lue. Sa place ressert si le programme n'en a rien gardé.
+    text: Rc<String>,
 }
 
 thread_local! {
@@ -115,6 +115,7 @@ thread_local! {
         output: Vec::with_capacity(OUTPUT_BYTES + 4096),
         lines: Lines::default(),
         line: 0,
+        text: Rc::default(),
     });
 }
 
@@ -150,8 +151,8 @@ fn with_output(write: impl FnOnce(&mut Vec<u8>)) {
 }
 
 /// Affiche une ligne.
-pub fn show(text: &str) {
-    with_output(|output| rt::write_line(text, output));
+pub fn show(text: &(impl Written + ?Sized)) {
+    with_output(|output| rt::write_line(text.text(), output));
 }
 
 pub fn show_int(value: i64) {
@@ -163,18 +164,18 @@ pub fn show_int(value: i64) {
 }
 
 /// `console.write` : un texte tel quel, sans fin de ligne.
-pub fn write(text: &str) {
-    with_output(|output| output.extend_from_slice(text.as_bytes()));
+pub fn write(text: &(impl Written + ?Sized)) {
+    with_output(|output| output.extend_from_slice(text.bytes()));
 }
 
-pub fn warn(text: &str) {
+pub fn warn(text: &(impl Written + ?Sized)) {
     let mut line = Vec::new();
-    rt::write_line(text, &mut line);
+    rt::write_line(text.text(), &mut line);
     write_error_bytes(&line);
 }
 
-pub fn write_error(text: &str) {
-    write_error_bytes(text.as_bytes());
+pub fn write_error(text: &(impl Written + ?Sized)) {
+    write_error_bytes(text.bytes());
 }
 
 fn write_error_bytes(bytes: &[u8]) {
@@ -210,7 +211,7 @@ fn next(limit: usize, site: u32) -> Option<(Result<Text, &'static str>, u64)> {
         console.line += 1;
         let row = row.map(|row| {
             row.map(|row| match row {
-                Row::Line(line) => Ok(Text::new(console.lines.text(line))),
+                Row::Line(line) => Ok(kept(&mut console.text, line)),
                 refused => Err(refused.reason()),
             })
         });
@@ -220,6 +221,18 @@ fn next(limit: usize, site: u32) -> Option<(Result<Text, &'static str>, u64)> {
         (Ok(row), line) => row.map(|row| (row, line)),
         (Err(error), _) => stop(rt::unreadable(error), site),
     }
+}
+
+/// Copie une ligne à la place de la précédente, si plus personne ne la tient.
+fn kept(place: &mut Rc<String>, line: &str) -> Text {
+    match Rc::get_mut(place) {
+        Some(text) => {
+            text.clear();
+            text.push_str(line);
+        }
+        None => *place = Rc::new(line.to_string()),
+    }
+    Text::Shared(place.clone(), 0, line.len() as u32)
 }
 
 /// Prochaine ligne de l'entrée. Une ligne incorrecte arrête le programme.
@@ -384,232 +397,6 @@ pub fn larger<T: PartialOrd>(first: T, other: T) -> T {
     if other > first { other } else { first }
 }
 
-/// Chiffres d'un entier, écrits à la fin de `buffer`.
-fn digits(value: i64, buffer: &mut [u8; 20]) -> &str {
-    let mut rest = value.unsigned_abs();
-    let mut at = buffer.len();
-    loop {
-        at -= 1;
-        buffer[at] = b'0' + (rest % 10) as u8;
-        rest /= 10;
-        if rest == 0 {
-            break;
-        }
-    }
-    if value < 0 {
-        at -= 1;
-        buffer[at] = b'-';
-    }
-    std::str::from_utf8(&buffer[at..]).unwrap_or_default()
-}
-
-// --- Textes ---
-
-/// Texte qui ne change jamais, sauf quand une seule variable le tient.
-#[derive(Debug)]
-pub enum Text {
-    /// Écrit dans le source.
-    Static(&'static str),
-    /// Partie d'un texte partagé, d'un octet à un autre.
-    Shared(Rc<str>, u32, u32),
-    Owned(String),
-}
-
-impl Text {
-    pub fn new(text: &str) -> Text {
-        Text::Shared(Rc::from(text), 0, text.len() as u32)
-    }
-
-    #[inline]
-    pub fn as_str(&self) -> &str {
-        match self {
-            Text::Static(text) => text,
-            Text::Shared(whole, start, end) => &whole[*start as usize..*end as usize],
-            Text::Owned(text) => text,
-        }
-    }
-
-    /// Le même texte, dont les parties ne seront pas recopiées.
-    fn shared(&self) -> Text {
-        self.clone()
-    }
-
-    /// Partie de ce texte, entre deux débuts de caractères.
-    fn part(&self, part: Range<usize>) -> Text {
-        match self {
-            Text::Static(text) => Text::Static(&text[part]),
-            Text::Shared(whole, start, _) => {
-                let (from, to) = (part.start as u32, part.end as u32);
-                Text::Shared(whole.clone(), start + from, start + to)
-            }
-            Text::Owned(text) => Text::new(&text[part]),
-        }
-    }
-
-    /// Partie désignée par une tranche de ce même texte.
-    fn part_at(&self, part: &str, start: usize) -> Text {
-        self.part(start..start + part.len())
-    }
-
-    /// Ajoute à la fin, sur place si personne d'autre ne tient ce texte.
-    pub fn append(&mut self, other: &str) {
-        match self {
-            Text::Owned(text) => text.push_str(other),
-            _ => *self = Text::Owned([self.as_str(), other].concat()),
-        }
-    }
-}
-
-impl Clone for Text {
-    fn clone(&self) -> Text {
-        match self {
-            Text::Static(text) => Text::Static(text),
-            Text::Shared(whole, start, end) => Text::Shared(whole.clone(), *start, *end),
-            Text::Owned(text) => Text::new(text),
-        }
-    }
-}
-
-impl Deref for Text {
-    type Target = str;
-
-    #[inline]
-    fn deref(&self) -> &str {
-        self.as_str()
-    }
-}
-
-impl From<String> for Text {
-    fn from(text: String) -> Text {
-        Text::Owned(text)
-    }
-}
-
-impl PartialEq for Text {
-    #[inline]
-    fn eq(&self, other: &Text) -> bool {
-        self.as_str() == other.as_str()
-    }
-}
-
-impl Eq for Text {}
-
-impl PartialOrd for Text {
-    fn partial_cmp(&self, other: &Text) -> Option<Ordering> {
-        Some(self.as_str().cmp(other.as_str()))
-    }
-}
-
-impl Default for Text {
-    fn default() -> Text {
-        Text::Static("")
-    }
-}
-
-/// Ajoute un entier à un texte en cours d'écriture.
-pub fn push_int(target: &mut String, value: i64) {
-    target.push_str(digits(value, &mut [0; 20]));
-}
-
-pub fn push_real(target: &mut String, value: f64) {
-    let _ = write!(target, "{}", Shown(value));
-}
-
-pub fn push_real32(target: &mut String, value: f32) {
-    let _ = write!(target, "{}", Shown(value));
-}
-
-pub fn join(left: &str, right: &str) -> Text {
-    Text::Owned([left, right].concat())
-}
-
-fn rank(found: Option<usize>) -> Option<i64> {
-    found.map(|rank| rank as i64)
-}
-
-pub fn find_text(whole: &str, part: &str) -> Option<i64> {
-    rank(rt::find(whole, part))
-}
-
-pub fn before(whole: &Text, part: &str) -> Option<Text> {
-    rt::find(whole, part).map(|at| whole.part(0..at))
-}
-
-pub fn after(whole: &Text, part: &str) -> Option<Text> {
-    rt::find(whole, part).map(|at| whole.part(at + part.len()..whole.len()))
-}
-
-pub fn split(whole: &Text, part: &str) -> Vec<Text> {
-    let whole = whole.shared();
-    let mut parts = Vec::new();
-    let mut start = 0;
-    while !part.is_empty() {
-        let Some(at) = rt::find(&whole[start..], part) else {
-            break;
-        };
-        parts.push(whole.part(start..start + at));
-        start += at + part.len();
-    }
-    parts.push(whole.part(start..whole.len()));
-    parts
-}
-
-pub fn trim(whole: &Text) -> Text {
-    let trimmed = rt::trim(whole);
-    let spaces = |c: char| matches!(c, ' ' | '\t' | '\r' | '\n');
-    let start = whole.len() - whole.trim_start_matches(spaces).len();
-    match trimmed.is_empty() {
-        true => Text::Static(""),
-        false => whole.part_at(trimmed, start),
-    }
-}
-
-pub fn slice_text(whole: &Text, start: i64, end: i64, site: u32) -> Text {
-    let part = or_stop(rt::slice(whole, start, end), site);
-    whole.part_at(part, start as usize)
-}
-
-pub fn characters(whole: &Text) -> Vec<Text> {
-    let whole = whole.shared();
-    let indices = whole.char_indices();
-    indices
-        .map(|(at, c)| whole.part(at..at + c.len_utf8()))
-        .collect()
-}
-
-pub fn codes(whole: &str) -> Vec<i64> {
-    whole.chars().map(|c| i64::from(u32::from(c))).collect()
-}
-
-pub fn decode_utf8(content: &[u8]) -> Option<Text> {
-    std::str::from_utf8(content).ok().map(Text::new)
-}
-
-pub fn pad_start(text: &str, width: i64, site: u32) -> Text {
-    Text::Owned(or_stop(rt::padding(text, width), site) + text)
-}
-
-pub fn pad_end(text: &str, width: i64, site: u32) -> Text {
-    Text::Owned([text, &or_stop(rt::padding(text, width), site)].concat())
-}
-
-pub fn joined(parts: &[Text], separator: &str, site: u32) -> Text {
-    let length: usize = parts.iter().map(|part| part.len()).sum();
-    let separators = separator.len().saturating_mul(parts.len());
-    let total = length.saturating_add(separators);
-    if total > MAX_TEXT {
-        stop(rt::wrong_length(length as i64, MAX_TEXT), site);
-    }
-    let mut text = String::with_capacity(total);
-    for (rank, part) in parts.iter().enumerate() {
-        if rank > 0 {
-            text.push_str(separator);
-        }
-        text.push_str(part);
-    }
-    Text::Owned(text)
-}
-
 // --- Listes ---
 
 /// Suite d'entiers, bornes comprises ou non.
@@ -714,7 +501,8 @@ pub fn reversed<T: Clone>(list: &[T]) -> Vec<T> {
 }
 
 pub fn find<T: PartialEq>(list: &[T], wanted: &T) -> Option<i64> {
-    rank(list.iter().position(|value| value == wanted))
+    let found = list.iter().position(|value| value == wanted);
+    found.map(|rank| rank as i64)
 }
 
 /// Ordre d'un tri : comme `<`, avec `nan` après tous les autres.
@@ -854,13 +642,6 @@ pub fn values<K: Key, V: Clone>(table: &Table<K, V>) -> Vec<V> {
 pub fn add_member<K: Key>(set: &mut Table<K, ()>, value: K) {
     if set.get(&value).is_none() {
         set.insert(value, ());
-    }
-}
-
-impl Key for Text {
-    #[inline]
-    fn hash(&self) -> u64 {
-        hash_bytes(self.as_bytes())
     }
 }
 
@@ -1007,39 +788,6 @@ pub fn write_case<T>(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn integers_are_written_at_their_limits() {
-        for value in [0, 7, -7, 10, i64::MAX, i64::MIN] {
-            assert_eq!(digits(value, &mut [0; 20]), value.to_string());
-        }
-    }
-
-    #[test]
-    fn parts_of_a_text_share_it() {
-        let line = Text::new("ERR|7|été|port");
-        let parts = split(&line, "|");
-        let written: Vec<&str> = parts.iter().map(Text::as_str).collect();
-        assert_eq!(written, ["ERR", "7", "été", "port"]);
-        assert!(matches!(&parts[2], Text::Shared(whole, 6, 11) if whole.len() == line.len()));
-        assert_eq!(split(&Text::Static(""), ",").len(), 1);
-        assert_eq!(split(&Text::Static("a"), "").len(), 1);
-        assert_eq!(before(&parts[2], "t").as_deref(), Some("é"));
-        assert_eq!(after(&line, "|").as_deref(), Some("7|été|port"));
-        assert_eq!(trim(&Text::new(" \t a b \r\n")).as_str(), "a b");
-        assert_eq!(trim(&Text::new("  ")).as_str(), "");
-        assert_eq!(characters(&parts[2]).len(), 3);
-    }
-
-    #[test]
-    fn a_text_grows_in_place() {
-        let mut text = Text::Static("a");
-        let copy = text.clone();
-        text.append("b");
-        text.append("c");
-        assert_eq!((text.as_str(), copy.as_str()), ("abc", "a"));
-        assert!(matches!(text, Text::Owned(_)));
-    }
 
     #[test]
     fn spans_hold_every_integer() {

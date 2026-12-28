@@ -110,24 +110,33 @@ CHARGES = {  # nom : générateur, tailles, unité, taille pour le banc
 # --- Durées ---
 
 def executer(programme, entree, sortie):
-    """Durée d'un processus neuf, en nanosecondes, et son plus grand espace en mémoire."""
+    """Durée d'un processus neuf, en nanosecondes."""
     with open(str(entree), "rb") as lue, open(str(sortie), "wb") as ecrite:
         debut = time.perf_counter_ns()
         proc = subprocess.Popen([str(programme)], stdin=lue, stdout=ecrite, stderr=subprocess.PIPE)
         erreur = proc.stderr.read()
-        if os.name == "nt":
-            code = proc.wait()
-            duree = time.perf_counter_ns() - debut
-            pic = pic_windows(proc)
-        else:
-            _, etat, usage = os.wait4(proc.pid, 0)
-            duree = time.perf_counter_ns() - debut
-            code = proc.returncode = os.WEXITSTATUS(etat) if os.WIFEXITED(etat) else -1
-            pic = usage.ru_maxrss * 1024
+        code = proc.wait()
+        duree = time.perf_counter_ns() - debut
         proc.stderr.close()
     if code or erreur:
         raise invite.Panne("%s : code %s, %r" % (programme, code, erreur[:300]))
-    return duree, pic
+    return duree
+
+
+def pic(programme, entree):
+    """Plus grand espace en mémoire d'un processus, en octets, ou rien si ce système ne le dit pas."""
+    with open(str(entree), "rb") as lue:
+        if os.name == "nt":
+            proc = subprocess.Popen([str(programme)], stdin=lue, stdout=subprocess.DEVNULL)
+            proc.wait()
+            return pic_windows(proc)
+        # Sous Linux, un processus garde le pic de celui qui l'a lancé. L'outil « time » est petit.
+        chrono = Path("/usr/bin/time")
+        if not chrono.is_file():
+            return None
+        proc = subprocess.run([str(chrono), "-f", "%M", str(programme)], stdin=lue, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.PIPE, check=False)
+        return int(proc.stderr.split()[-1]) * 1024
 
 
 def pic_windows(proc):
@@ -189,20 +198,19 @@ def conclure(bas, haut):
 
 
 def mesurer(programmes, nom, taille, dossier, ecrire_ligne):
-    """Paires NOVA et référence, en ordre alterné. Rend les durées et les pics par candidat."""
+    """Paires NOVA et référence, en ordre alterné. Rend les durées et le pic de chaque candidat."""
     generer = CHARGES[nom][0]
     durees = {candidat: [] for candidat in programmes}
-    pics = {candidat: 0 for candidat in programmes}
     entree, sortie = dossier / "entree.bin", dossier / "sortie.bin"
     for serie, graine in enumerate(GRAINES):
         contenu, attendue = generer(random.Random(graine), taille)
         entree.write_bytes(contenu)
 
         def lancer(candidat):
-            duree, pic = executer(programmes[candidat], entree, sortie)
+            duree = executer(programmes[candidat], entree, sortie)
             if sortie.read_bytes().replace(b"\r\n", b"\n") != attendue:
                 raise invite.Panne("%s, %s, taille %d : réponse fausse, aucune mesure" % (nom, candidat, taille))
-            return duree, pic
+            return duree
         for candidat in programmes:  # échauffement, non mesuré
             lancer(candidat)
         ordres = [rang % 2 for rang in range(PAIRES_PAR_SERIE)]
@@ -210,11 +218,10 @@ def mesurer(programmes, nom, taille, dossier, ecrire_ligne):
         for paire, est_inverse in enumerate(ordres):
             candidats = list(programmes)
             for candidat in reversed(candidats) if est_inverse else candidats:
-                duree, pic = lancer(candidat)
+                duree = lancer(candidat)
                 durees[candidat].append(duree)
-                pics[candidat] = max(pics[candidat], pic)
-                ecrire_ligne([nom, taille, graine, serie, paire, est_inverse, candidat, duree, pic, len(contenu)])
-    return durees, pics
+                ecrire_ligne([nom, taille, graine, serie, paire, est_inverse, candidat, duree, len(contenu)])
+    return durees, {candidat: pic(programme, entree) for candidat, programme in programmes.items()}
 
 
 def par_les_durees(moteur, noms, dossier):
@@ -234,7 +241,7 @@ def par_les_durees(moteur, noms, dossier):
     with open(str(dossier / "paires.csv"), "w", encoding="utf-8", newline="") as brut, \
             tempfile.TemporaryDirectory() as travail:
         lignes = csv.writer(brut)
-        lignes.writerow(["charge", "taille", "graine", "serie", "paire", "inverse", "candidat", "ns", "pic", "entree"])
+        lignes.writerow(["charge", "taille", "graine", "serie", "paire", "inverse", "candidat", "ns", "entree"])
         for nom in noms:
             try:
                 programmes, constructions = construire(moteur, Path(travail), nom)
@@ -247,7 +254,8 @@ def par_les_durees(moteur, noms, dossier):
                             nom, taille, reference, statistics.median(durees["NOVA"]) / 1e6,
                             statistics.median(durees[reference]) / 1e6, mediane, bas, haut, conclure(bas, haut)))
                     print("%-9s %8d  mémoire au plus haut, Mio : %s" % (nom, taille, ", ".join(
-                        "%s %.1f" % (candidat, pic / 2**20) for candidat, pic in pics.items())))
+                        "%s %s" % (candidat, "non mesuré" if octets is None else "%.1f" % (octets / 2**20))
+                        for candidat, octets in pics.items())))
                 print("%-9s construction, s : %s ; taille, Kio : %s" % (
                     nom, ", ".join("%s %.2f" % couple for couple in constructions.items()),
                     ", ".join("%s %.0f" % (candidat, programme.stat().st_size / 1024)

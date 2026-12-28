@@ -27,6 +27,9 @@ mod platform;
 #[cfg(test)]
 #[allow(dead_code)]
 mod support;
+#[cfg(test)]
+#[allow(dead_code)]
+mod texts;
 
 use crate::diagnostic::Diagnostic;
 use crate::project::{Source, Unreadable};

@@ -208,9 +208,26 @@ pub fn fixed(value: f64, digits: i64) -> Result<String, Fault> {
 
 /// Entier écrit en décimal, avec un signe `-` s'il est négatif. Rien d'autre n'est accepté.
 pub fn decimal(text: &str) -> Option<i64> {
-    let digits = text.strip_prefix('-').unwrap_or(text);
-    let is_written = !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit());
-    text.parse().ok().filter(|_| is_written)
+    let bytes = text.as_bytes();
+    let digits = bytes.strip_prefix(b"-").unwrap_or(bytes);
+    // Dix-huit chiffres tiennent toujours. Au-delà, la bibliothèque de Rust juge.
+    if digits.is_empty() || digits.len() > 18 {
+        let is_written = !digits.is_empty() && digits.iter().all(u8::is_ascii_digit);
+        return text.parse().ok().filter(|_| is_written);
+    }
+    let mut value = 0;
+    for byte in digits {
+        let digit = byte.wrapping_sub(b'0');
+        if digit > 9 {
+            return None;
+        }
+        value = value * 10 + i64::from(digit);
+    }
+    Some(if digits.len() < bytes.len() {
+        -value
+    } else {
+        value
+    })
 }
 
 /// Réel écrit avec des chiffres, un point et un exposant facultatifs, s'il est fini.
@@ -247,27 +264,23 @@ pub fn find(text: &str, part: &str) -> Option<usize> {
 }
 
 /// Rang de cet octet. Huit octets sont comparés à la fois.
+#[inline]
 pub fn find_byte(bytes: &[u8], wanted: u8) -> Option<usize> {
     const LOW: u64 = 0x0101_0101_0101_0101;
     const HIGH: u64 = 0x8080_8080_8080_8080;
     let pattern = u64::from(wanted) * LOW;
-    let mut chunks = bytes.chunks_exact(8);
-    let mut start = 0;
-    for chunk in &mut chunks {
-        let mut word = [0; 8];
-        word.copy_from_slice(chunk);
-        let difference = u64::from_le_bytes(word) ^ pattern;
+    let mut rest = bytes;
+    while let Some((block, after)) = rest.split_first_chunk::<8>() {
+        let difference = u64::from_le_bytes(*block) ^ pattern;
         // Un octet nul de la différence donne le premier bit à 1.
         let zeros = difference.wrapping_sub(LOW) & !difference & HIGH;
         if zeros != 0 {
-            return Some(start + zeros.trailing_zeros() as usize / 8);
+            return Some(bytes.len() - rest.len() + zeros.trailing_zeros() as usize / 8);
         }
-        start += 8;
+        rest = after;
     }
-    let rest = chunks.remainder().iter();
-    let mut rest = rest.copied();
-    rest.position(|byte| byte == wanted)
-        .map(|rank| start + rank)
+    let found = rest.iter().position(|byte| *byte == wanted);
+    found.map(|rank| bytes.len() - rest.len() + rank)
 }
 
 /// Ce qui précède et ce qui suit la première apparition de `part`.
@@ -339,12 +352,31 @@ pub fn is_hidden(c: char) -> bool {
     c.is_control() || matches!(c, '\u{2028}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
+/// Vrai si chaque octet est un signe ASCII visible ou un espace. Huit à la fois.
+fn is_plain(bytes: &[u8]) -> bool {
+    const LOW: u64 = 0x0101_0101_0101_0101;
+    const HIGH: u64 = 0x8080_8080_8080_8080;
+    // Avec les bits hauts nuls, ces sommes ne débordent pas d'un octet sur le suivant.
+    let is_plain = |word: u64| {
+        let above = word | word.wrapping_add(LOW);
+        let below = !(word | HIGH).wrapping_sub(0x20 * LOW);
+        (word | above | below) & HIGH == 0
+    };
+    let mut chunks = bytes.chunks_exact(8);
+    let blocks = chunks.by_ref().all(|chunk| {
+        let mut word = [0; 8];
+        word.copy_from_slice(chunk);
+        is_plain(u64::from_le_bytes(word))
+    });
+    let mut rest = chunks.remainder().iter();
+    blocks && rest.all(|byte| (0x20..0x7F).contains(byte))
+}
+
 /// Ajoute une ligne qui ne peut rien commander au terminal : chaque caractère caché devient
 /// un point.
 pub fn write_line(text: &str, target: &mut Vec<u8>) {
     // Les octets de texte ordinaire sont copiés d'un bloc.
-    let is_plain = text.bytes().all(|byte| (0x20..0x7F).contains(&byte));
-    if is_plain || !text.chars().any(is_hidden) {
+    if is_plain(text.as_bytes()) || !text.chars().any(is_hidden) {
         target.extend_from_slice(text.as_bytes());
     } else {
         let mut buffer = [0; 4];
@@ -359,15 +391,15 @@ pub fn write_line(text: &str, target: &mut Vec<u8>) {
 // --- Lecture par lignes ---
 
 /// Une ligne lue, ou la raison pour laquelle elle ne convient pas.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Row {
-    /// Sa place dans le tampon du lecteur, fin de ligne exclue.
-    Line(Range<usize>),
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Row<'l> {
+    /// Son texte, fin de ligne exclue.
+    Line(&'l str),
     TooLong,
     NotUtf8,
 }
 
-impl Row {
+impl Row<'_> {
     /// Raison d'un refus.
     pub fn reason(&self) -> &'static str {
         match self {
@@ -381,11 +413,26 @@ impl Row {
 /// Lit une source ligne par ligne, sans en garder plus qu'une à la fois.
 #[derive(Debug, Default)]
 pub struct Lines {
-    buffer: Vec<u8>,
-    /// Partie du tampon qui n'a pas encore été rendue.
+    chunk: Chunk,
+    /// Début de la partie qui n'a pas encore été rendue.
     start: usize,
-    end: usize,
+    /// Début d'un caractère dont la suite n'est pas encore lue.
+    tail: Vec<u8>,
     is_over: bool,
+}
+
+/// Octets lus en une fois. Ils sont contrôlés ensemble, bien plus vite que ligne par ligne.
+#[derive(Debug)]
+enum Chunk {
+    Text(String),
+    /// Un octet au moins est incorrect : chaque ligne est alors contrôlée à part.
+    Bytes(Vec<u8>),
+}
+
+impl Default for Chunk {
+    fn default() -> Self {
+        Chunk::Bytes(Vec::new())
+    }
 }
 
 /// Octets demandés à la fois.
@@ -394,70 +441,91 @@ const CHUNK: usize = 1 << 16;
 impl Lines {
     /// Prochaine ligne, ou rien à la fin. `limit` borne ses octets, fin de ligne exclue : une
     /// ligne plus longue est passée en entier sans être gardée.
-    pub fn next(&mut self, source: &mut impl Read, limit: usize) -> io::Result<Option<Row>> {
+    pub fn next(&mut self, source: &mut impl Read, limit: usize) -> io::Result<Option<Row<'_>>> {
+        let line = self.line(source, limit)?;
+        Ok(line.map(|line| match (line, &self.chunk) {
+            (Some(line), _) if line.len() > limit => Row::TooLong,
+            (Some(line), Chunk::Text(text)) => Row::Line(&text[line]),
+            (Some(line), Chunk::Bytes(bytes)) => {
+                std::str::from_utf8(&bytes[line]).map_or(Row::NotUtf8, Row::Line)
+            }
+            (None, _) => Row::TooLong,
+        }))
+    }
+
+    /// Place de la prochaine ligne parmi les octets lus, ou `Some(None)` si elle est trop
+    /// longue.
+    fn line(
+        &mut self,
+        source: &mut impl Read,
+        limit: usize,
+    ) -> io::Result<Option<Option<Range<usize>>>> {
         let mut searched = 0;
         let mut is_too_long = false;
         loop {
-            let unread = &self.buffer[self.start..self.end];
-            if let Some(length) = find_byte(&unread[searched..], b'\n') {
-                let line = self.start..self.start + searched + length;
-                self.start = line.end + 1;
-                let is_windows = self.buffer[line.clone()].last() == Some(&b'\r');
-                let line = line.start..line.end - usize::from(is_windows);
-                return Ok(Some(self.check(line, limit, is_too_long)));
+            let bytes = match &self.chunk {
+                Chunk::Text(text) => text.as_bytes(),
+                Chunk::Bytes(bytes) => bytes,
+            };
+            let (start, end) = (self.start, bytes.len());
+            if let Some(length) = find_byte(&bytes[start + searched..], b'\n') {
+                let end = start + searched + length;
+                let is_windows = bytes[start..end].last() == Some(&b'\r');
+                self.start = end + 1;
+                let line = start..end - usize::from(is_windows);
+                return Ok(Some((!is_too_long).then_some(line)));
             }
-            searched = unread.len();
+            searched = end - start;
             if self.is_over {
-                let line = self.start..self.end;
-                self.start = self.end;
-                let is_empty = line.is_empty() && !is_too_long;
-                return Ok((!is_empty).then(|| self.check(line, limit, is_too_long)));
+                self.start = end;
+                let is_empty = searched == 0 && !is_too_long;
+                return Ok((!is_empty).then(|| (!is_too_long).then_some(start..end)));
             }
             // Un retour chariot peut encore suivre le dernier octet permis. Le dernier octet lu
             // est gardé : il décide si la fin de ligne est celle de Windows.
             if searched > limit.saturating_add(1) {
                 is_too_long = true;
-                self.start = self.end;
+                self.start = end;
                 searched = 0;
             }
             self.fill(source)?;
         }
     }
 
-    fn check(&self, line: Range<usize>, limit: usize, is_too_long: bool) -> Row {
-        if is_too_long || line.len() > limit {
-            Row::TooLong
-        } else if std::str::from_utf8(&self.buffer[line.clone()]).is_err() {
-            Row::NotUtf8
-        } else {
-            Row::Line(line)
-        }
-    }
-
-    /// Lit la suite, après avoir ramené ce qui reste au début du tampon.
+    /// Lit la suite, après avoir ramené ce qui reste au début.
     fn fill(&mut self, source: &mut impl Read) -> io::Result<()> {
-        if self.start > 0 {
-            self.buffer.copy_within(self.start..self.end, 0);
-            self.end -= self.start;
-            self.start = 0;
-        }
-        if self.buffer.len() < self.end + CHUNK {
-            self.buffer.resize(self.end + CHUNK, 0);
-        }
-        loop {
-            match source.read(&mut self.buffer[self.end..]) {
-                Ok(0) => self.is_over = true,
-                Ok(count) => self.end += count,
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                Err(error) => return Err(error),
+        let mut bytes = match std::mem::take(&mut self.chunk) {
+            Chunk::Text(text) => text.into_bytes(),
+            Chunk::Bytes(bytes) => bytes,
+        };
+        bytes.drain(..self.start);
+        self.start = 0;
+        bytes.append(&mut self.tail);
+        let end = bytes.len();
+        bytes.resize(end + CHUNK, 0);
+        let count = loop {
+            match source.read(&mut bytes[end..]) {
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                count => break count,
             }
-            return Ok(());
-        }
-    }
-
-    /// Texte de la dernière ligne rendue.
-    pub fn text(&self, line: Range<usize>) -> &str {
-        std::str::from_utf8(&self.buffer[line]).unwrap_or_default()
+        };
+        bytes.truncate(end + *count.as_ref().unwrap_or(&0));
+        self.is_over = matches!(count, Ok(0));
+        self.chunk = String::from_utf8(bytes).map_or_else(
+            |error| {
+                let place = error.utf8_error();
+                let mut bytes = error.into_bytes();
+                if self.is_over || place.error_len().is_some() {
+                    return Chunk::Bytes(bytes);
+                }
+                // La lecture s'est arrêtée au milieu d'un caractère.
+                self.tail = bytes.split_off(place.valid_up_to());
+                String::from_utf8(bytes)
+                    .map_or_else(|error| Chunk::Bytes(error.into_bytes()), Chunk::Text)
+            },
+            Chunk::Text,
+        );
+        count.map(drop)
     }
 }
 
@@ -656,8 +724,8 @@ mod tests {
         let (mut lines, mut source) = (Lines::default(), Slow { data, size });
         let mut rows = Vec::new();
         while let Some(row) = lines.next(&mut source, limit).expect("lecture") {
-            rows.push(match &row {
-                Row::Line(line) => Ok(lines.text(line.clone()).to_string()),
+            rows.push(match row {
+                Row::Line(line) => Ok(line.to_string()),
                 refused => Err(refused.reason()),
             });
         }

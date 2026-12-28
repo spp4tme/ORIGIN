@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use super::{Emitter, count_uses, occurrences};
 use crate::next::library::Primitive;
 use crate::next::syntax::Operator;
-use crate::next::typed::{Each, Expression, Inspect, Kind, Pattern, Role, Rule, Statement};
+use crate::next::typed::{self, Each, Expression, Inspect, Kind, Pattern, Role, Rule, Statement};
 use crate::next::types::{self, Ty};
 
 /// Variable de la règle en cours, ou valeur nommée par la traduction.
@@ -16,6 +16,12 @@ pub(super) struct Variable {
     pub role: Role,
     /// Boucles ouvertes à sa déclaration.
     pub loops: usize,
+    /// Variable dont celle-ci a pris une partie.
+    origin: Option<usize>,
+    /// Vrai si la règle la donne ou la garde : la recevoir en propre évite une copie.
+    pub is_moved: bool,
+    /// Vrai si elle est copiée au moins une fois.
+    pub is_copied: bool,
 }
 
 pub(super) struct Body<'e, 'p> {
@@ -23,6 +29,8 @@ pub(super) struct Body<'e, 'p> {
     pub rule: &'p Rule,
     /// Rang de la règle, ou rien pour les instructions du programme.
     rank: Option<usize>,
+    /// Valeurs reçues en propre, un bit pour chacune.
+    owned: u32,
     text: String,
     indent: usize,
     pub variables: Vec<Variable>,
@@ -36,24 +44,33 @@ pub(super) struct Body<'e, 'p> {
     pub borrowed: Vec<usize>,
     /// Actions en cours d'écriture. Ce qu'elles emploient reste à la règle.
     pub lambdas: usize,
-    /// Calcul rendu par la règle : ce qu'il emploie une seule fois peut partir.
-    pub given: Option<&'p Expression>,
+    /// Dernier calcul à employer une variable, ou toutes s'il est rendu par la règle.
+    pub last: Option<(Option<usize>, &'p Expression)>,
+    /// Textes dont une première traduction a montré qu'ils sont copiés.
+    shared: Vec<usize>,
 }
 
 impl<'e, 'p> Body<'e, 'p> {
-    pub(super) fn new(emitter: &'e mut Emitter<'p>, rank: Option<usize>) -> Self {
+    pub(super) fn new(emitter: &'e mut Emitter<'p>, rank: Option<usize>, owned: u32) -> Self {
         let program = emitter.program;
         let rule = rank.map_or(&program.script, |rank| &program.rules[rank]);
         let variables = rule.locals.iter().enumerate();
         let variables = variables.map(|(rank, local)| Variable {
             name: format!("{}_{rank}", local.name),
             ty: local.ty,
-            role: local.role,
+            role: match rank < rule.parameters && rank < 32 && owned >> rank & 1 == 1 {
+                true => Role::Owned { is_state: false },
+                false => local.role,
+            },
             loops: 0,
+            origin: None,
+            is_moved: false,
+            is_copied: false,
         });
         Body {
             rule,
             rank,
+            owned,
             text: String::new(),
             indent: 1,
             variables: variables.collect(),
@@ -62,9 +79,48 @@ impl<'e, 'p> Body<'e, 'p> {
             names: 0,
             borrowed: Vec::new(),
             lambdas: 0,
-            given: None,
+            last: None,
+            shared: Vec::new(),
             emitter,
         }
+    }
+
+    /// Traduit une première fois pour savoir ce qui est copié ou donné.
+    fn tried(emitter: &'e mut Emitter<'p>, rank: Option<usize>, owned: u32) -> Vec<Variable> {
+        let mut body = Body::new(emitter, rank, owned);
+        body.block(&body.rule.body);
+        body.variables
+    }
+
+    /// Valeurs que cette règle gagnerait à recevoir en propre, un bit pour chacune.
+    pub(super) fn consumed(emitter: &'e mut Emitter<'p>, rank: usize) -> u32 {
+        let rule = &emitter.program.rules[rank];
+        let is_candidate = |local: &typed::Local| {
+            let is_action = matches!(emitter.types().kind(local.ty), types::Kind::Action(..));
+            local.role == Role::View && !is_action && !emitter.is_scalar(local.ty)
+        };
+        let received = rule.locals[..rule.parameters.min(32)].iter().enumerate();
+        let candidates = received.filter(|(_, local)| is_candidate(local));
+        let candidates = candidates.fold(0, |mask, (rank, _)| mask | 1 << rank);
+        if candidates == 0 {
+            return 0;
+        }
+        let variables = Body::tried(emitter, Some(rank), candidates);
+        let moved = variables.iter().take(32).enumerate();
+        let moved = moved.filter(|(_, variable)| variable.is_moved);
+        moved.fold(0, |mask, (rank, _)| mask | 1 << rank) & candidates
+    }
+
+    /// La traduction finale, qui sait quels textes seront copiés.
+    pub(super) fn informed(emitter: &'e mut Emitter<'p>, rank: Option<usize>, owned: u32) -> Self {
+        let variables = Body::tried(&mut *emitter, rank, owned)
+            .into_iter()
+            .enumerate();
+        let shared = variables.filter(|(_, one)| one.is_copied && one.ty == Ty::TEXT);
+        let shared = shared.map(|(rank, _)| rank).collect();
+        let mut body = Body::new(emitter, rank, owned);
+        body.shared = shared;
+        body
     }
 
     pub(super) fn function(mut self) -> String {
@@ -91,7 +147,7 @@ impl<'e, 'p> Body<'e, 'p> {
         if rule.result != Ty::NOTHING {
             self.line("never()");
         }
-        let name = self.emitter.rule_name(rank);
+        let name = self.emitter.rule_name(rank, self.owned);
         let parameters = parameters.join(", ");
         format!("fn {name}({parameters}){result} {{\n{}}}\n\n", self.text)
     }
@@ -128,8 +184,32 @@ impl<'e, 'p> Body<'e, 'p> {
         format!("{prefix}{}", self.names)
     }
 
-    pub(super) fn open_loops(&self) -> usize {
-        self.loops.len()
+    /// Vrai si plus rien n'emploiera cette variable après ce calcul, qui l'emploie `within`
+    /// fois : sa valeur peut partir.
+    pub(super) fn leaves(&self, local: usize, within: usize) -> bool {
+        let Variable { role, loops, .. } = self.variables[local];
+        let is_last = |(only, last): (Option<usize>, &Expression)| {
+            only.is_none_or(|only| only == local) && occurrences(last, local) == within
+        };
+        matches!(role, Role::Owned { .. })
+            && self.lambdas == 0
+            && !self.borrowed.contains(&local)
+            && (self.uses[local] == within && loops == self.loops.len()
+                || self.last.is_some_and(is_last))
+    }
+
+    /// De même pour un calcul, s'il n'est que cette variable.
+    pub(super) fn leaves_as(&self, value: &Expression) -> bool {
+        matches!(value.kind, Kind::Local(local) if self.leaves(local, 1))
+    }
+
+    /// Retient que la valeur d'une variable part, ainsi que celle dont elle vient.
+    pub(super) fn mark_moved(&mut self, local: usize) {
+        let mut next = Some(local);
+        while let Some(local) = next {
+            self.variables[local].is_moved = true;
+            next = self.variables[local].origin;
+        }
     }
 
     /// Vrai si la valeur est un simple booléen écrit.
@@ -148,9 +228,13 @@ impl<'e, 'p> Body<'e, 'p> {
     fn statement(&mut self, statement: &'p Statement) {
         match statement {
             Statement::Declare { local, value } => {
-                let value = self.own(value);
+                let is_built = !matches!(value.kind, Kind::Text(_));
+                let mut value = self.own(value);
                 self.variables[*local].loops = self.loops.len();
                 let Variable { name, ty, role, .. } = self.variables[*local].clone();
+                if is_built && self.shared.contains(local) {
+                    value += ".into_shared()";
+                }
                 let kind = self.emitter.type_name(ty);
                 let word = match role {
                     Role::Owned { is_state: true } => "let mut",
@@ -164,9 +248,9 @@ impl<'e, 'p> Body<'e, 'p> {
                 self.line(&format!("{value};"));
             }
             Statement::Give { value: Some(value) } => {
-                self.given = Some(value);
+                self.last = Some((None, value));
                 let value = self.own(value);
-                self.given = None;
+                self.last = None;
                 self.line(&format!("return {value};"));
             }
             Statement::Give { value: None } => self.line("return;"),
@@ -246,7 +330,12 @@ impl<'e, 'p> Body<'e, 'p> {
         }
         let (mut names, mut values) = self.indices(target);
         if names.is_empty() {
+            // L'ancienne valeur ne servira plus : le calcul peut la prendre.
+            if let Kind::Local(local) = target.kind {
+                self.last = Some((Some(local), value));
+            }
             let value = self.own(value);
+            self.last = None;
             let target = self.path(target, &mut names.into_iter());
             return self.line(&format!("{target} = {value};"));
         }
@@ -449,19 +538,31 @@ impl<'e, 'p> Body<'e, 'p> {
         let source = &each.source;
         let kind = self.emitter.types().kind(source.ty).clone();
         let label = self.fresh("'l");
+        let is_sequence = matches!(kind, types::Kind::List(_) | types::Kind::Queue(_));
+        let is_given = !each.is_state
+            && is_sequence
+            && (each.is_snapshot || !self.is_place(source) || self.leaves_as(source));
+        let origin = match source.kind {
+            Kind::Local(local) if is_given && !each.is_snapshot => Some(local),
+            _ => None,
+        };
+        if let (true, Some(local)) = (is_given, each.locals[0]) {
+            self.variables[local].role = Role::Owned { is_state: false };
+            self.variables[local].origin = origin;
+        }
         let element = |body: &Self, local: Option<usize>| match local {
             None => "_".to_string(),
             Some(local) => {
                 let variable = &body.variables[local];
-                let is_copied =
-                    variable.role != Role::Exclusive && body.emitter.is_scalar(variable.ty);
+                let is_copied = variable.role != Role::Exclusive
+                    && body.emitter.is_scalar(variable.ty)
+                    && !is_given;
                 format!("{}{}", if is_copied { "&" } else { "" }, variable.name)
             }
         };
         let first = element(self, each.locals[0]);
 
         let borrowed = self.borrowed.len();
-        self.borrowed.extend(source.path().map(|(local, _)| local));
         let (names, values) = match each.is_state {
             true => self.indices(source),
             false => (Vec::new(), Vec::new()),
@@ -469,6 +570,13 @@ impl<'e, 'p> Body<'e, 'p> {
         let values_read = if each.is_state {
             let place = self.exclusive(source, &mut names.clone().into_iter());
             format!("({place}).iter_mut()")
+        } else if is_given {
+            let value = match origin {
+                Some(_) => self.place(source),
+                None if each.is_snapshot => self.copied(source),
+                None => self.own(source),
+            };
+            format!("({value}).into_iter()")
         } else {
             let value = match each.is_snapshot {
                 true => format!("({})", self.copied(source)),
@@ -480,6 +588,9 @@ impl<'e, 'p> Body<'e, 'p> {
                 _ => format!("{value}.iter()"),
             }
         };
+        if !is_given {
+            self.borrowed.extend(source.path().map(|(local, _)| local));
+        }
         if !names.is_empty() {
             let (names, values) = (names.join(", "), values.join(", "));
             self.open(&format!("match ({values},) {{ ({names},) => {{"));
@@ -521,13 +632,24 @@ impl<'e, 'p> Body<'e, 'p> {
     fn inspect(&mut self, inspect: &'p Inspect) {
         let subject = &inspect.subject;
         let borrowed = self.borrowed.len();
-        self.borrowed.extend(subject.path().map(|(local, _)| local));
-        let read = match self.emitter.types().kind(subject.ty) {
-            types::Kind::Text => format!("({}).as_str()", self.view(subject)),
-            _ if self.emitter.is_scalar(subject.ty) => self.own(subject),
-            _ if inspect.is_snapshot => format!("&({})", self.copied(subject)),
-            _ => self.view(subject),
+        let is_text = subject.ty == Ty::TEXT;
+        let is_given = !is_text
+            && !self.emitter.is_scalar(subject.ty)
+            && (inspect.is_snapshot || !self.is_place(subject) || self.leaves_as(subject));
+        let origin = match subject.kind {
+            Kind::Local(local) if is_given && !inspect.is_snapshot => Some(local),
+            _ => None,
         };
+        let read = match is_given {
+            _ if is_text => format!("({}).as_str()", self.view(subject)),
+            _ if origin.is_some() => self.place(subject),
+            true if inspect.is_snapshot => self.copied(subject),
+            true => self.own(subject),
+            false => self.read(subject),
+        };
+        if !is_given {
+            self.borrowed.extend(subject.path().map(|(local, _)| local));
+        }
         self.open(&format!("match {read} {{"));
         for case in &inspect.cases {
             let mut copies = Vec::new();
@@ -541,7 +663,10 @@ impl<'e, 'p> Body<'e, 'p> {
                         };
                         self.variables[local].loops = self.loops.len();
                         let Variable { name, ty, .. } = self.variables[local].clone();
-                        if self.emitter.is_scalar(ty) {
+                        if is_given {
+                            self.variables[local].role = Role::Owned { is_state: false };
+                            self.variables[local].origin = origin;
+                        } else if self.emitter.is_scalar(ty) {
                             copies.push(format!("let {name} = *{name};"));
                         }
                         names.push(name);

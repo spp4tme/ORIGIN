@@ -112,12 +112,38 @@ impl<'p> Body<'_, 'p> {
                 format!("{name} {{ {} }}", fields.join(", "))
             }
             Kind::With(base, fields) => {
-                let base = self.own(base);
                 let name = self.fresh("w");
-                let mut text = format!("{{ let mut {name} = {base}; ");
+                let mut new = String::new();
+                // Lire une variable ne se voit pas : les champs peuvent être calculés avant de
+                // la prendre.
+                let taken = match base.kind {
+                    Kind::Local(local) if self.leaves(local, occurrences(value, local)) => {
+                        self.mark_moved(local);
+                        Some(self.variables[local].name.clone())
+                    }
+                    _ => None,
+                };
+                let owner = if taken.is_none() {
+                    self.own(base)
+                } else {
+                    String::new()
+                };
+                let mut text = String::from("{ ");
+                if taken.is_none() {
+                    let _ = write!(text, "let mut {name} = {owner}; ");
+                }
                 for (rank, one) in fields {
                     let one = self.own(one);
-                    let _ = write!(text, "{name}.f{rank} = {one}; ");
+                    if taken.is_none() {
+                        let _ = write!(text, "{name}.f{rank} = {one}; ");
+                    } else {
+                        let field = self.fresh("f");
+                        let _ = write!(text, "let {field} = {one}; ");
+                        let _ = write!(new, "{name}.f{rank} = {field}; ");
+                    }
+                }
+                if let Some(taken) = taken {
+                    let _ = write!(text, "let mut {name} = {taken}; {new}");
                 }
                 text + &format!("{name} }}")
             }
@@ -131,29 +157,19 @@ impl<'p> Body<'_, 'p> {
     }
 
     fn own_local(&mut self, local: usize) -> String {
-        let Variable {
-            name,
-            ty,
-            role,
-            loops,
-        } = self.variables[local].clone();
+        let Variable { name, ty, role, .. } = self.variables[local].clone();
         if self.emitter.is_scalar(ty) {
             return match role {
                 Role::Exclusive => format!("(*{name})"),
                 _ => name,
             };
         }
-        let is_owned = matches!(role, Role::Owned { .. });
-        let is_free = is_owned && self.lambdas == 0 && !self.borrowed.contains(&local);
-        // Une seule apparition, hors d'une boucle plus récente que la variable.
-        let is_single = self.uses.get(local) == Some(&1) && loops == self.open_loops();
-        let is_given = self
-            .given
-            .is_some_and(|given| occurrences(given, local) == 1);
-        match is_free && (is_single || is_given) {
-            true => name,
-            false => format!("{name}.clone()"),
+        if self.leaves(local, 1) {
+            self.mark_moved(local);
+            return name;
         }
+        self.variables[local].is_copied = true;
+        format!("{name}.clone()")
     }
 
     /// Copie, même si la valeur pourrait partir.
@@ -224,7 +240,7 @@ impl<'p> Body<'_, 'p> {
     }
 
     /// Endroit où se lit une valeur rangée.
-    fn place(&mut self, value: &'p Expression) -> String {
+    pub(super) fn place(&mut self, value: &'p Expression) -> String {
         match &value.kind {
             Kind::Local(local) => self.variables[*local].name.clone(),
             Kind::Field(base, rank) => match &base.kind {
@@ -349,7 +365,7 @@ impl<'p> Body<'_, 'p> {
         if compares {
             // Deux textes se comparent sans en construire un pour celui du source.
             let read = |body: &mut Self, one| match ty {
-                Ty::TEXT => format!("({})[..]", body.text(one)),
+                Ty::TEXT => format!("bytes({})", body.text(one)),
                 _ => format!("*({})", body.view(one)),
             };
             return format!("({} {symbol} {})", read(self, left), read(self, right));
@@ -374,17 +390,33 @@ impl<'p> Body<'_, 'p> {
     /// Texte assemblé, comme un `String` de Rust.
     pub(super) fn join(&mut self, parts: &'p [Expression]) -> String {
         let name = self.fresh("t");
-        let mut text = format!("{{ let mut {name} = String::new(); ");
+        // De quoi éviter de changer de place à mesure que le texte grandit.
+        let size = |part: &Expression| match &part.kind {
+            Kind::Text(text) => text.len(),
+            _ => 12,
+        };
+        let size: usize = parts.iter().map(size).sum();
+        let mut text = format!("{{ let mut {name} = String::with_capacity({size}); ");
         for part in parts {
             text += &self.push(part, &name);
         }
         text + &format!("{name} }}")
     }
 
+    /// Instruction qui donne à `operation` un texte assemblé puis oublié : sa place ressert.
+    pub(super) fn passing(&mut self, operation: &str, parts: &'p [Expression]) -> String {
+        let name = self.fresh("t");
+        let mut text = format!("{{ let mut {name} = scratch(); ");
+        for part in parts {
+            text += &self.push(part, &name);
+        }
+        text + &format!("{operation}(&{name}[..]); recycle({name}); }}")
+    }
+
     /// Instruction qui ajoute une valeur au texte `target`, comme `show` l'écrit.
     pub(super) fn push(&mut self, part: &'p Expression, target: &str) -> String {
         match self.emitter.types().kind(part.ty) {
-            types::Kind::Text => format!("{target}.push_str({}); ", self.text(part)),
+            types::Kind::Text => format!("push_text(&mut {target}, {}); ", self.text(part)),
             types::Kind::Int => format!("push_int(&mut {target}, {}); ", self.own(part)),
             types::Kind::Real => format!("push_real(&mut {target}, {}); ", self.own(part)),
             _ => {
@@ -422,7 +454,7 @@ impl<'p> Body<'_, 'p> {
         if self.is_script() {
             let text = self.fresh("t");
             let push = match reason {
-                Ty::TEXT => format!("{text}.push_str(&reason); "),
+                Ty::TEXT => format!("push_text(&mut {text}, &reason); "),
                 _ => format!("{}(&reason, 0, &mut {text}); ", self.emitter.writer(reason)),
             };
             return format!(
@@ -437,14 +469,18 @@ impl<'p> Body<'_, 'p> {
 
     fn call(&mut self, rank: usize, arguments: &'p [Expression]) -> String {
         let rule = &self.emitter.program.rules[rank];
-        let name = self.emitter.rule_name(rank);
+        let owned = self.taken(rank, arguments);
+        let name = self.emitter.rule(rank, owned);
         let mut given = Vec::new();
         if self.emitter.has_depth[rank] {
             given.push("depth".to_string());
         }
         if !rule.is_state {
-            for (argument, local) in arguments.iter().zip(&rule.locals) {
-                given.push(self.received(argument, local.ty));
+            for (place, (argument, local)) in arguments.iter().zip(&rule.locals).enumerate() {
+                given.push(match place < 32 && owned >> place & 1 == 1 {
+                    true => self.own(argument),
+                    false => self.received(argument, local.ty),
+                });
             }
             return format!("{name}({})", given.join(", "));
         }
@@ -453,13 +489,36 @@ impl<'p> Body<'_, 'p> {
         let (mut names, mut values) = self.indices(target);
         let place = self.exclusive(target, &mut names.clone().into_iter());
         given.push(place);
-        for (argument, local) in rest.iter().zip(&rule.locals[1..]) {
-            let argument = self.received(argument, local.ty);
+        for (place, (argument, local)) in rest.iter().zip(&rule.locals[1..]).enumerate() {
+            let argument = match place < 31 && owned >> (place + 1) & 1 == 1 {
+                true => self.own(argument),
+                false => self.received(argument, local.ty),
+            };
             values.push(argument);
             names.push(self.fresh("a"));
             given.push(names[names.len() - 1].clone());
         }
         matched(&names, &values, &format!("{name}({})", given.join(", ")))
+    }
+
+    /// Valeurs à donner en propre à cette règle, un bit pour chacune : celles qu'elle garde, si
+    /// elles viennent d'être calculées ou ne servent plus ici.
+    fn taken(&self, rank: usize, arguments: &[Expression]) -> u32 {
+        let consumed = self.emitter.consumed[rank];
+        let is_taken = |place: usize, argument: &Expression| {
+            consumed >> place & 1 == 1 && (self.is_new(argument) || self.leaves_as(argument))
+        };
+        let taken = arguments.iter().take(32).enumerate();
+        let taken = taken.filter(|(place, argument)| is_taken(*place, argument));
+        taken.fold(0, |mask, (place, _)| mask | 1 << place)
+    }
+
+    /// Vrai si la valeur vient d'être calculée : personne d'autre ne la tient.
+    pub(super) fn is_new(&self, value: &Expression) -> bool {
+        match &value.kind {
+            Kind::Choose(parts) => self.is_new(&parts[1]) && self.is_new(&parts[2]),
+            _ => !self.is_place(value),
+        }
     }
 
     /// Valeur donnée à une règle, ou action.
@@ -511,7 +570,7 @@ impl<'p> Body<'_, 'p> {
                 };
                 format!(
                     "{}({depth}{})",
-                    self.emitter.rule_name(*rank),
+                    self.emitter.rule(*rank, 0),
                     names.join(", ")
                 )
             }

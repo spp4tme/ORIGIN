@@ -8,6 +8,7 @@ mod machine;
 mod platform;
 mod runtime;
 mod support;
+mod texts;
 
 /// La même que celle d'un programme natif : voir `platform.rs`.
 const STACK_BYTES: usize = 256 << 20;

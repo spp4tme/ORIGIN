@@ -23,33 +23,24 @@ pub struct Produced {
     pub text: String,
 }
 
-const SUPPORT: [(&str, &str); 3] = [
+const SUPPORT: [(&str, &str); 4] = [
     ("platform.rs", include_str!("../platform.rs")),
     ("runtime.rs", include_str!("../runtime.rs")),
     ("support.rs", include_str!("../support.rs")),
+    ("texts.rs", include_str!("../texts.rs")),
 ];
 
 /// Rust équivalent à ce programme. `main` est le nom du fichier principal, tel que ses fautes
 /// le montreront.
 pub fn translate(program: &Program, main: &str) -> Vec<Produced> {
-    let mut emitter = Emitter {
-        program,
-        has_depth: with_depth(program),
-        sites: Vec::new(),
-        ranks: BTreeMap::new(),
-        used: BTreeSet::new(),
-        waiting: Vec::new(),
-        written: BTreeSet::new(),
-        definitions: String::new(),
-    };
-    let mut rules = String::new();
-    for rank in 0..program.rules.len() {
-        rules += &Body::new(&mut emitter, Some(rank)).function();
-    }
-    rules += &Body::new(&mut emitter, None).script();
-    // Définir un type peut en demander d'autres.
+    let mut emitter = Emitter::new(program, consumed(program));
+    let mut rules = Body::informed(&mut emitter, None, 0).script();
+    // Chaque partie peut en demander d'autres. Une règle que rien n'appelle n'est pas produite.
     while let Some(work) = emitter.waiting.pop() {
         match work {
+            Work::Rule(rank, owned) => {
+                rules += &Body::informed(&mut emitter, Some(rank), owned).function();
+            }
             Work::Define(ty) => emitter.define(ty),
             Work::Write(ty) => emitter.write_function(ty),
         }
@@ -57,9 +48,10 @@ pub fn translate(program: &Program, main: &str) -> Vec<Produced> {
 
     let mut text = format!("//! Produit par « nova build » depuis {main}.\n");
     text += "#![forbid(unsafe_code)]\n#![allow(warnings)]\n\n";
-    text += "mod platform;\nmod runtime;\nmod support;\n\n";
+    text += "mod platform;\nmod runtime;\nmod support;\nmod texts;\n\n";
     text += "use std::collections::VecDeque;\n\n";
-    text += "use crate::runtime::{self as rt, Key, Table, mix};\nuse crate::support::*;\n\n";
+    text += "use crate::runtime::{self as rt, Key, Table, mix};\n";
+    text += "use crate::support::*;\nuse crate::texts::*;\n\n";
     let _ = write!(
         text,
         "static FILES: [&str; {}] = [",
@@ -107,9 +99,29 @@ fn with_depth(program: &Program) -> Vec<bool> {
     }
 }
 
+/// Pour chaque règle, les valeurs qu'elle garde ou rend : mieux vaut les lui donner que les lui
+/// prêter. Une règle peut en transmettre à une autre, d'où plusieurs passages.
+fn consumed(program: &Program) -> Vec<u32> {
+    let mut consumed = vec![0; program.rules.len()];
+    for _ in 0..8 {
+        let mut emitter = Emitter::new(program, consumed.clone());
+        let ranks = 0..program.rules.len();
+        let next: Vec<u32> = ranks
+            .map(|rank| Body::consumed(&mut emitter, rank))
+            .collect();
+        if next == consumed {
+            break;
+        }
+        consumed = next;
+    }
+    consumed
+}
+
 /// Partie du programme demandée par une autre.
 #[derive(Clone, Copy)]
 enum Work {
+    /// Une règle, et les valeurs qu'elle reçoit en propre.
+    Rule(usize, u32),
     Define(Ty),
     Write(Ty),
 }
@@ -118,6 +130,10 @@ struct Emitter<'p> {
     program: &'p Program,
     /// Vrai pour une règle qui reçoit la profondeur des règles récursives en cours.
     has_depth: Vec<bool>,
+    /// Voir la fonction du même nom.
+    consumed: Vec<u32>,
+    /// Règles déjà produites ou demandées, avec les valeurs qu'elles reçoivent en propre.
+    called: BTreeSet<(usize, u32)>,
     sites: Vec<(u16, u32, u32)>,
     ranks: BTreeMap<(u16, u32, u32), usize>,
     /// Types déjà définis, ou demandés.
@@ -129,6 +145,21 @@ struct Emitter<'p> {
 }
 
 impl<'p> Emitter<'p> {
+    fn new(program: &'p Program, consumed: Vec<u32>) -> Self {
+        Emitter {
+            program,
+            has_depth: with_depth(program),
+            consumed,
+            called: BTreeSet::new(),
+            sites: Vec::new(),
+            ranks: BTreeMap::new(),
+            used: BTreeSet::new(),
+            waiting: Vec::new(),
+            written: BTreeSet::new(),
+            definitions: String::new(),
+        }
+    }
+
     fn types(&self) -> &'p Types {
         &self.program.types
     }
@@ -145,8 +176,20 @@ impl<'p> Emitter<'p> {
 
     /// Nom de la fonction Rust d'une règle. Seuls les noms du programme finissent par « _ » et
     /// un rang : aucun ne peut être confondu avec un mot de Rust ou un nom de la traduction.
-    fn rule_name(&self, rank: usize) -> String {
-        format!("{}_{rank}", self.program.rules[rank].name)
+    fn rule_name(&self, rank: usize, owned: u32) -> String {
+        let name = &self.program.rules[rank].name;
+        match owned {
+            0 => format!("{name}_{rank}"),
+            _ => format!("{name}_{rank}m{owned}"),
+        }
+    }
+
+    /// De même, et demande sa production.
+    fn rule(&mut self, rank: usize, owned: u32) -> String {
+        if self.called.insert((rank, owned)) {
+            self.waiting.push(Work::Rule(rank, owned));
+        }
+        self.rule_name(rank, owned)
     }
 
     /// Vrai si ce type se copie sans rien coûter. Il se transmet alors par valeur.
@@ -215,6 +258,7 @@ impl<'p> Emitter<'p> {
         let name = self.type_name(ty);
         match role {
             Role::Exclusive => format!("&mut {name}"),
+            Role::Owned { .. } => name,
             _ if self.is_scalar(ty) => name,
             _ => format!("&{name}"),
         }

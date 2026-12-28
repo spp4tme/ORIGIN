@@ -1,0 +1,416 @@
+//! Textes d'un programme natif. Joint tel quel, comme `support.rs`.
+
+use std::cell::Cell;
+use std::cmp::Ordering;
+use std::fmt::Write as _;
+use std::ops::{Deref, Range};
+use std::rc::Rc;
+
+use super::runtime::{self as rt, Key, MAX_TEXT, Shown, hash_bytes};
+use super::support::{or_stop, stop};
+
+/// Texte qui ne change jamais, sauf quand une seule variable le tient.
+#[derive(Debug)]
+pub enum Text {
+    /// Écrit dans le source.
+    Static(&'static str),
+    /// Partie d'un texte partagé, d'un octet à un autre.
+    Shared(Rc<String>, u32, u32),
+    Owned(String),
+}
+
+/// Ce qui se lit comme un texte : une valeur du programme, ou un texte écrit dans le source.
+pub trait Written {
+    fn bytes(&self) -> &[u8];
+    fn text(&self) -> &str;
+}
+
+impl Written for str {
+    #[inline(always)]
+    fn bytes(&self) -> &[u8] {
+        self.as_bytes()
+    }
+
+    #[inline(always)]
+    fn text(&self) -> &str {
+        self
+    }
+}
+
+impl Written for String {
+    #[inline(always)]
+    fn bytes(&self) -> &[u8] {
+        self.as_bytes()
+    }
+
+    #[inline(always)]
+    fn text(&self) -> &str {
+        self
+    }
+}
+
+impl Written for Text {
+    #[inline(always)]
+    fn bytes(&self) -> &[u8] {
+        self.as_bytes()
+    }
+
+    #[inline(always)]
+    fn text(&self) -> &str {
+        self.as_str()
+    }
+}
+
+/// Octets d'un texte, pour le comparer : leur ordre est aussi celui des caractères.
+#[inline(always)]
+pub fn bytes(text: &(impl Written + ?Sized)) -> &[u8] {
+    text.bytes()
+}
+
+impl Text {
+    pub fn new(text: &str) -> Text {
+        Text::Owned(text.to_string()).into_shared()
+    }
+
+    #[inline]
+    pub fn as_str(&self) -> &str {
+        match self {
+            Text::Static(text) => text,
+            Text::Shared(whole, start, end) => &whole[*start as usize..*end as usize],
+            Text::Owned(text) => text,
+        }
+    }
+
+    #[inline]
+    pub fn as_bytes(&self) -> &[u8] {
+        match self {
+            Text::Static(text) => text.as_bytes(),
+            Text::Shared(whole, start, end) => &whole.as_bytes()[*start as usize..*end as usize],
+            Text::Owned(text) => text.as_bytes(),
+        }
+    }
+
+    #[inline]
+    pub fn len(&self) -> usize {
+        match self {
+            Text::Static(text) => text.len(),
+            Text::Shared(_, start, end) => (end - start) as usize,
+            Text::Owned(text) => text.len(),
+        }
+    }
+
+    /// Le même texte, dont les copies ne coûtent plus rien.
+    pub fn into_shared(self) -> Text {
+        match self {
+            Text::Owned(text) => {
+                let length = text.len() as u32;
+                Text::Shared(Rc::new(text), 0, length)
+            }
+            other => other,
+        }
+    }
+
+    /// Partie de ce texte, entre deux débuts de caractères.
+    #[inline]
+    fn part(&self, part: Range<usize>) -> Text {
+        match self {
+            Text::Static(text) => Text::Static(&text[part]),
+            Text::Shared(whole, start, _) => {
+                let (from, to) = (part.start as u32, part.end as u32);
+                Text::Shared(whole.clone(), start + from, start + to)
+            }
+            Text::Owned(text) => Text::Owned(text[part].to_string()),
+        }
+    }
+
+    /// Ajoute à la fin, sur place si personne d'autre ne tient ce texte.
+    pub fn append(&mut self, other: &(impl Written + ?Sized)) {
+        match self {
+            Text::Owned(text) => text.push_str(other.text()),
+            _ => *self = join(&*self, other),
+        }
+    }
+}
+
+impl Clone for Text {
+    #[inline]
+    fn clone(&self) -> Text {
+        match self {
+            Text::Static(text) => Text::Static(text),
+            Text::Shared(whole, start, end) => Text::Shared(whole.clone(), *start, *end),
+            Text::Owned(text) => Text::new(text),
+        }
+    }
+}
+
+impl Deref for Text {
+    type Target = str;
+
+    #[inline]
+    fn deref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl PartialEq for Text {
+    #[inline]
+    fn eq(&self, other: &Text) -> bool {
+        self.as_bytes() == other.as_bytes()
+    }
+}
+
+impl Eq for Text {}
+
+impl PartialOrd for Text {
+    fn partial_cmp(&self, other: &Text) -> Option<Ordering> {
+        Some(self.as_bytes().cmp(other.as_bytes()))
+    }
+}
+
+impl Default for Text {
+    fn default() -> Text {
+        Text::Static("")
+    }
+}
+
+impl Key for Text {
+    #[inline]
+    fn hash(&self) -> u64 {
+        hash_bytes(self.as_bytes())
+    }
+}
+
+// --- Assembler ---
+
+thread_local! {
+    static SCRATCH: Cell<String> = const { Cell::new(String::new()) };
+}
+
+/// Texte vide, dont la place a peut-être déjà servi. `recycle` la rend.
+pub fn scratch() -> String {
+    let mut text = SCRATCH.take();
+    text.clear();
+    text
+}
+
+pub fn recycle(text: String) {
+    SCRATCH.set(text);
+}
+
+/// Deux chiffres pour chaque nombre de 0 à 99.
+const PAIRS: [u8; 200] = {
+    let mut pairs = [0; 200];
+    let mut number = 0;
+    while number < 100 {
+        pairs[2 * number] = b'0' + (number / 10) as u8;
+        pairs[2 * number + 1] = b'0' + (number % 10) as u8;
+        number += 1;
+    }
+    pairs
+};
+
+/// Chiffres d'un entier, écrits à la fin de `buffer`.
+pub fn digits(value: i64, buffer: &mut [u8; 20]) -> &str {
+    let mut rest = value.unsigned_abs();
+    let mut at = buffer.len();
+    while rest >= 100 {
+        let pair = (rest % 100) as usize * 2;
+        rest /= 100;
+        at -= 2;
+        buffer[at..at + 2].copy_from_slice(&PAIRS[pair..pair + 2]);
+    }
+    if rest >= 10 {
+        let pair = rest as usize * 2;
+        at -= 2;
+        buffer[at..at + 2].copy_from_slice(&PAIRS[pair..pair + 2]);
+    } else {
+        at -= 1;
+        buffer[at] = b'0' + rest as u8;
+    }
+    if value < 0 {
+        at -= 1;
+        buffer[at] = b'-';
+    }
+    std::str::from_utf8(&buffer[at..]).unwrap_or_default()
+}
+
+/// Ajoute un entier à un texte en cours d'écriture.
+pub fn push_int(target: &mut String, value: i64) {
+    target.push_str(digits(value, &mut [0; 20]));
+}
+
+pub fn push_real(target: &mut String, value: f64) {
+    let _ = write!(target, "{}", Shown(value));
+}
+
+pub fn push_real32(target: &mut String, value: f32) {
+    let _ = write!(target, "{}", Shown(value));
+}
+
+pub fn push_text(target: &mut String, text: &(impl Written + ?Sized)) {
+    target.push_str(text.text());
+}
+
+pub fn join(left: &(impl Written + ?Sized), right: &(impl Written + ?Sized)) -> Text {
+    Text::Owned([left.text(), right.text()].concat())
+}
+
+pub fn joined(parts: &[Text], separator: &(impl Written + ?Sized), site: u32) -> Text {
+    let separator = separator.text();
+    let length: usize = parts.iter().map(Text::len).sum();
+    let separators = separator.len().saturating_mul(parts.len());
+    let total = length.saturating_add(separators);
+    if total > MAX_TEXT {
+        stop(rt::wrong_length(length as i64, MAX_TEXT), site);
+    }
+    let mut text = String::with_capacity(total);
+    for (rank, part) in parts.iter().enumerate() {
+        if rank > 0 {
+            text.push_str(separator);
+        }
+        text.push_str(part);
+    }
+    Text::Owned(text)
+}
+
+// --- Chercher et couper ---
+
+#[inline]
+pub fn starts(whole: &(impl Written + ?Sized), part: &(impl Written + ?Sized)) -> bool {
+    whole.bytes().starts_with(part.bytes())
+}
+
+#[inline]
+pub fn ends(whole: &(impl Written + ?Sized), part: &(impl Written + ?Sized)) -> bool {
+    whole.bytes().ends_with(part.bytes())
+}
+
+/// Rang du premier octet où se trouve `part`, à partir de `start`.
+#[inline]
+fn seek(
+    whole: &(impl Written + ?Sized),
+    part: &(impl Written + ?Sized),
+    start: usize,
+) -> Option<usize> {
+    let found = match part.bytes() {
+        [byte] => rt::find_byte(&whole.bytes()[start..], *byte),
+        _ => whole.text()[start..].find(part.text()),
+    };
+    found.map(|at| start + at)
+}
+
+pub fn find_text(whole: &(impl Written + ?Sized), part: &(impl Written + ?Sized)) -> Option<i64> {
+    seek(whole, part, 0).map(|rank| rank as i64)
+}
+
+pub fn before(whole: &Text, part: &(impl Written + ?Sized)) -> Option<Text> {
+    seek(whole, part, 0).map(|at| whole.part(0..at))
+}
+
+pub fn after(whole: &Text, part: &(impl Written + ?Sized)) -> Option<Text> {
+    seek(whole, part, 0).map(|at| whole.part(at + part.bytes().len()..whole.len()))
+}
+
+pub fn split(whole: &Text, part: &(impl Written + ?Sized)) -> Vec<Text> {
+    let whole = whole.clone();
+    let mut parts = Vec::new();
+    let mut start = 0;
+    while !part.bytes().is_empty() {
+        let Some(at) = seek(&whole, part, start) else {
+            break;
+        };
+        parts.push(whole.part(start..at));
+        start = at + part.bytes().len();
+    }
+    parts.push(whole.part(start..whole.len()));
+    parts
+}
+
+pub fn trim(whole: &Text) -> Text {
+    let text = whole.as_str();
+    let trimmed = rt::trim(text);
+    if trimmed.is_empty() {
+        return Text::Static("");
+    }
+    let start = text.len() - text.trim_start_matches([' ', '\t', '\r', '\n']).len();
+    whole.part(start..start + trimmed.len())
+}
+
+pub fn slice_text(whole: &Text, start: i64, end: i64, site: u32) -> Text {
+    let length = or_stop(rt::slice(whole, start, end), site).len();
+    whole.part(start as usize..start as usize + length)
+}
+
+pub fn characters(whole: &Text) -> Vec<Text> {
+    let whole = whole.clone();
+    let indices = whole.char_indices();
+    indices
+        .map(|(at, c)| whole.part(at..at + c.len_utf8()))
+        .collect()
+}
+
+pub fn codes(whole: &(impl Written + ?Sized)) -> Vec<i64> {
+    let codes = whole.text().chars();
+    codes.map(|c| i64::from(u32::from(c))).collect()
+}
+
+pub fn decode_utf8(content: &[u8]) -> Option<Text> {
+    let text = std::str::from_utf8(content).ok()?;
+    Some(Text::Owned(text.to_string()))
+}
+
+pub fn pad_start(text: &(impl Written + ?Sized), width: i64, site: u32) -> Text {
+    let text = text.text();
+    Text::Owned(or_stop(rt::padding(text, width), site) + text)
+}
+
+pub fn pad_end(text: &(impl Written + ?Sized), width: i64, site: u32) -> Text {
+    let text = text.text();
+    Text::Owned([text, &or_stop(rt::padding(text, width), site)].concat())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Un texte tient en trois mots : les listes de textes en dépendent.
+    #[test]
+    fn a_text_is_small() {
+        assert_eq!(size_of::<Text>(), 24);
+        assert_eq!(size_of::<Option<Text>>(), 24);
+    }
+
+    #[test]
+    fn integers_are_written_at_their_limits() {
+        for value in [0, 7, -7, 10, 99, 100, 101, -1234, 65535, i64::MAX, i64::MIN] {
+            assert_eq!(digits(value, &mut [0; 20]), value.to_string());
+        }
+    }
+
+    #[test]
+    fn parts_of_a_text_share_it() {
+        let line = Text::new("ERR|7|été|port");
+        let parts = split(&line, "|");
+        let written: Vec<&str> = parts.iter().map(Text::as_str).collect();
+        assert_eq!(written, ["ERR", "7", "été", "port"]);
+        assert!(matches!(&parts[2], Text::Shared(whole, 6, 11) if whole.len() == line.len()));
+        assert_eq!(split(&Text::Static(""), ",").len(), 1);
+        assert_eq!(split(&Text::Static("a"), "").len(), 1);
+        assert_eq!(before(&parts[2], "t").as_deref(), Some("é"));
+        assert_eq!(after(&line, "|").as_deref(), Some("7|été|port"));
+        assert_eq!(after(&line, "té|").as_deref(), Some("port"));
+        assert_eq!(trim(&Text::new(" \t a b \r\n")).as_str(), "a b");
+        assert_eq!(trim(&Text::new("  ")).as_str(), "");
+        assert_eq!(characters(&parts[2]).len(), 3);
+    }
+
+    #[test]
+    fn a_text_grows_in_place() {
+        let mut text = Text::Static("a");
+        let copy = text.clone();
+        text.append("b");
+        text.append(&copy);
+        assert_eq!((text.as_str(), copy.as_str()), ("aba", "a"));
+        assert!(matches!(text, Text::Owned(_)));
+    }
+}
