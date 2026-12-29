@@ -243,8 +243,14 @@ def main():
         print(panne, file=sys.stderr)
         return 3
     for nom, contenu in reponse.ecrits.items():
-        Path(nom).parent.mkdir(parents=True, exist_ok=True)
-        Path(nom).write_bytes(contenu)
+        # Voir guest/src/memory.rs : « + » précède un dossier créé, « - » un fichier retiré.
+        if nom.startswith("- "):
+            print("non retiré de ce PC : " + nom[2:], file=sys.stderr)
+        elif nom.startswith("+ "):
+            Path(nom[2:]).mkdir(parents=True, exist_ok=True)
+        else:
+            Path(nom).parent.mkdir(parents=True, exist_ok=True)
+            Path(nom).write_bytes(contenu)
     sys.stdout.buffer.write(reponse.sortie)
     sys.stdout.buffer.flush()
     sys.stderr.buffer.write(reponse.erreur)
