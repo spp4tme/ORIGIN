@@ -55,6 +55,8 @@ state screen window.Window : play settings Settings gives text
     state tapped is set of text
     state due is (: clock.nanoseconds)
     state late_ticks is 0
+    // La fenêtre a été quittée : la partie doit être en pause dès que possible.
+    state is_left is false
     state is_over is false
     while not is_over
         now is (: clock.nanoseconds)
@@ -68,9 +70,7 @@ state screen window.Window : play settings Settings gives text
                 held : remove key : ignore
             case left
                 held : clear
-                when game.phase = playing
-                    tapped : add "KeyP"
-                end
+                is_left becomes true
             case wanted
                 screen : window.show (game : vue.drawn)
             case joined or parted or quiet
@@ -80,6 +80,14 @@ state screen window.Window : play settings Settings gives text
             due becomes due + nanoseconds_per_tick
             // Sans page ouverte, le temps du jeu s'arrête.
             when (screen : window.pages) > 0 and steps < most_late_ticks
+                // Une pause ou une reprise déjà demandée passe d'abord. Les règles attendent ensuite un pas
+                // sans cette commande avant d'en voir une nouvelle.
+                when is_left and not (tapped : has "KeyP") and not game.last.pause
+                    is_left becomes false
+                    when game.phase = playing
+                        tapped : add "KeyP"
+                    end
+                end
                 keys is held : union tapped
                 command is keys : asCommand
                 tapped : clear

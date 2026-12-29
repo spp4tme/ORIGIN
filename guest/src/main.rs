@@ -157,12 +157,13 @@ impl Host for Computer {
     }
 
     fn write(&mut self, path: &Path, content: &[u8]) -> io::Result<()> {
-        let path = name(path);
-        // Le dossier d'arrivée peut manquer : la demande ne donne que des fichiers.
-        let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
-        let written = self.memory.folder_create(folder);
-        let written = written.and_then(|_| self.memory.file_write(&path, content, Mode::Replace));
+        let written = self.memory.file_write(&name(path), content, Mode::Replace);
         written.map_err(io::Error::other)
+    }
+
+    fn create_folder(&mut self, path: &Path) -> io::Result<()> {
+        let created = self.memory.folder_create(&name(path));
+        created.map(drop).map_err(io::Error::other)
     }
 
     fn build(&mut self, _: &[Produced], _: &Path) -> Result<(), String> {

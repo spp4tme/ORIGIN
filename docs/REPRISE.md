@@ -6,13 +6,11 @@ Cible : GEN2-06
 
 Mission d'Anthony : construire l'édition moderne de NOVA (`nova next`), du langage à l'exécutable natif, aux outils et à un jeu. Lots GEN2-00 à GEN2-10 dans [TACHES](TACHES.md). Ne pas toucher `main`.
 
-**Fait.** Langage, types, interpréteur, présentation, bytecode, exécutables natifs par Rust (D-042), fichiers, réseau local, treize modules `nova.*`. Trois applications et un service local validés sous Windows et Linux.
+**Fait.** Langage, types, interpréteur, présentation, bytecode, exécutables natifs par Rust (D-042), fichiers, réseau local, treize modules `nova.*`. Applications, service local, jeu et bilan qui réemploie le jeu et le service.
 
-**En cours.** GEN2-08 : jeu `examples/next/balises` juste au banc et dans Edge. Lire l'exécution GitHub n°9, étapes « Jeu » et « Jeu dans un navigateur », puis valider.
+**En cours.** GEN2-06 : lire l'exécution GitHub n°11, étapes « Jeu dans un navigateur », « Bilan de parties » et « Placement du code ». Puis écrire le protocole et le rapport dans `docs/MESURES.md` : démarrage, collections, latence TCP face à un serveur Rust, construction.
 
-**À faire d'abord ensuite.** Régression de vitesse sous Windows entre les exécutions n°4 et n°8 : journaux 1,48 puis 1,89, rebonds 1,06 puis 1,42. Comparer le Rust produit aux commits `d8b8f5a` et `03b4fd0`.
-
-**Ensuite.** Essais de `examples/next/bilan.nova` avec le service, GEN2-06 rapport de mesures, `docs/NOVA-NEXT.md`, GEN2-09, GEN2-10, rapport final de la mission.
+**Ensuite.** `docs/NOVA-NEXT.md`, GEN2-09 (parcours fusionnés et leur explication, `nova new`, application inédite), GEN2-10 (outil écrit en NOVA, `nova migrate`, contrats, programmes au hasard), rapport final de la mission.
 
 ## Commandes utiles
 

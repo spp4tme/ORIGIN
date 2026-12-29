@@ -72,6 +72,8 @@ def borner(valeur, bas, haut):
 class Partie:
     """Une partie selon les règles écrites en tête de regles.nova."""
 
+    PRIME = 10  # points d'une balise au niveau 1
+
     def __init__(self, graine):
         self.commencer(graine)
         self.pas, self.abri, self.derniere = 0, ABRI, 0
@@ -151,7 +153,7 @@ class Partie:
             deriver(balise)
             if se_touchent(self.planeur, avant, balise, depart):
                 niveau = self.niveau
-                self.score += 10 * niveau
+                self.score += self.PRIME * niveau
                 self.ramassees += 1
                 self.balises[rang] = self.apparaitre(self.planeur, RAYON_BALISE, 0.5)
                 if self.niveau > niveau:
@@ -452,6 +454,9 @@ def sources():
     return {un.name: un.read_bytes() for un in JEU.glob("*.nova")}
 
 
+QUITTES = 4  # essais où la fenêtre est quittée juste après une reprise
+
+
 def session_simulee():
     """Une partie jouée dans le banc : chaque « attend » y dure ce que le jeu demande d'attendre."""
     evenements = [("ouvre", 1), ("recoit", 1, demande_http(40000)[:30]), ("recoit", 1, demande_http(40000)[30:]),
@@ -468,7 +473,13 @@ def session_simulee():
     evenements.append(("recoit", 2, navigateur.message("+KeyR") + navigateur.message("-KeyR")))
     evenements += [("attend", 0)] * 10
     evenements += [("recoit", 2, navigateur.message("signe de vie", 9)), ("recoit", 2, navigateur.message("?")), ("recoit", 2, navigateur.message("!"))]
-    evenements += [("attend", 0)] * 5 + [("recoit", 2, navigateur.message("+Escape"))]
+    evenements += [("attend", 0)] * 5
+    # La fenêtre est quittée aussitôt après une reprise, à chaque écart possible avec le pas suivant.
+    for ecart in range(QUITTES):
+        evenements.append(("recoit", 2, navigateur.message("+KeyP") + navigateur.message("-KeyP")))
+        evenements += [("attend", 0)] * ecart + [("recoit", 2, navigateur.message("!"))]
+        evenements += [("attend", 0)] * 8 + [("recoit", 2, navigateur.message("?"))]
+    evenements.append(("recoit", 2, navigateur.message("+Escape")))
     return service.scenario(evenements)
 
 
@@ -485,14 +496,17 @@ def verifier_au_banc(moteur, reponse):
     ecarts += trouves
     trouves, images = verifier_images(messages, 42, masques)
     ecarts += trouves
-    if len(images) != 14 or (10, b"signe de vie") not in messages or messages[-1] != (8, b"\x03\xe8"):
+    if len(images) != 14 + QUITTES or (10, b"signe de vie") not in messages or messages[-1] != (8, b"\x03\xe8"):
         ecarts.append("%d images, puis %r" % (len(images), [un for un in messages if un[0] != 1]))
     # Une touche tenue pendant quatre attentes, une touche brève, et la pause quand la fenêtre est quittée.
     for nom, masque in [("droite", 8), ("haut", 1), ("gauche", 4), ("pause", 16), ("bas", 2), ("redémarrage", 32)]:
         if masque not in masques:
             ecarts.append("commande perdue : " + nom)
-    if masques.count(32) != 1 or not any("Pause" in ligne for ligne in images[-1] + images[7]):
+    if masques.count(32) != 1 or not any("Pause" in ligne for ligne in images[7]):
         ecarts.append("redémarrage ou pause")
+    for rang, image in enumerate(images[-QUITTES:]):
+        if not any("Pause" in ligne for ligne in image):
+            ecarts.append("fenêtre quittée %d attentes après une reprise : pas de pause" % rang)
     print("%s : session simulée de %d pas, %d images, %d écart(s)." % (moteur, len(masques), len(images), len(ecarts)))
     return ecarts
 

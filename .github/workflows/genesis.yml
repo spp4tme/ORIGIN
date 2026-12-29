@@ -75,6 +75,10 @@ jobs:
       - name: Jeu
         run: python outils/jeu.py --moteur ${{ matrix.nova }} --graine ${{ github.run_number }} 2>&1 | tee target/resultats/G-06-jeu.txt
 
+      # Réemploi des modules du jeu et du service, puis une règle de score changée en NOVA seulement.
+      - name: Bilan de parties
+        run: python outils/bilan.py --moteur ${{ matrix.nova }} --graine ${{ github.run_number }} 2>&1 | tee target/resultats/G-08-bilan.txt
+
       # Clavier et pixels, dans le navigateur déjà installé sur la machine.
       - name: Jeu dans un navigateur
         run: python outils/jeu.py --vue --moteur ${{ matrix.nova }} 2>&1 | tee target/resultats/G-07-vue.txt

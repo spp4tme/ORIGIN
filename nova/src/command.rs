@@ -35,6 +35,8 @@ pub trait Host: System {
     fn path_in_root(&mut self, root: &Path, main: &Path) -> Option<String>;
     /// Crée ce fichier, ou remplace son contenu.
     fn write(&mut self, path: &Path, content: &[u8]) -> io::Result<()>;
+    /// Crée ce dossier et ceux qui le contiennent, s'ils manquent.
+    fn create_folder(&mut self, path: &Path) -> io::Result<()>;
     /// Compile le Rust produit par `nova build` en un exécutable.
     fn build(&mut self, sources: &[Produced], target: &Path) -> Result<(), String>;
 }
@@ -504,6 +506,11 @@ impl<H: Host> Commands<'_, H> {
             });
         }
         let folder = options.rust.clone().unwrap_or_default();
+        self.host.create_folder(&folder).map_err(|error| {
+            let folder = folder.display();
+            let message = format!("nova: dossier « {folder} » impossible à créer : {error}\n");
+            self.fail(exit::INPUT_OUTPUT, &message)
+        })?;
         for Produced { name, text } in &produced {
             let place = folder.join(name);
             self.host.write(&place, text.as_bytes()).map_err(|error| {

@@ -796,3 +796,15 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - `py -3 outils/next.py` : 211 cas, 37 sources présentés, 0 écart. `py -3 outils/service.py --graine 12` : 86 essais, 0 écart, interprété et natif.
 - NON TESTÉ : `bilan.nova --service`, `bilan.nova` natif, et les deux nouveaux conseils, qui n'ont pas de cas dans le corpus. `outils/natif.py` n'a pas été rejoué depuis ces conseils.
 - Prochain geste : lire l'exécution n°9 et valider GEN2-08, puis trouver la cause de la régression.
+
+### 2026-12-29 | S03 | GEN2-08 validé, règles placées à l'endroit de l'appel, pause perdue corrigée
+
+- [Exécution n°9](https://github.com/spp4tme/ORIGIN/actions/runs/52324725155), commit `1f8d6a9` : RÉUSSIE sous Windows et Linux. Jeu par de vrais exécutables : 21 relectures, même partie à 30 et 144 images, session réelle entre 119,4 et 120,0 pas par seconde, 0 écart. Un pas natif dure 0,1 µs en médiane, 0,2 µs au 99e centile. Une image : 4,3 à 4,5 µs en médiane, 5,5 à 7,0 µs au 99e centile, 92 µs au pire. Dans Chrome, 60 images par seconde et 16 ms de la touche à l'image. GEN2-08 passe à `VALIDE`.
+- Vitesse : le Rust et l'assembleur de la boucle de `rebonds` sont les mêmes aux commits `d8b8f5a` et `1f8d6a9`, à l'ordre des blocs près. Le programme n'a donc pas régressé. L'écart vient du placement du code ou du processeur, que l'outil ne notait pas. Il le note maintenant.
+- Les règles courtes de la bibliothèque et celles appelées à un seul endroit sont placées dans l'appelant. Instructions au banc, rapport à Rust : créneaux 1,40 puis 1,28, journaux 1,80 puis 1,49, rebonds 1,18 puis 1,17.
+- [Exécution n°10](https://github.com/spp4tme/ORIGIN/actions/runs/52480997487), commit `7b95c83` : ÉCHEC de deux étapes, les autres réussies. Mesures, plus grande taille, même processeur (AMD EPYC 9V74) sous les deux systèmes. Windows : créneaux 1,28, journaux 1,58, rebonds 1,05. Linux : créneaux 1,19, journaux 1,72, rebonds 0,73 face à Rust qui contrôle les débordements, 0,85 face à Rust sans contrôle. NOVA garde un retard net sur les textes.
+- Premier échec, « Placement du code » : `nova build --rust` ne créait pas le dossier demandé. Le banc le créait, ce qui cachait l'écart. Les deux font maintenant pareil.
+- Second échec, « Jeu dans un navigateur », natif : la fenêtre quittée dans le même pas qu'une reprise ne mettait pas la partie en pause. Défaut réel de `jeu.nova`, présent depuis le début. `outils/jeu.py` le reproduit au banc à coup sûr, puis donne 0 écart après correction.
+- `py -3 outils/bilan.py` : neuf bilans face à un témoin, dépôt au service, refus, partie tronquée, puis la règle de score passée de 10 à 15 points dans le seul `regles.nova`. Les parties d'avant sont refusées, les nouvelles acceptées. 0 écart, interprété et natif, graines 1 et 2.
+- `next.py` : 211 cas. `natif.py` : 134. `applications.py` et `service.py`, graine 21 : 115 et 86 essais. 0 écart.
+- NON TESTÉ : la pause corrigée, le bilan et les placements par de vrais exécutables, l'exécution n°11 le fait.

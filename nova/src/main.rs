@@ -94,6 +94,10 @@ impl Host for Computer {
         fs::write(path, content)
     }
 
+    fn create_folder(&mut self, path: &Path) -> io::Result<()> {
+        fs::create_dir_all(path)
+    }
+
     fn build(&mut self, sources: &[Produced], target: &Path) -> Result<(), String> {
         toolchain::compile(sources, target)
     }
