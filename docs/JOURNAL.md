@@ -853,3 +853,4 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 ### 2026-12-29 | S03 | Dernière exécution de la mission
 
 - [Exécution n°16](https://github.com/spp4tme/ORIGIN/actions/runs/52499817935), commit `269cb4e` : RÉUSSIE sous Windows et Linux, toutes les étapes, première étape de la démonstration comprise. 233 cas, 153 programmes natifs, 1 030 fichiers NVC, 40 programmes au hasard, 0 écart. Mesures ajoutées à [MESURES](MESURES.md).
+- Les commandes du rapport final ont été lancées une à une par la machine virtuelle. `outils/invite.py` ne savait plus écrire dans un dossier existant du PC, ni créer celui de `nova new` : corrigé, puis `compile`, `exec` et `new` rejoués. Seul cet outil de PC-A était touché.

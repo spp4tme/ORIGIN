@@ -230,13 +230,20 @@ def main():
     if "--root" in choix.arguments[:-1]:
         racine = choix.arguments[choix.arguments.index("--root") + 1]
     entree = choix.entree.read_bytes() if choix.entree else b""
-    demande = Demande(choix.arguments, rassembler(choix.arguments, racine), entree)
+    fichiers = rassembler(choix.arguments, racine)
+    # Un dossier d'arrivée qui existe sur ce PC existe aussi dans la machine, qui ne reçoit que des fichiers.
+    for argument in choix.arguments[1:]:
+        dossier, separateur, _ = argument.replace("\\", "/").rpartition("/")
+        if separateur and Path(dossier).is_dir():
+            fichiers.setdefault(dossier + "/.present", b"")
+    demande = Demande(choix.arguments, fichiers, entree)
     try:
         [reponse] = executer([demande], choix.delai)
     except Panne as panne:
         print(panne, file=sys.stderr)
         return 3
     for nom, contenu in reponse.ecrits.items():
+        Path(nom).parent.mkdir(parents=True, exist_ok=True)
         Path(nom).write_bytes(contenu)
     sys.stdout.buffer.write(reponse.sortie)
     sys.stdout.buffer.flush()
