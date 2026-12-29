@@ -849,3 +849,7 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - `py -3 outils/demonstration.py --graine 31`, dans une copie neuve du dépôt dont le chemin contient un espace et un accent : six étapes, chaque attente remplie, 759 s. Dans la machine virtuelle : aucun vrai exécutable n'y est lancé.
 - GEN2-09 : contrat, bibliothèque, réunion des étapes, `nova new`, applications sans changement du compilateur. GEN2-10 : lecteur NVC en NOVA, éprouvé face aux témoins. Les deux passent à `VALIDE`.
 - Restent ouverts dans ces lots : construction incrémentale, tâches en parallèle, appel de bibliothèques du système, `nova migrate`. Retard de 37 à 73 % sur les textes : la ligne lue est copiée, et chaque morceau compte ses détenteurs. Des tranches empruntées à la ligne sont la piste, non essayée.
+
+### 2026-12-29 | S03 | Dernière exécution de la mission
+
+- [Exécution n°16](https://github.com/spp4tme/ORIGIN/actions/runs/52499817935), commit `269cb4e` : RÉUSSIE sous Windows et Linux, toutes les étapes, première étape de la démonstration comprise. 233 cas, 153 programmes natifs, 1 030 fichiers NVC, 40 programmes au hasard, 0 écart. Mesures ajoutées à [MESURES](MESURES.md).

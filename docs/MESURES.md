@@ -97,16 +97,15 @@ py -3 outils/mesurer.py --banc
 | `demarrage`, un affichage | Windows | 6,33 | 6,10 | 1,03 [1,03 ; 1,04] | 3,9 et 3,9 | Parité pratique |
 | | Linux | 0,71 | 0,60 | 1,17 [1,15 ; 1,19] | 2,3 et 2,1 | Retard, 0,1 ms |
 
-**D'une exécution à l'autre.** GitHub change de processeur, et le classement change avec lui. Rapports à la plus grande taille :
+**D'une exécution à l'autre.** GitHub change de processeur, et le classement change avec lui. Rapports à la plus grande taille, Windows puis Linux :
 
-| Charge | n°12, Xeon 6973P-C et EPYC 9V45 | [n°15](https://github.com/spp4tme/ORIGIN/actions/runs/52497144433), EPYC 9V74 et Xeon 6975P-C | Ce qui tient partout |
-| --- | --- | --- | --- |
-| | Windows, Linux | Windows, Linux | |
-| `creneaux` | non lu, non lu | 1,26, 1,05 | Retard, de 5 à 28 % avec l'exécution n°11 |
-| `journaux` | 1,37, 1,73 | 1,62, 1,41 | Retard net |
-| `rebonds` | 1,06, 0,83 | 1,05, 1,00 | Rien de plus que l'effet du placement |
-| `parcours` | 0,93, 0,91 | 0,92, 1,02 | De la parité à un avantage de 9 % |
-| `dictionnaire` | 1,04, 0,72 | 0,93, 1,17 | Rien : le sens change avec le processeur |
+| Charge | n°12, Xeon 6973P-C et EPYC 9V45 | [n°15](https://github.com/spp4tme/ORIGIN/actions/runs/52497144433), EPYC 9V74 et Xeon 6975P-C | [n°16](https://github.com/spp4tme/ORIGIN/actions/runs/52499817935), EPYC 9V45 et 9V74 | Ce qui tient partout |
+| --- | --- | --- | --- | --- |
+| `creneaux` | non lu | 1,26 et 1,05 | 1,28 et 1,19 | Retard, de 5 à 28 % |
+| `journaux` | 1,37 et 1,73 | 1,62 et 1,41 | 1,63 et 1,69 | Retard net |
+| `rebonds` | 1,06 et 0,83 | 1,05 et 1,00 | 1,06 et 0,73 | Rien de plus que l'effet du placement |
+| `parcours` | 0,93 et 0,91 | 0,92 et 1,02 | 0,87 et 0,93 | De la parité à un avantage de 13 % |
+| `dictionnaire` | 1,04 et 0,72 | 0,93 et 1,17 | 0,75 et 0,90 | Rien : le sens change avec le processeur |
 
 - `parcours` et `dictionnaire` n'ont pas été recompilés avec d'autres placements : leur avantage peut en venir en partie. Le code de `parcours` contrôle les débordements des deux côtés.
 - **`dictionnaire` ne compare pas les mêmes tables.** Celle de NOVA garde l'ordre des ajouts et emploie un mélange rapide, sans défense contre des clés choisies pour se heurter. Le `HashMap` de Rust a cette défense, et la référence tient l'ordre dans un `Vec` à part.
