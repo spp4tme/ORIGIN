@@ -97,6 +97,17 @@ py -3 outils/mesurer.py --banc
 | `demarrage`, un affichage | Windows | 6,33 | 6,10 | 1,03 [1,03 ; 1,04] | 3,9 et 3,9 | Parité pratique |
 | | Linux | 0,71 | 0,60 | 1,17 [1,15 ; 1,19] | 2,3 et 2,1 | Retard, 0,1 ms |
 
+**D'une exécution à l'autre.** GitHub change de processeur, et le classement change avec lui. Rapports à la plus grande taille :
+
+| Charge | n°12, Xeon 6973P-C et EPYC 9V45 | [n°15](https://github.com/spp4tme/ORIGIN/actions/runs/52497144433), EPYC 9V74 et Xeon 6975P-C | Ce qui tient partout |
+| --- | --- | --- | --- |
+| | Windows, Linux | Windows, Linux | |
+| `creneaux` | non lu, non lu | 1,26, 1,05 | Retard, de 5 à 28 % avec l'exécution n°11 |
+| `journaux` | 1,37, 1,73 | 1,62, 1,41 | Retard net |
+| `rebonds` | 1,06, 0,83 | 1,05, 1,00 | Rien de plus que l'effet du placement |
+| `parcours` | 0,93, 0,91 | 0,92, 1,02 | De la parité à un avantage de 9 % |
+| `dictionnaire` | 1,04, 0,72 | 0,93, 1,17 | Rien : le sens change avec le processeur |
+
 - `parcours` et `dictionnaire` n'ont pas été recompilés avec d'autres placements : leur avantage peut en venir en partie. Le code de `parcours` contrôle les débordements des deux côtés.
 - **`dictionnaire` ne compare pas les mêmes tables.** Celle de NOVA garde l'ordre des ajouts et emploie un mélange rapide, sans défense contre des clés choisies pour se heurter. Le `HashMap` de Rust a cette défense, et la référence tient l'ordre dans un `Vec` à part.
 - **Réunir les étapes.** `parcours`, plus grande taille : 0,56 fois le temps du même programme sans réunion sous Windows, 0,90 sous Linux. Face à une boucle NOVA écrite à la main : 1,01 et 0,90.

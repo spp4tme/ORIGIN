@@ -1,6 +1,6 @@
 # ORIGIN | Point de reprise
 
-Cible : GEN2-09
+Cible : AUCUNE
 
 ## Session S03, PC-A, branche `genesis/nova-language-v2`
 
@@ -8,13 +8,16 @@ Mission d'Anthony : construire l'édition moderne de NOVA (`nova next`), du lang
 
 **Fait.** Langage, types, interpréteur, présentation, bytecode, exécutables natifs par Rust (D-042), fichiers, réseau local, treize modules `nova.*`. Applications, service local, jeu et bilan qui réemploie le jeu et le service.
 
-**En cours.** GEN2-09 : contrat dans [NOVA-NEXT](NOVA-NEXT.md), `nova new`, réunion des étapes, `expect`, collections remplies, programmes au hasard. Lire l'exécution GitHub la plus récente, puis valider GEN2-09 et GEN2-10.
+**État.** Les onze lots, GEN2-00 à GEN2-10, sont `VALIDE`. Contrat du langage dans [NOVA-NEXT](NOVA-NEXT.md), mesures dans [MESURES](MESURES.md). La branche n'est pas fusionnée : c'est à Anthony de décider.
 
-**Ensuite.** Parcours des démonstrations de la mission depuis une copie propre, `docs/ARCHITECTURE.md`, puis le rapport final. Au-delà : cache de construction, tâches en parallèle, `nova migrate`.
+**Prochaine tâche à ouvrir.** Tranches de texte empruntées à la ligne lue, pour `journaux`, le plus grand retard sur Rust. Fichiers : `nova/src/next/texts.rs`, `support.rs` (`kept`, `next_row`), `native/values.rs`. Test : `py -3 outils/mesurer.py --banc --charge journaux`, aujourd'hui 1,50 fois les instructions de Rust. Risque : une tranche gardée plus longtemps que sa ligne.
+
+**Ensuite.** Cache de construction, tâches en parallèle, `nova migrate`.
 
 ## Commandes utiles
 
 - `py -3 outils/direct.py --natif examples/next/balises/jeu.nova` : jouer ici, dans un navigateur.
+- `py -3 outils/demonstration.py` : le parcours complet, environ treize minutes. `--etape 1` : moins d'une minute.
 - `py -3 outils/next.py` : corpus moderne dans la machine virtuelle. `--cas mot` pour quelques cas.
 - `py -3 outils/natif.py` : les mêmes programmes, traduits en Rust, compilés et exécutés dans le banc.
 - `py -3 outils/applications.py`, `service.py`, `jeu.py` : programmes NOVA face à leurs témoins Python.

@@ -841,3 +841,11 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - La lacune native notée sur `table[table["a"]] becomes …` ne se reproduit pas. Deux cas la gardent, dans `corpus/next/lacunes.txt`.
 - `next.py` : 233 cas, 156 présentations, 9 programmes du contrat. `natif.py` : 153. 0 écart.
 - NON TESTÉ : ces ajouts par de vrais exécutables.
+
+### 2026-12-29 | S03 | GEN2-09 et GEN2-10 validés, démonstration depuis une copie propre
+
+- [Exécution n°15](https://github.com/spp4tme/ORIGIN/actions/runs/52497144433), commit `ca444af` : RÉUSSIE sous Windows et Linux. `expect`, collections remplies, lecteur de sections, et 40 programmes au hasard, dont 2 finissent par une faute, 0 écart.
+- D'autres processeurs donnent d'autres rapports : `dictionnaire` passe de 0,72 à 1,17 sous Linux, `parcours` de 0,91 à 1,02. [MESURES](MESURES.md) compare les deux exécutions et ne garde que ce qui tient.
+- `py -3 outils/demonstration.py --graine 31`, dans une copie neuve du dépôt dont le chemin contient un espace et un accent : six étapes, chaque attente remplie, 759 s. Dans la machine virtuelle : aucun vrai exécutable n'y est lancé.
+- GEN2-09 : contrat, bibliothèque, réunion des étapes, `nova new`, applications sans changement du compilateur. GEN2-10 : lecteur NVC en NOVA, éprouvé face aux témoins. Les deux passent à `VALIDE`.
+- Restent ouverts dans ces lots : construction incrémentale, tâches en parallèle, appel de bibliothèques du système, `nova migrate`. Retard de 37 à 73 % sur les textes : la ligne lue est copiée, et chaque morceau compte ses détenteurs. Des tranches empruntées à la ligne sont la piste, non essayée.

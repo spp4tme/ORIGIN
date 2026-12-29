@@ -27,7 +27,31 @@ Trois façons d'exécuter, à ne pas confondre :
 
 - **Interprétation.** L'arbre du programme est parcouru directement. C'est la référence qui définit le bon résultat.
 - **Bytecode.** Le programme est traduit en instructions simples pour une machine imaginaire, la VM. Le même fichier `.nvc` peut tourner sur l'hôte et dans ORIGIN OS.
-- **Code machine.** Le programme serait traduit en instructions du processeur x86-64. Prévu à NOVA-07, rien n'existe.
+- **Code machine.** `nova build` produit un exécutable x86-64 depuis un source de l'édition moderne, en passant par Rust et `rustc` (D-042). Aucun générateur propre à NOVA n'existe : c'est l'objet de NOVA-07.
+
+## Parcours d'un programme moderne
+
+Un source qui commence par `nova next` suit [NOVA-NEXT](NOVA-NEXT.md). Tout est dans `nova/src/next`.
+
+```mermaid
+flowchart LR
+  source["programme.nova<br/>et ses modules"] --> arbre["Jetons, arbre<br/>lexer, parser"]
+  arbre --> controle["Programme contrôlé<br/>check, typed"]
+  controle --> interp["Interpréteur<br/>de référence"]
+  controle --> portable["portable.rs<br/>édition historique"]
+  portable --> nvc["programme.nvc<br/>VM NOVA, ORIGIN OS"]
+  controle --> fusion["fusion.rs<br/>étapes réunies"]
+  fusion --> rust["Rust produit<br/>native"]
+  rust --> exe["Exécutable<br/>par rustc"]
+```
+
+| Partie | Rôle | Emplacement |
+| --- | --- | --- |
+| Primitives | Ce que NOVA ne peut pas écrire lui-même : nombres, textes, collections, système | `library.rs`, `primitives.rs`, `runtime.rs` |
+| Bibliothèque | Règles et modules `nova.*`, écrits en NOVA | `library.nova`, `modules/` |
+| Services | Fichiers, horloge et connexions locales, les mêmes pour l'interpréteur et un exécutable | `services.rs`, `host.rs` |
+| Soutien des exécutables | Joint tel quel au Rust produit, sans `unsafe` | `support.rs`, `texts.rs`, `platform.rs` |
+| Banc invité | La même bibliothèque dans QEMU, pour un PC qui ne lance pas ce qu'il compile (D-041) | `guest/` |
 
 ## Composants
 
