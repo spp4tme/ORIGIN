@@ -1,18 +1,16 @@
 # ORIGIN | Point de reprise
 
-Cible : AUCUNE
+Cible : GEN3-01
 
-## Session S03, PC-A, branche `genesis/nova-language-v2`
+## Session S04, PC-A, branche `genesis/nova-performance-v3`
 
-Mission d'Anthony : construire l'édition moderne de NOVA (`nova next`), du langage à l'exécutable natif, aux outils et à un jeu. Lots GEN2-00 à GEN2-10 dans [TACHES](TACHES.md). Ne pas toucher `main`.
+Mission d'Anthony : rapprocher de Rust la vitesse du code NOVA écrit naturellement, sans changer ses réponses. Base figée : `af99183`, pointe de `genesis/nova-language-v2`. Ne pas toucher `main` ni cette base. Chaque commit est poussé.
 
-**Fait.** Langage, types, interpréteur, présentation, bytecode, exécutables natifs par Rust (D-042), fichiers, réseau local, treize modules `nova.*`. Applications, service local, jeu et bilan qui réemploie le jeu et le service.
+**En cours.** GEN3-01 : `outils/mesurer.py` compare base, candidat et Rust par groupes, bruit de la base contre elle-même compris. Fichiers : `outils/mesurer.py`, `outils/revision.py`, `outils/epreuve_mesurer.py`, `.github/workflows/genesis.yml`. Test attendu : une copie faussée exprès est refusée, la base contre elle-même donne le bruit.
 
-**État.** Les onze lots, GEN2-00 à GEN2-10, sont `VALIDE`. Contrat du langage dans [NOVA-NEXT](NOVA-NEXT.md), mesures dans [MESURES](MESURES.md). La branche n'est pas fusionnée : c'est à Anthony de décider.
+**Ensuite.** GEN3-02 à GEN3-06 dans [TACHES](TACHES.md) : compter, puis réduire le coût des textes, scripts, service local, construction.
 
-**Prochaine tâche à ouvrir.** Tranches de texte empruntées à la ligne lue, pour `journaux`, le plus grand retard sur Rust. Fichiers : `nova/src/next/texts.rs`, `support.rs` (`kept`, `next_row`), `native/values.rs`. Test : `py -3 outils/mesurer.py --banc --charge journaux`, aujourd'hui 1,50 fois les instructions de Rust. Risque : une tranche gardée plus longtemps que sa ligne.
-
-**Ensuite.** Cache de construction, tâches en parallèle, `nova migrate`.
+**Acquis.** Édition moderne complète, lots GEN2-00 à GEN2-10 `VALIDE`. Contrat dans [NOVA-NEXT](NOVA-NEXT.md), mesures dans [MESURES](MESURES.md).
 
 ## Commandes utiles
 

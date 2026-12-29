@@ -8,8 +8,10 @@ d'un troisième programme, écrit ici en Python par une autre méthode. Une seul
 annule la charge.
 
   py -3 outils/mesurer.py --moteur target/release/nova        durées, sur ce système
+  py -3 outils/mesurer.py --moteur … --base af99183           avec une autre révision, dans les mêmes groupes
   py -3 outils/mesurer.py --moteur … --placements             effet de la place du code en mémoire
   py -3 outils/mesurer.py --banc                              instructions et allocations, dans QEMU
+  py -3 outils/mesurer.py --banc --base af99183               de même, avec les outils de cette révision
 
 Python 3.8+, bibliothèque standard, rustc.
 """
@@ -27,17 +29,18 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import Callable, NamedTuple
 
+import compter
 import invite
-import natif
+import revision
+from groupes import MARGE, Divergence, conclure, intervalle
 
 EXEMPLES = invite.RACINE / "examples" / "next"
 REFERENCES = invite.RACINE / "outils" / "mesures"
 # Réglages fixés avant la première mesure. Les changer impose de tout reprendre.
 GRAINES = (271828, 8627, 31415)  # une série par graine
 PAIRES_PAR_SERIE = 10
-MARGE = 0.05
-TIRAGES = 5000
 OPTIONS = ["--edition=2024", "-Copt-level=3", "-Ccodegen-units=1", "-Cpanic=abort", "-Cstrip=symbols"]
 
 
@@ -147,16 +150,28 @@ def demarrage(hasard, taille):
     return b"", "prêt\n".encode()
 
 
-CHARGES = {  # nom : générateur, tailles, unité, taille pour le banc
-    "creneaux": (creneaux, (1000, 50000, 400000), "lignes", 20000),
-    "journaux": (journaux, (45000, 720000, 2900000), "lignes", 40000),
-    "rebonds": (rebonds, (1024, 16384, 65536), "corps, 600 pas", 2048),
-    "parcours": (parcours, (1000, 100000, 1000000), "valeurs, 200 tours", 20000),
-    "dictionnaire": (dictionnaire, (1000, 100000, 1000000), "ajouts, autant de recherches", 20000),
-    "demarrage": (demarrage, (0,), "un affichage", 0),
+class Charge(NamedTuple):
+    generer: Callable
+    tailles: tuple
+    unite: str
+    banc: int  # taille pour le banc
+
+
+CHARGES = {
+    "creneaux": Charge(creneaux, (1000, 50000, 400000), "lignes", 20000),
+    "journaux": Charge(journaux, (45000, 720000, 2900000), "lignes", 40000),
+    "rebonds": Charge(rebonds, (1024, 16384, 65536), "corps, 600 pas", 2048),
+    "parcours": Charge(parcours, (1000, 100000, 1000000), "valeurs, 200 tours", 20000),
+    "dictionnaire": Charge(dictionnaire, (1000, 100000, 1000000), "ajouts, autant de recherches", 20000),
+    "demarrage": Charge(demarrage, (0,), "un affichage", 0),
 }
 # Autres écritures NOVA du même travail : ce que coûte la chaîne, avec et sans réunion des étapes.
 VARIANTES = {"parcours": {"NOVA en une boucle": ("parcours_boucle", []), "NOVA sans réunion": ("parcours", ["--simple"])}}
+
+
+def sources(nom):
+    """Programme NOVA d'une charge, et sa référence Rust."""
+    return EXEMPLES / (nom + ".nova"), REFERENCES / (nom + ".rs")
 
 
 # --- Durées ---
@@ -246,26 +261,9 @@ def construire(moteur, dossier, nom):
     return programmes, durees
 
 
-def intervalle(rapports, graine):
-    """Médiane des rapports et son intervalle à 95 %, par rééchantillonnage des paires."""
-    hasard = random.Random(graine)
-    medianes = sorted(statistics.median(hasard.choices(rapports, k=len(rapports))) for _ in range(TIRAGES))
-    return statistics.median(rapports), medianes[TIRAGES * 25 // 1000], medianes[TIRAGES * 975 // 1000 - 1]
-
-
-def conclure(bas, haut):
-    if haut < 1 - MARGE:
-        return "avantage NOVA"
-    if bas > 1 + MARGE:
-        return "retard NOVA"
-    if bas >= 1 - MARGE and haut <= 1 + MARGE:
-        return "parité pratique"
-    return "indécis"
-
-
 def mesurer(programmes, nom, taille, dossier, ecrire_ligne):
     """Paires NOVA et référence, en ordre alterné. Rend les durées et le pic de chaque candidat."""
-    generer = CHARGES[nom][0]
+    generer = CHARGES[nom].generer
     durees = {candidat: [] for candidat in programmes}
     entree, sortie = dossier / "entree.bin", dossier / "sortie.bin"
     for serie, graine in enumerate(GRAINES):
@@ -311,7 +309,7 @@ def par_les_durees(moteur, noms, dossier):
         for nom in noms:
             try:
                 programmes, constructions = construire(moteur, Path(travail), nom)
-                for taille in CHARGES[nom][1]:
+                for taille in CHARGES[nom].tailles:
                     durees, pics = mesurer(programmes, nom, taille, Path(travail), lignes.writerow)
                     for reference in list(programmes)[1:]:
                         rapports = [nova / rust for nova, rust in zip(durees["NOVA"], durees[reference])]
@@ -341,7 +339,7 @@ def par_les_placements(moteur, noms):
         travail = Path(travail)
         entree, sortie = travail / "entree.bin", travail / "sortie.bin"
         for nom in noms:
-            contenu, attendue = CHARGES[nom][0](random.Random(GRAINES[0]), CHARGES[nom][1][-1])
+            contenu, attendue = CHARGES[nom].generer(random.Random(GRAINES[0]), CHARGES[nom].tailles[-1])
             entree.write_bytes(contenu)
             produit = travail / nom
             subprocess.run([str(moteur), "build", "--rust", str(produit), str(EXEMPLES / (nom + ".nova"))], check=True)
@@ -371,54 +369,58 @@ def par_les_placements(moteur, noms):
 
 # --- Instructions et allocations ---
 
-def par_le_banc(noms):
+def par_le_banc(noms, nom_de_base=None):
     """Instructions exécutées et mémoire demandée, les mêmes à chaque essai."""
-    demandes, titres = [], []
-    ecritures = [(nom, "", (nom, [])) for nom in noms]
-    ecritures += [(nom, titre, une) for nom in noms for titre, une in VARIANTES.get(nom, {}).items()]
-    for nom, titre, (source, options) in ecritures:
-        fichier = source + ".nova"
-        titres.append((nom, titre))
-        demandes.append(invite.Demande(["build", *options, "--rust", "rust", fichier],
-                                       {fichier: (EXEMPLES / fichier).read_bytes()}))
-    produits = invite.executer(demandes)
-    for produit in produits:
-        if produit.code:
-            raise invite.Panne(produit.message)
-    natif.reunir([produit.ecrits for produit in produits], [REFERENCES / (nom + ".rs") for nom in noms])
-    programme = natif.compiler("3")
-    essais, attendues = [], []
-    for rang, nom in enumerate(noms):
-        generer, _, _, taille = CHARGES[nom]
-        contenu, attendue = generer(random.Random(GRAINES[0]), taille)
-        demande = invite.Demande([], {}, contenu)
-        essais += [(rang, demande), (rang + len(titres), demande)]
-        attendues += [attendue, attendue]
-    for rang, (nom, _) in list(enumerate(titres))[len(noms):]:
-        essais.append((rang, essais[2 * noms.index(nom)][1]))
-    reponses = natif.lancer(programme, essais, compter=True)
-    print("%-9s %7s  %14s %14s %6s   %s" % (
-        "charge", "taille", "instr. NOVA", "instr. Rust", "ratio", "allocations NOVA / Rust"))
+    ecritures = [(nom, "", sources(nom)[0], []) for nom in noms]
+    ecritures += [(nom, titre, EXEMPLES / (source + ".nova"), options)
+                  for nom in noms for titre, (source, options) in VARIANTES.get(nom, {}).items()]
     pannes = 0
-    for rang, nom in enumerate(noms):
-        nova, rust = reponses[2 * rang], reponses[2 * rang + 1]
-        if any(reponse.code or reponse.sortie != attendues[2 * rang] for reponse in (nova, rust)):
+    with tempfile.TemporaryDirectory() as travail:
+        entrees, attendues = {}, {}
+        for nom in noms:
+            contenu, attendues[nom] = CHARGES[nom].generer(random.Random(GRAINES[0]), CHARGES[nom].banc)
+            entrees[nom] = str(Path(travail) / (nom + ".bin"))
+            Path(entrees[nom]).write_bytes(contenu)
+        plan = {
+            "programmes": [(str(source), options) for _, _, source, options in ecritures],
+            "references": [str(sources(nom)[1]) for nom in noms],
+            "essais": [(rang, entrees[nom]) for rang, (nom, *_) in enumerate(ecritures)]
+            + [(len(ecritures) + rang, entrees[nom]) for rang, nom in enumerate(noms)]}
+        reponses = compter.compter(plan)
+        rust = dict(zip(noms, reponses[len(ecritures):]))
+        avant = dict(zip(noms, compter_la_base(nom_de_base, plan, Path(travail)))) if nom_de_base else {}
+    print("%-12s %7s  %14s %14s %6s   %s" % (
+        "charge", "taille", "instr. NOVA", "instr. Rust", "ratio", "allocations NOVA / Rust"))
+    for (nom, titre, *_), (code, sortie, instructions, allocations) in zip(ecritures, reponses):
+        justes = [(code, sortie), rust[nom][:2]] + ([tuple(avant[nom][:2])] if nom in avant else [])
+        if any(juste != (0, attendues[nom]) for juste in justes):
             pannes += 1
-            print("%s : réponse fausse" % nom)
-            continue
-        comptes = [reponse.ecrits["allocations"].split()[0].decode() for reponse in (nova, rust)]
-        print("%-9s %7d  %14d %14d %6.2f   %s / %s" % (
-            nom, CHARGES[nom][3], nova.ticks, rust.ticks, nova.ticks / rust.ticks, *comptes))
-    for (nom, titre), reponse in zip(titres[len(noms):], reponses[2 * len(noms):]):
-        rang = noms.index(nom)
-        if reponse.code or reponse.sortie != attendues[2 * rang]:
-            pannes += 1
-            print("%s, %s : réponse fausse" % (nom, titre))
-            continue
-        print("%-9s %-22s %14d instructions, %.2f fois Rust, %s allocations, %s octets demandés" % (
-            nom, titre, reponse.ticks, reponse.ticks / reponses[2 * rang + 1].ticks,
-            *[un.decode() for un in reponse.ecrits["allocations"].split()[:2]]))
+            print("%s%s : réponse fausse" % (nom, titre and ", " + titre))
+        elif titre:
+            print("%-12s %-22s %14d instructions, %.2f fois Rust, %d allocations, %d octets demandés" % (
+                nom, titre, instructions, instructions / rust[nom][2], *allocations[:2]))
+        else:
+            print("%-12s %7d  %14d %14d %6.2f   %d / %d" % (
+                nom, CHARGES[nom].banc, instructions, rust[nom][2], instructions / rust[nom][2], allocations[0], rust[nom][3][0]))
+            if nom in avant:
+                _, _, anciennes, demandees = avant[nom]
+                print("%-12s %7s  %14d instructions pour la base, candidat / base %.2f ; allocations %d puis %d, "
+                      "octets demandés %d puis %d, au plus haut %d puis %d" % (
+                          nom, "", anciennes, instructions / anciennes, demandees[0], allocations[0],
+                          demandees[1], allocations[1], demandees[2], allocations[2]))
     return pannes
+
+
+def compter_la_base(nom_de_base, plan, travail):
+    """Les mêmes comptes, par le générateur, le soutien et le banc de cette révision."""
+    outils = revision.extraire(nom_de_base) / "outils"
+    (travail / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+    proc = subprocess.run([sys.executable, str(invite.RACINE / "outils" / "compter.py"), str(outils), str(travail / "plan.json")],
+                          capture_output=True, check=False)
+    if proc.returncode:
+        raise invite.Panne("banc de la base\n" + proc.stderr.decode("utf-8", "replace")[-3000:])
+    return [(code, bytes.fromhex(sortie), instructions, allocations)
+            for code, sortie, instructions, allocations in json.loads(proc.stdout)]
 
 
 def main():
@@ -426,19 +428,28 @@ def main():
     options.add_argument("--moteur", type=Path, metavar="NOVA", help="exécutable de nova, pour mesurer des durées")
     options.add_argument("--banc", action="store_true", help="instructions et allocations, dans la machine virtuelle")
     options.add_argument("--placements", action="store_true", help="avec --moteur, compare quatre placements du code")
-    options.add_argument("--charge", choices=list(CHARGES), help="une seule charge")
+    options.add_argument("--base", nargs="?", const="", metavar="REVISION",
+                         help="compare aussi avec cette révision, ou cet exécutable de nova ; celle de mesures/base.txt sinon")
+    options.add_argument("--charge", choices=list(CHARGES), action="append", help="une seule charge, répétable")
+    options.add_argument("--taille", type=int, help="avec --base, une seule taille")
     options.add_argument("--dossier", type=Path, default=invite.RACINE / "target" / "mesures", help="observations")
     choix = options.parse_args()
     if choix.banc == bool(choix.moteur):
         options.error("--moteur ou --banc")
-    noms = [choix.charge] if choix.charge else list(CHARGES)
+    noms = choix.charge or list(CHARGES)
+    base = choix.base if choix.base is None else choix.base or revision.base()
     try:
         if choix.banc:
-            return 1 if par_le_banc(noms) else 0
+            return 1 if par_le_banc(noms, base) else 0
+        if base:
+            import comparer
+            moteur = choix.moteur.resolve()
+            return 1 if (comparer.par_les_placements(moteur, base, noms) if choix.placements else
+                         comparer.par_les_revisions(moteur, base, noms, choix.dossier, choix.taille)) else 0
         if choix.placements:
             return par_les_placements(choix.moteur.resolve(), noms)
         return 1 if par_les_durees(choix.moteur.resolve(), noms, choix.dossier) else 0
-    except invite.Panne as panne:
+    except (invite.Panne, revision.Panne, Divergence) as panne:
         print(panne, file=sys.stderr)
         return 3
 

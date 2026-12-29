@@ -64,6 +64,25 @@ py -3 outils/latence.py --moteur target/release/nova
 py -3 outils/mesurer.py --banc
 ```
 
+### Deux révisions et Rust
+
+`--base` ajoute une révision d'avant dans la même session. Celle de `outils/mesures/base.txt` sert par défaut.
+
+- **Deux générateurs séparés.** La base est extraite de Git et construite dans son dossier, `target/revisions`. Les deux révisions compilent le même source NOVA. Avant toute mesure, le soutien que chacune joint à ses programmes est comparé octet par octet à celui de sa révision.
+- **Groupes.** Base, encore la base, candidat et Rust, une fois chacun, sur la même entrée. L'ordre suit un carré de Williams : chaque programme a chaque place et suit chaque autre aussi souvent. Trois graines, douze groupes chacune, un échauffement à part.
+- **Bruit.** Le rapport de la base à sa copie, mesuré dans les mêmes groupes. Un écart entre révisions ne compte que si tout son intervalle dépasse ce bruit et une marge de 2 % fixée d'avance.
+- **Mêmes réponses.** Sortie, sortie d'erreur, code et fichiers laissés, à chaque passage. Une divergence annule la charge. Le candidat doit aussi répondre comme la base à douze entrées incorrectes ou extrêmes.
+- **Placement.** Avec `--placements`, un écart qui change de sens est dit « sensible au placement ».
+- **Au banc.** `--banc --base` compte instructions et allocations avec les outils de chaque révision. Deux fois la même révision donne exactement les mêmes comptes.
+
+L'intervalle décrit la machine du jour, pas les autres processeurs. `outils/epreuve_mesurer.py` donne au pilote des réponses fausses exprès : il doit les refuser.
+
+```
+py -3 outils/mesurer.py --moteur target/release/nova --base
+py -3 outils/mesurer.py --banc --base --charge journaux
+py -3 outils/epreuve_mesurer.py --moteur target/release/nova
+```
+
 ### Résultats, plus grande taille
 
 [Exécution n°11](https://github.com/spp4tme/ORIGIN/actions/runs/52484677475), commit `0055d46`, AMD EPYC 9V74, 4 cœurs, rustc 1.100.1, Windows Server 2025 et Ubuntu 24.04.

@@ -854,3 +854,12 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 
 - [Exécution n°16](https://github.com/spp4tme/ORIGIN/actions/runs/52499817935), commit `269cb4e` : RÉUSSIE sous Windows et Linux, toutes les étapes, première étape de la démonstration comprise. 233 cas, 153 programmes natifs, 1 030 fichiers NVC, 40 programmes au hasard, 0 écart. Mesures ajoutées à [MESURES](MESURES.md).
 - Les commandes du rapport final ont été lancées une à une par la machine virtuelle. `outils/invite.py` ne savait plus écrire dans un dossier existant du PC, ni créer celui de `nova new` : corrigé, puis `compile`, `exec` et `new` rejoués. Seul cet outil de PC-A était touché.
+
+### 2026-12-29 | S04 | Mission GEN3 ouverte : comparaison appariée et textes gardés
+
+- Branche `genesis/nova-performance-v3` créée depuis `af99183`, pointe validée de `genesis/nova-language-v2` ([exécution n°19](https://github.com/spp4tme/ORIGIN/actions/runs/52503389782), RÉUSSIE). Aucune différence indexée ou locale au départ.
+- Avant toute optimisation : dix cas dans `corpus/next/lecture.txt`, où un morceau de ligne est gardé dans une forme, une liste, une clé, une file, un ensemble, une raison d'échec, ou rendu depuis un parcours, avec lecture imbriquée et écriture entre deux lignes. 0 écart sur la base, interprété et natif au banc.
+- `py -3 outils/lecture.py` : 175 entrées face à un témoin Python, 0 écart, interprété et natif au banc. Fins de ligne, caractères de deux à quatre octets, octets incorrects de chaque côté d'un bloc de 65 536 octets, lignes de 65 535 à 196 608 octets, morceaux gardés jusqu'à la fin.
+- `outils/mesurer.py --base` compare base, base encore, candidat et Rust par groupes équilibrés. `outils/revision.py` extrait et construit la base à part. `py -3 outils/epreuve_mesurer.py` : ordres équilibrés, cinq réponses fausses refusées, 0 écart.
+- `py -3 outils/mesurer.py --banc --base` : la base contre elle-même donne les mêmes comptes exactement. `journaux` : 1,46 fois les instructions de Rust, 10 allocations pour 40 000 lignes. `creneaux` : 1,26 fois, une allocation par ligne.
+- NON TESTÉ : ces outils avec de vrais exécutables. L'exécution GitHub de ce commit le fait.

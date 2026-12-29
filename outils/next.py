@@ -213,7 +213,7 @@ def verifier_presentation(cas, executer):
 
 def verifier_les_sources(executer):
     """Écarts des sources modernes du dépôt : ils sont tous déjà bien présentés."""
-    dossiers = [invite.RACINE / "examples" / "next", invite.RACINE / "nova" / "src" / "next"]
+    dossiers = [invite.RACINE / nom for nom in ("examples/next", "nova/src/next", "corpus/lecture", "outils/mesures")]
     sources = [un for dossier in dossiers for un in sorted(dossier.rglob("*.nova"))]
     reponses = executer([invite.Demande(["fmt", "--check", PRINCIPAL], {PRINCIPAL: un.read_bytes()}) for un in sources])
     changes = [un.relative_to(invite.RACINE).as_posix() for un, reponse in zip(sources, reponses) if reponse.code]

@@ -1,0 +1,25 @@
+nova next
+
+// Sépare NIVEAU|durée|message comme examples/next/journaux.nova, et montre tout ce qu'elle trouve.
+
+shape Entry
+    level text
+    duration int
+    message text
+end
+
+line text : entry gives outcome of Entry, text
+    level is line : before "|" : orFail "durée absente" : try
+    rest is line : after "|" : orFail "durée absente" : try
+    written is rest : before "|" : orFail "message absent" : try
+    message is rest : after "|" : orFail "message absent" : try
+    duration is written : natural : orFail "durée illisible : {written}" : try
+    when written.bytes > 5 or duration > 60000
+        give fail "durée trop longue"
+    end
+    give ok (Entry at level = level, duration = duration, message = message)
+end
+
+each line in (: console.lines)
+    line : entry : show
+end

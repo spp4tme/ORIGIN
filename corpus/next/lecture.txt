@@ -1,0 +1,331 @@
+=== lecture-prefixe | Le début de la première ligne survit aux lignes suivantes
+nova next
+state kept is ""
+state previous is ""
+each line, rank in (: console.lines)
+    when rank = 0
+        kept becomes line : before "|" : otherwise "?"
+    end
+    "{kept} {previous}>{line}" : show
+    previous becomes line
+end
+"{kept} {previous}" : show
+--- entree
+premier|1
+deux|22222222222222222
+
+quatre|4
+--- sortie
+premier >premier|1
+premier premier|1>deux|22222222222222222
+premier deux|22222222222222222>
+premier >quatre|4
+premier quatre|4
+=== lecture-gardee | Un morceau de ligne gardé dans une forme, une liste, une clé, une file et un ensemble
+nova next
+
+shape Seen
+    name text
+    size int
+end
+
+line text : seen gives Seen
+    give Seen at name = (line : before "|" : otherwise line), size = line.bytes
+end
+
+state all list of Seen is []
+state counts is map of text, int
+state waiting is queue of text
+state ends is set of text
+state longest maybe of text is none
+state best is 0
+each line in (: console.lines)
+    one is line : seen
+    all : add one
+    counts[one.name] becomes (counts : get one.name : otherwise 0) + 1
+    waiting : push (line : after "|" : otherwise "")
+    ends : add (line : slice line.bytes - 1, line.bytes)
+    when line.bytes > best
+        best becomes line.bytes
+        longest becomes some line
+    end
+end
+all : show
+counts : show
+"{counts["nord"]} {counts : has "sud"} {counts : has "est"}" : show
+waiting : show
+waiting : pull : show
+ends : show
+longest : show
+all : map (one gives one.name) : joined "," : show
+--- entree
+nord|a
+sud|un message bien plus long que les autres
+nord|b
+ouest
+nord|a
+--- sortie
+[(Seen at name = "nord", size = 6), (Seen at name = "sud", size = 44), (Seen at name = "nord", size = 6), (Seen at name = "ouest", size = 5), (Seen at name = "nord", size = 6)]
+map ["nord" = 3, "sud" = 1, "ouest" = 1]
+3 true false
+queue ["a", "un message bien plus long que les autres", "b", "", "a"]
+some "a"
+set ["a", "s", "b", "t"]
+some "sud|un message bien plus long que les autres"
+nord,sud,nord,ouest,nord
+=== lecture-rendue | Une règle rend une ligne depuis son parcours, et la lecture reprend après elle
+nova next
+
+: nextLong limit int gives maybe of text
+    each line in (: console.lines)
+        when line.bytes > limit
+            give some line
+        end
+    end
+    give none
+end
+
+first is : nextLong 3
+second is : nextLong 3
+third is : nextLong 3
+"{first} {second} {third}" : show
+--- entree
+un
+trois
+a
+quatre
+fin
+--- sortie
+some "trois" some "quatre" none
+=== lecture-imbriquee | Lire pendant un parcours continue la même entrée
+nova next
+
+shape Block
+    title text
+    lines list of text
+end
+
+state blocks list of Block is []
+each header in (: console.lines)
+    wanted is header : after " " : otherwise "0" : natural : otherwise 0
+    state lines list of text is []
+    when wanted > 0
+        each line in (: console.lines)
+            lines : add line
+            "{header} : {line}" : show
+            when lines.length = wanted
+                stop
+            end
+        end
+    end
+    blocks : add (Block at title = (header : before " " : otherwise header), lines = lines)
+end
+blocks : show
+--- entree
+un 1
+a
+deux 2
+b
+c
+vide 0
+trois 3
+d
+--- sortie
+un 1 : a
+deux 2 : b
+deux 2 : c
+trois 3 : d
+[(Block at title = "un", lines = ["a"]), (Block at title = "deux", lines = ["b", "c"]), (Block at title = "vide", lines = []), (Block at title = "trois", lines = ["d"])]
+=== lecture-ecriture | Écrire entre deux lectures, depuis le parcours et depuis une règle
+nova next
+
+line text : echoed gives text
+    "<{line}>" : show
+    line : console.write
+    give line : upper
+end
+
+state rows is 0
+each line in (: console.lines)
+    when line = "saute"
+        skip
+    end
+    loud is line : echoed
+    " {loud} {line : echoed}" : show
+    rows becomes rows + 1
+end
+rows : show
+--- entree
+a
+saute
+été
+--- sortie
+<a>
+a<a>
+a A A
+<été>
+été<été>
+été ÉTÉ ÉTÉ
+2
+=== lecture-morceaux | Des morceaux de morceaux, gardés ligne après ligne
+nova next
+
+state table list of list of text is []
+state joined is ""
+state heads list of text is []
+each line in (: console.lines)
+    cells is line : split "," : map (cell gives cell : trim)
+    table : add cells
+    each cell in cells
+        joined becomes joined + cell + ";"
+        heads : add (cell : characters : first : otherwise "-")
+    end
+end
+table : show
+joined : show
+heads : joined "" : show
+table : map (cells gives cells : last : otherwise "") : sorted : show
+--- entree
+ a , bb,é
+,
+fin
+--- sortie
+[["a", "bb", "é"], ["", ""], ["fin"]]
+a;bb;é;;;fin;
+abé--f
+["", "fin", "é"]
+=== lecture-actions | Une action emploie la ligne, et ce qu'elle rend est gardé
+nova next
+names is ["port", "disque", "mémoire"]
+state found list of text is []
+state said list of text is []
+each line in (: console.lines)
+    level is line : before " " : otherwise ""
+    said becomes said + (names : keep (name gives line : contains name) : map (name gives "{level}/{name}"))
+    when names : any (name gives line : ends name)
+        found : add (line : after " " : otherwise "?")
+    end
+end
+said : show
+found : show
+--- entree
+ERR sur le port
+INFO disque et mémoire
+WARN rien
+--- sortie
+["ERR/port", "INFO/disque", "INFO/mémoire"]
+["sur le port", "disque et mémoire"]
+=== lecture-raison | La raison d'un échec garde la ligne en cause
+nova next
+
+choice Fault
+    empty
+    unknown line text
+    long line text, limit int
+end
+
+line text : level gives outcome of text, Fault
+    when line = ""
+        give fail empty
+    else when line.bytes > 8
+        give fail (long line, 8)
+    end
+    give line : before ":" : orFail (unknown line)
+end
+
+line text : described gives outcome of text, Fault
+    found is line : level : try
+    give ok "niveau {found}"
+end
+
+state faults list of Fault is []
+state good list of text is []
+each line in (: console.lines)
+    inspect (line : described)
+        case ok text
+            good : add text
+        case fail fault
+            faults : add fault
+    end
+end
+good : show
+faults : show
+--- entree
+ERR:a
+
+rien
+bien trop long
+INFO:b
+--- sortie
+["niveau ERR", "niveau INFO"]
+[empty, unknown "rien", (long "bien trop long", 8)]
+=== lecture-fichier | Garder ce qu'on lit de deux fichiers à la fois
+nova next
+bring nova.files
+
+path text : keys gives map of text, text
+    state found is map of text, text
+    each given in (path : files.rows 100)
+        inspect given
+            case line content
+                when content : contains "="
+                    key is content : before "=" : otherwise ""
+                    found[key] becomes content : after "=" : otherwise ""
+                end
+            case broken reason or unreadable reason
+                found["!"] becomes reason
+        end
+    end
+    give found
+end
+
+state pairs list of text is []
+each given in ("a.txt" : files.rows 100)
+    inspect given
+        case line content
+            others is "b.txt" : keys
+            pairs : add content + "/" + (others : get content : otherwise "-")
+        case broken reason or unreadable reason
+            pairs : add reason
+    end
+end
+pairs : show
+"b.txt" : keys : show
+"absent.txt" : keys : show
+--- fichier a.txt
+x
+z
+y
+--- fichier b.txt
+x=1
+rien
+y=2=3
+x=4
+--- sortie
+["x/4", "z/-", "y/2=3"]
+map ["x" = "4", "y" = "2=3"]
+map ["!" = "introuvable"]
+=== lecture-locale | Un morceau d'un texte construit par la règle survit à la règle
+nova next
+
+n int : label gives text
+    written is "<{n}|{n * n}>"
+    give written : after "|" : otherwise ""
+end
+
+line text : both gives list of text
+    own is line + "!"
+    give [line, own, (own : slice 1, own.bytes), (own : before "!" : otherwise "")]
+end
+
+state kept list of text is []
+each line, rank in (: console.lines)
+    kept becomes kept + (line : both)
+    kept : add (rank : label)
+end
+kept : show
+--- entree
+abc
+xé
+--- sortie
+["abc", "abc!", "bc!", "abc", "0>", "xé", "xé!", "é!", "xé", "1>"]

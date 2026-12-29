@@ -1,0 +1,69 @@
+nova next
+
+// Rend chaque ligne telle qu'elle est lue, et garde des morceaux de certaines jusqu'à la fin.
+// Le premier champ dit où : « garde » dans une liste, « cle » dans un dictionnaire, « file » dans
+// une file, « forme » dans une forme rendue par une règle, « ligne » la ligne entière.
+
+constant longest_line is 65536
+
+shape Piece
+    rank int
+    head text
+    tail text
+end
+
+line text : piece rank int gives Piece
+    head is line : before "|" : otherwise "?"
+    give Piece at rank = rank, head = head, tail = (line : after "|" : otherwise "")
+end
+
+// Le remplissage des longues lignes, en plus court. Rien d'autre ne change.
+line text : shorter gives text
+    give line : replace "0123456789abcdef", "~" : replace "xxxxxxxxxxxxxxxx", "^" : replace "éééééééé", "_"
+end
+
+state kept list of text is []
+state counts is map of text, int
+state waiting is queue of text
+state pieces list of Piece is []
+state lines is set of text
+state first maybe of text is none
+state reasons list of text is []
+each given, rank in (: console.rows longest_line)
+    inspect given
+        case line content
+            "{rank}=" : console.write
+            content : shorter : console.write
+            "\n" : console.write
+            one is content : piece rank
+            when rank = 0
+                first becomes some one.head
+            end
+            when one.head = "garde"
+                kept : add (one.tail : shorter)
+            else when one.head = "cle"
+                counts[one.tail] becomes (counts : get one.tail : otherwise 0) + 1
+            else when one.head = "file"
+                waiting : push one.tail
+                when rank % 3 = 0
+                    waiting : pull : ignore
+                end
+            else when one.head = "forme"
+                pieces : add one
+            else when one.head = "ligne"
+                lines : add (content : shorter)
+                lines : add (content : slice 0, 0)
+            end
+        case broken reason or unreadable reason
+            "{rank}!{reason}" : show
+            reasons : add reason
+    end
+end
+first : show
+kept : show
+counts : show
+waiting : show
+pieces : show
+lines : show
+reasons : show
+counts : keys : keep (key gives counts[key] > 1) : show

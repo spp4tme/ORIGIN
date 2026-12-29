@@ -61,6 +61,12 @@ Les trois premières colonnes sont utilisées par l’outil facultatif de suivi.
 | GEN2-08 | VALIDE | GEN2-07 | Jeu jouable et sa simulation contrôlée | oui | oui | oui | oui |
 | GEN2-09 | VALIDE | GEN2-07 | Bibliothèque, optimisations et quatrième application sans changer le compilateur | oui | oui | oui | oui |
 | GEN2-10 | VALIDE | GEN2-09 | Premier outil de développement écrit en NOVA | oui | oui | oui | oui |
+| GEN3-01 | EN_COURS | GEN2-10 | Comparaison appariée d'une révision de base, d'une révision candidate et de Rust, bruit et divergence compris | non | non | non | non |
+| GEN3-02 | ATTENTE | GEN3-01 | Comptage de ce que coûtent les textes, sur quatre charges isolées | non | non | non | non |
+| GEN3-03 | ATTENTE | GEN3-02 | Traitement des textes plus rapide à valeurs égales, retenues comprises | non | non | non | non |
+| GEN3-04 | ATTENTE | GEN3-03 | Progrès étendus aux scripts, bilan de sites écrit en NOVA | non | non | non | non |
+| GEN3-05 | ATTENTE | GEN3-01 | Service local : coût de l'architecture séparé de celui du langage | non | non | non | non |
+| GEN3-06 | ATTENTE | GEN3-01 | Temps entre une modification et son résultat, réemploi sûr d'un résultat identique | non | non | non | non |
 | EVO-01 | ATTENTE | INT-02 | Comparaison reproductible d’une variante à la référence | non | non | non | non |
 
 ## Comment tenir ce registre

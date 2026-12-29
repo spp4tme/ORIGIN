@@ -12,9 +12,10 @@ on:
 permissions:
   contents: read
 
+# Un envoi n'interrompt pas la validation en cours : elle va au bout, puis la plus récente suit.
 concurrency:
   group: genesis-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 defaults:
   run:
@@ -91,6 +92,10 @@ jobs:
       - name: Démonstration, étape 1
         run: python outils/demonstration.py --moteur ${{ matrix.nova }} --etape 1 2>&1 | tee target/resultats/G-11-demonstration.txt
 
+      # Fins de ligne, caractères coupés et octets incorrects de chaque côté d'un bloc lu, morceaux gardés.
+      - name: Lecture et textes gardés
+        run: python outils/lecture.py --moteur ${{ matrix.nova }} --graine ${{ github.run_number }} 2>&1 | tee target/resultats/G-12-lecture.txt
+
       # Clavier et pixels, dans le navigateur déjà installé sur la machine.
       - name: Jeu dans un navigateur
         run: python outils/jeu.py --vue --moteur ${{ matrix.nova }} 2>&1 | tee target/resultats/G-07-vue.txt
@@ -129,6 +134,46 @@ jobs:
       # Le même code, placé autrement en mémoire : part des rapports qui ne dépend pas du langage.
       - name: Placement du code
         run: python outils/mesurer.py --moteur ${{ matrix.nova }} --placements 2>&1 | tee target/resultats/G-11-placements.txt
+
+      - name: Résultats
+        if: always()
+        run: python outils/resultats.py
+
+  # La révision envoyée face à celle de outils/mesures/base.txt et à Rust, dans les mêmes groupes.
+  comparaison:
+    name: Comparaison (${{ matrix.systeme }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { systeme: Windows, machine: windows-2025, nova: target/release/nova.exe }
+          - { systeme: Linux, machine: ubuntu-24.04, nova: target/release/nova }
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 40
+    steps:
+      - name: Récupérer le projet et son historique
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Construire le candidat
+        run: |
+          mkdir -p target/resultats
+          cargo build --locked --release -p nova
+
+      - name: Construire la base, à part
+        run: python outils/revision.py
+
+      # Des réponses fausses exprès : le pilote doit les refuser.
+      - name: Épreuve du pilote
+        run: python outils/epreuve_mesurer.py --moteur ${{ matrix.nova }} 2>&1 | tee target/resultats/G-20-epreuve.txt
+
+      - name: Base, candidat et Rust
+        run: python outils/mesurer.py --moteur ${{ matrix.nova }} --base 2>&1 | tee target/resultats/G-21-revisions-mesures.txt
+
+      - name: Placement du code des deux révisions
+        run: python outils/mesurer.py --moteur ${{ matrix.nova }} --base --placements 2>&1 | tee target/resultats/G-22-placements-mesures.txt
 
       - name: Résultats
         if: always()
