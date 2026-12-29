@@ -1,0 +1,19 @@
+nova next
+
+// Compte les lignes de chaque site et garde les messages d'erreur : des morceaux de lignes
+// survivent à la lecture.
+
+state counts is map of text, int
+state kept list of text is []
+each line in (: console.lines)
+    level is line : before "|" : otherwise ""
+    rest is line : after "|" : otherwise ""
+    message is rest : after "|" : otherwise ""
+    site is message : before "|" : otherwise message
+    counts[site] becomes (counts : get site : otherwise 0) + 1
+    when level = "ERR"
+        kept : add message
+    end
+end
+size is kept : map (message gives message.bytes) : sum
+"{counts.length} {counts : values : sum} {kept.length} {size}" : show

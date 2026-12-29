@@ -1,0 +1,36 @@
+nova next
+
+// Deuxième part de examples/next/journaux.nova : séparer aussi le niveau et la durée écrite.
+
+constant longest_line is 65536
+
+shape Parts
+    level text
+    written text
+end
+
+line text : parts gives outcome of Parts, text
+    level is line : before "|" : orFail "durée absente" : try
+    rest is line : after "|" : orFail "durée absente" : try
+    written is rest : before "|" : orFail "message absent" : try
+    give ok (Parts at level = level, written = written)
+end
+
+state rows is 0
+state size is 0
+state refused is 0
+each given in (: console.rows longest_line)
+    inspect given
+        case line content
+            inspect (content : parts)
+                case ok found
+                    rows becomes rows + 1
+                    size becomes size + found.level.bytes + found.written.bytes
+                case fail _
+                    refused becomes refused + 1
+            end
+        case broken _ or unreadable _
+            refused becomes refused + 1
+    end
+end
+"{rows} {size} {refused}" : show

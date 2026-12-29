@@ -12,6 +12,7 @@ annule la charge.
   py -3 outils/mesurer.py --moteur … --placements             effet de la place du code en mémoire
   py -3 outils/mesurer.py --banc                              instructions et allocations, dans QEMU
   py -3 outils/mesurer.py --banc --base af99183               de même, avec les outils de cette révision
+  py -3 outils/mesurer.py --comptes                           ce que les programmes font de leurs textes
 
 Python 3.8+, bibliothèque standard, rustc.
 """
@@ -78,14 +79,22 @@ def creneaux(hasard, lignes):
     return "".join(entrees).encode(), "".join(reponses).encode()
 
 
-def journaux(hasard, lignes):
+def ecrire_journal(hasard, lignes, suite="été"):
+    """Lignes d'un journal, sans leur fin."""
+    for _ in range(lignes):
+        yield "%s|%d|site-%d|%s" % (hasard.choice(("INFO", "INFO", "WARN", "ERR", "BAD")),
+                                    hasard.randint(0, 61000), hasard.randrange(52), suite)
+
+
+def en_octets(lignes):
+    return ("\n".join(lignes) + "\n").encode() if lignes else b""
+
+
+def journaux(hasard, lignes, suite="été"):
     motif = re.compile(r"(INFO|WARN|ERR)\|([0-9]{1,5})\|.*", re.S)
     correctes = erreurs = total = refusees = 0
-    entrees = []
-    for _ in range(lignes):
-        ligne = "%s|%d|site-%d|été" % (hasard.choice(("INFO", "INFO", "WARN", "ERR", "BAD")),
-                                       hasard.randint(0, 61000), hasard.randrange(52))
-        entrees.append(ligne)
+    entrees = list(ecrire_journal(hasard, lignes, suite))
+    for ligne in entrees:
         trouve = motif.fullmatch(ligne)
         if trouve and int(trouve[2]) <= 60000:
             correctes += 1
@@ -93,8 +102,45 @@ def journaux(hasard, lignes):
             total += int(trouve[2])
         else:
             refusees += 1
-    contenu = ("\n".join(entrees) + "\n").encode() if entrees else b""
-    return contenu, b"%d %d %d %d\n" % (correctes, erreurs, total, refusees)
+    return en_octets(entrees), b"%d %d %d %d\n" % (correctes, erreurs, total, refusees)
+
+
+# Les trois premières parts du travail de « journaux », sur les mêmes entrées.
+
+def lignes(hasard, combien):
+    entrees = list(ecrire_journal(hasard, combien))
+    return en_octets(entrees), b"%d %d 0\n" % (combien, sum(len(ligne.encode()) for ligne in entrees))
+
+
+def champs(hasard, combien):
+    entrees = list(ecrire_journal(hasard, combien))
+    taille = sum(len(niveau) + len(duree) for niveau, duree, _ in (ligne.split("|", 2) for ligne in entrees))
+    return en_octets(entrees), b"%d %d 0\n" % (combien, taille)
+
+
+def durees(hasard, combien):
+    entrees = list(ecrire_journal(hasard, combien))
+    return en_octets(entrees), b"%d %d 0\n" % (combien, sum(int(ligne.split("|", 2)[1]) for ligne in entrees))
+
+
+def messages(hasard, lignes):
+    """Des messages de 2 000 octets : copier une ligne coûte alors plus que la découper."""
+    return journaux(hasard, lignes, "x" * 1990)
+
+
+def gardees(hasard, combien):
+    entrees = list(ecrire_journal(hasard, combien))
+    parties = [ligne.split("|", 2) for ligne in entrees]
+    gardes = [message for niveau, _, message in parties if niveau == "ERR"]
+    sites = {message.split("|")[0] for _, _, message in parties}
+    return en_octets(entrees), b"%d %d %d %d\n" % (len(sites), combien, len(gardes), sum(len(un.encode()) for un in gardes))
+
+
+def cles(hasard, combien):
+    """Une clé de trois octets par ligne de 2 000 octets."""
+    entrees = ["%03x|%s" % (hasard.randrange(4096), "x" * 1996) for _ in range(combien)]
+    distinctes = len({ligne[:3] for ligne in entrees})
+    return en_octets(entrees), b"%d %d %d\n" % (distinctes, 2000 * combien, 3 * distinctes)
 
 
 def rebonds(hasard, corps, pas=600, largeur=8192):
@@ -155,6 +201,8 @@ class Charge(NamedTuple):
     tailles: tuple
     unite: str
     banc: int  # taille pour le banc
+    programme: str = ""  # s'il n'a pas le nom de la charge
+    est_isolee: bool = False  # une part d'un autre travail, qui explique sans rien prouver
 
 
 CHARGES = {
@@ -164,14 +212,23 @@ CHARGES = {
     "parcours": Charge(parcours, (1000, 100000, 1000000), "valeurs, 200 tours", 20000),
     "dictionnaire": Charge(dictionnaire, (1000, 100000, 1000000), "ajouts, autant de recherches", 20000),
     "demarrage": Charge(demarrage, (0,), "un affichage", 0),
+    "gardees": Charge(gardees, (45000, 2900000), "lignes, une sur cinq gardée", 20000),
+    "messages": Charge(messages, (2000, 45000), "lignes de 2 000 octets", 1000, "journaux"),
+    "cles": Charge(cles, (2000, 45000), "lignes de 2 000 octets, une clé gardée", 1000),
+    "lignes": Charge(lignes, (720000,), "lignes lues", 40000, est_isolee=True),
+    "champs": Charge(champs, (720000,), "lignes séparées", 40000, est_isolee=True),
+    "durees": Charge(durees, (720000,), "durées converties", 40000, est_isolee=True),
 }
+DE_TEXTES = [nom for nom, une in CHARGES.items() if une.unite.startswith(("lignes", "durées"))]
 # Autres écritures NOVA du même travail : ce que coûte la chaîne, avec et sans réunion des étapes.
 VARIANTES = {"parcours": {"NOVA en une boucle": ("parcours_boucle", []), "NOVA sans réunion": ("parcours", ["--simple"])}}
 
 
 def sources(nom):
     """Programme NOVA d'une charge, et sa référence Rust."""
-    return EXEMPLES / (nom + ".nova"), REFERENCES / (nom + ".rs")
+    programme = CHARGES[nom].programme or nom
+    dossier = next(dossier for dossier in (EXEMPLES, REFERENCES) if (dossier / (programme + ".nova")).is_file())
+    return dossier / (programme + ".nova"), REFERENCES / (programme + ".rs")
 
 
 # --- Durées ---
@@ -239,15 +296,16 @@ def processeur():
 def construire(moteur, dossier, nom):
     """Exécutables NOVA et Rust d'une charge, avec la durée de chaque construction."""
     suffixe = ".exe" if os.name == "nt" else ""
+    source, reference = sources(nom)
     programmes, durees = {}, {}
     commandes = {
-        "NOVA": [str(moteur), "build", str(EXEMPLES / (nom + ".nova"))],
+        "NOVA": [str(moteur), "build", str(source)],
         # Les mêmes réglages, et le même contrôle des débordements que NOVA.
-        "Rust": ["rustc", *OPTIONS, "-Coverflow-checks=on", str(REFERENCES / (nom + ".rs")), "-o"],
+        "Rust": ["rustc", *OPTIONS, "-Coverflow-checks=on", str(reference), "-o"],
     }
     if nom == "rebonds":
         commandes["Rust sans contrôle"] = [
-            "rustc", *OPTIONS, "-Coverflow-checks=off", str(REFERENCES / (nom + ".rs")), "-o"]
+            "rustc", *OPTIONS, "-Coverflow-checks=off", str(reference), "-o"]
     for candidat, (source, options) in VARIANTES.get(nom, {}).items():
         commandes[candidat] = [str(moteur), "build", *options, str(EXEMPLES / (source + ".nova"))]
     for candidat, commande in commandes.items():
@@ -342,11 +400,12 @@ def par_les_placements(moteur, noms):
             contenu, attendue = CHARGES[nom].generer(random.Random(GRAINES[0]), CHARGES[nom].tailles[-1])
             entree.write_bytes(contenu)
             produit = travail / nom
-            subprocess.run([str(moteur), "build", "--rust", str(produit), str(EXEMPLES / (nom + ".nova"))], check=True)
-            sources = {"NOVA": (produit / "main.rs", "off"), "Rust": (REFERENCES / (nom + ".rs"), "on")}
+            source, reference = sources(nom)
+            subprocess.run([str(moteur), "build", "--rust", str(produit), str(source)], check=True)
+            compiles = {"NOVA": (produit / "main.rs", "off"), "Rust": (reference, "on")}
             programmes = {}
             for rang, (placement, plus) in enumerate(PLACEMENTS.items()):
-                for candidat, (source, controles) in sources.items():
+                for candidat, (source, controles) in compiles.items():
                     programme = travail / ("%s-%s-%d%s" % (nom, candidat, rang, ".exe" if os.name == "nt" else ""))
                     subprocess.run(["rustc", *OPTIONS, *plus, "-Awarnings", "-Coverflow-checks=" + controles, str(source),
                                     "-o", str(programme)], check=True)
@@ -362,7 +421,7 @@ def par_les_placements(moteur, noms):
                     if tour:  # le premier tour échauffe
                         durees[cle].append(duree / 1e6)
             for placement in PLACEMENTS:
-                nova, rust = (statistics.median(durees[placement, candidat]) for candidat in sources)
+                nova, rust = (statistics.median(durees[placement, candidat]) for candidat in compiles)
                 print("%-9s %-22s %9.2f %9.2f %6.2f" % (nom, placement, nova, rust, nova / rust))
     return 0
 
@@ -391,7 +450,7 @@ def par_le_banc(noms, nom_de_base=None):
         avant = dict(zip(noms, compter_la_base(nom_de_base, plan, Path(travail)))) if nom_de_base else {}
     print("%-12s %7s  %14s %14s %6s   %s" % (
         "charge", "taille", "instr. NOVA", "instr. Rust", "ratio", "allocations NOVA / Rust"))
-    for (nom, titre, *_), (code, sortie, instructions, allocations) in zip(ecritures, reponses):
+    for (nom, titre, *_), (code, sortie, instructions, allocations, _) in zip(ecritures, reponses):
         justes = [(code, sortie), rust[nom][:2]] + ([tuple(avant[nom][:2])] if nom in avant else [])
         if any(juste != (0, attendues[nom]) for juste in justes):
             pannes += 1
@@ -403,7 +462,7 @@ def par_le_banc(noms, nom_de_base=None):
             print("%-12s %7d  %14d %14d %6.2f   %d / %d" % (
                 nom, CHARGES[nom].banc, instructions, rust[nom][2], instructions / rust[nom][2], allocations[0], rust[nom][3][0]))
             if nom in avant:
-                _, _, anciennes, demandees = avant[nom]
+                _, _, anciennes, demandees, _ = avant[nom]
                 print("%-12s %7s  %14d instructions pour la base, candidat / base %.2f ; allocations %d puis %d, "
                       "octets demandés %d puis %d, au plus haut %d puis %d" % (
                           nom, "", anciennes, instructions / anciennes, demandees[0], allocations[0],
@@ -414,19 +473,51 @@ def par_le_banc(noms, nom_de_base=None):
 def compter_la_base(nom_de_base, plan, travail):
     """Les mêmes comptes, par le générateur, le soutien et le banc de cette révision."""
     outils = revision.extraire(nom_de_base) / "outils"
+    # Les références Rust sont les mêmes pour les deux : le banc du candidat les a déjà comptées.
+    programmes = len(plan["programmes"])
+    plan = {**plan, "references": [], "essais": [un for un in plan["essais"] if un[0] < programmes]}
     (travail / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
     proc = subprocess.run([sys.executable, str(invite.RACINE / "outils" / "compter.py"), str(outils), str(travail / "plan.json")],
                           capture_output=True, check=False)
     if proc.returncode:
         raise invite.Panne("banc de la base\n" + proc.stderr.decode("utf-8", "replace")[-3000:])
-    return [(code, bytes.fromhex(sortie), instructions, allocations)
-            for code, sortie, instructions, allocations in json.loads(proc.stdout)]
+    return [(code, bytes.fromhex(sortie), *suite) for code, sortie, *suite in json.loads(proc.stdout)]
+
+
+def par_les_comptes(noms):
+    """Ce que chaque programme fait de ses textes, compté par lui-même. Voir nova build --count."""
+    with tempfile.TemporaryDirectory() as travail:
+        essais, attendues = [], []
+        for rang, nom in enumerate(noms):
+            contenu, attendue = CHARGES[nom].generer(random.Random(GRAINES[0]), CHARGES[nom].banc)
+            entree = Path(travail) / (nom + ".bin")
+            entree.write_bytes(contenu)
+            essais.append((rang, str(entree)))
+            attendues.append((0, attendue))
+        reponses = compter.compter({
+            "programmes": [(str(sources(nom)[0]), ["--count"]) for nom in noms], "references": [], "essais": essais})
+    pannes = 0
+    print("Pour une ligne lue : nombre de fois, puis octets. Un programme compté n'est jamais chronométré.")
+    for nom, attendue, (code, sortie, _, allocations, erreur) in zip(noms, attendues, reponses):
+        if (code, sortie) != attendue:
+            pannes += 1
+            print("%s : réponse fausse" % nom)
+            continue
+        comptes = [(ligne[:21].strip(), *map(int, ligne[21:].split())) for ligne in erreur.splitlines()[1:]]
+        combien = max(1, dict((sorte, fois) for sorte, fois, _ in comptes)["lignes données"])
+        print("%-12s %d lignes ; %d allocations, %d octets au plus haut" % (nom, combien, allocations[0], allocations[2]))
+        for sorte, fois, octets in comptes:
+            if fois and sorte != "lignes données":
+                print("%-12s   %-20s %10d fois, %7.3f par ligne, %9.1f octets par ligne" % (
+                    "", sorte, fois, fois / combien, octets / combien))
+    return pannes
 
 
 def main():
     options = argparse.ArgumentParser(description="Compare les programmes natifs de NOVA à des références Rust.")
     options.add_argument("--moteur", type=Path, metavar="NOVA", help="exécutable de nova, pour mesurer des durées")
     options.add_argument("--banc", action="store_true", help="instructions et allocations, dans la machine virtuelle")
+    options.add_argument("--comptes", action="store_true", help="copies, partages et recherches de textes, dans la machine virtuelle")
     options.add_argument("--placements", action="store_true", help="avec --moteur, compare quatre placements du code")
     options.add_argument("--base", nargs="?", const="", metavar="REVISION",
                          help="compare aussi avec cette révision, ou cet exécutable de nova ; celle de mesures/base.txt sinon")
@@ -434,13 +525,15 @@ def main():
     options.add_argument("--taille", type=int, help="avec --base, une seule taille")
     options.add_argument("--dossier", type=Path, default=invite.RACINE / "target" / "mesures", help="observations")
     choix = options.parse_args()
-    if choix.banc == bool(choix.moteur):
-        options.error("--moteur ou --banc")
+    if choix.banc + choix.comptes + bool(choix.moteur) != 1:
+        options.error("--moteur, --banc ou --comptes")
     noms = choix.charge or list(CHARGES)
     base = choix.base if choix.base is None else choix.base or revision.base()
     try:
         if choix.banc:
             return 1 if par_le_banc(noms, base) else 0
+        if choix.comptes:
+            return 1 if par_les_comptes(choix.charge or DE_TEXTES) else 0
         if base:
             import comparer
             moteur = choix.moteur.resolve()

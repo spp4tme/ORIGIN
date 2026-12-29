@@ -1,0 +1,10 @@
+nova next
+
+// Garde une clé de trois signes de chaque longue ligne.
+
+state sizes is map of text, int
+each line in (: console.lines)
+    key is line : before "|" : otherwise line
+    sizes[key] becomes (sizes : get key : otherwise 0) + line.bytes
+end
+"{sizes.length} {sizes : values : sum} {sizes : keys : map (key gives key.bytes) : sum}" : show

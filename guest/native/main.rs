@@ -4,6 +4,7 @@
 
 mod allocations;
 mod cases;
+mod counts;
 mod live;
 mod machine;
 mod memory;

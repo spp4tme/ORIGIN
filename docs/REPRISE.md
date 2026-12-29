@@ -1,12 +1,12 @@
 # ORIGIN | Point de reprise
 
-Cible : GEN3-01
+Cible : GEN3-02
 
 ## Session S04, PC-A, branche `genesis/nova-performance-v3`
 
 Mission d'Anthony : rapprocher de Rust la vitesse du code NOVA écrit naturellement, sans changer ses réponses. Base figée : `af99183`, pointe de `genesis/nova-language-v2`. Ne pas toucher `main` ni cette base. Chaque commit est poussé.
 
-**En cours.** GEN3-01 : `outils/mesurer.py` compare base, candidat et Rust par groupes, bruit de la base contre elle-même compris. Fichiers : `outils/mesurer.py`, `outils/revision.py`, `outils/epreuve_mesurer.py`, `.github/workflows/genesis.yml`. Test attendu : une copie faussée exprès est refusée, la base contre elle-même donne le bruit.
+**En cours.** GEN3-02 : `nova build --count` et six charges de textes sont écrits. Lire leurs durées dans l'exécution GitHub la plus récente, puis choisir la première intervention de GEN3-03. Constat au banc : une copie par ligne, sans allocation, trois recherches dont une en double, un compteur de détenteurs par morceau.
 
 **Ensuite.** GEN3-02 à GEN3-06 dans [TACHES](TACHES.md) : compter, puis réduire le coût des textes, scripts, service local, construction.
 

@@ -863,3 +863,14 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - `outils/mesurer.py --base` compare base, base encore, candidat et Rust par groupes équilibrés. `outils/revision.py` extrait et construit la base à part. `py -3 outils/epreuve_mesurer.py` : ordres équilibrés, cinq réponses fausses refusées, 0 écart.
 - `py -3 outils/mesurer.py --banc --base` : la base contre elle-même donne les mêmes comptes exactement. `journaux` : 1,46 fois les instructions de Rust, 10 allocations pour 40 000 lignes. `creneaux` : 1,26 fois, une allocation par ligne.
 - NON TESTÉ : ces outils avec de vrais exécutables. L'exécution GitHub de ce commit le fait.
+
+### 2026-12-29 | S04 | GEN3-01 validé, premiers comptes des textes
+
+- [Exécution n°20](https://github.com/spp4tme/ORIGIN/actions/runs/52547432156), commit `53e2e87` : RÉUSSIE sous Windows et Linux, les trois travaux. Base et candidat ont le même soutien, `ff0c63ebb768` : c'est la base contre elle-même.
+- Bruit de la session, plus grandes tailles : médiane de 0,99 à 1,01 et intervalles d'un point, sauf `dictionnaire` sous Linux, [0,98 ; 1,05]. Aucune des 32 comparaisons ne conclut à une différence. Face à Rust, `journaux` 1,61 sous Windows et 1,68 sous Linux, `creneaux` 1,28 et 1,19, même processeur (EPYC 9V74).
+- Le pilote refuse les quatre copies faussées d'un vrai programme : durée limite, niveau confondu, message en trop, code changé. GEN3-01 passe à `VALIDE`.
+- `nova build --count` : le programme compte ses copies, partages et recherches de textes, et les montre à la fin. `py -3 outils/mesurer.py --comptes` les ramène à une ligne lue. `journaux` recopie 23 octets par ligne, toujours à la même place, partage trois morceaux et cherche trois fois. L'assembleur optimisé garde bien les trois recherches, dont deux fois la même.
+- `cles`, une clé de trois signes gardée par ligne de 2 000 octets : 896 clés retiennent 1,9 Mo, contre quelques dizaines de Kio pour Rust qui ne copie que la clé.
+- Premier essai du comptage : désactivé, il coûtait encore jusqu'à 14 % d'instructions, car un argument calculé pour rien changeait les choix de `rustc`. Corrigé : de 0,98 à 1,01 fois les instructions de la base.
+- Six charges de plus : `lignes`, `champs`, `durees`, parts de `journaux`, puis `messages`, `gardees` et `cles`.
+- NON TESTÉ : ces charges en durée. L'exécution suivante le fait.

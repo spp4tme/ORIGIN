@@ -22,7 +22,11 @@ mod typed;
 mod types;
 mod value;
 
-// Joints tels quels aux programmes natifs, comme `runtime`. Le second réalise le premier sur un PC.
+// Joint tel quel aux programmes natifs, comme `runtime`, qui l'emploie aussi ici.
+#[allow(dead_code)]
+mod counts;
+
+// De même. Le second réalise le premier sur un PC.
 pub mod host;
 pub mod services;
 
@@ -44,7 +48,7 @@ pub use fusion::describe;
 pub use interpreter::{Ending, Settings, System, interpret};
 pub use layout::format;
 use library::{PRIMITIVES, Primitive};
-pub use native::{Produced, translate};
+pub use native::{Manner, Produced, translate};
 pub use portable::port;
 pub use typed::Program;
 

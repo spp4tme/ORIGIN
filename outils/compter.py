@@ -13,7 +13,7 @@ from pathlib import Path
 
 
 def compter(plan):
-    """Réponse de chaque essai du plan : code, sortie, instructions, puis allocations.
+    """Réponse de chaque essai du plan : code, sortie, instructions, allocations, sortie d'erreur.
 
     `programmes` : source NOVA et options de nova build. `references` : sources Rust. `essais` :
     rang d'un programme, références à la suite, et fichier d'entrée.
@@ -32,7 +32,8 @@ def compter(plan):
     essais = [(rang, invite.Demande([], {}, Path(entree).read_bytes())) for rang, entree in plan["essais"]]
     reponses = natif.lancer(natif.compiler("3"), essais, compter=True)
     # Allocations, octets demandés, octets présents au plus haut.
-    return [(un.code, un.sortie, un.ticks, [int(mot) for mot in un.ecrits["allocations"].split()[:3]]) for un in reponses]
+    return [(un.code, un.sortie, un.ticks, [int(mot) for mot in un.ecrits["allocations"].split()[:3]], un.message)
+            for un in reponses]
 
 
 def main():
@@ -46,7 +47,7 @@ def main():
     except invite.Panne as panne:
         print(panne, file=sys.stderr)
         return 3
-    print(json.dumps([[code, sortie.hex(), ticks, allocations] for code, sortie, ticks, allocations in reponses]))
+    print(json.dumps([[code, sortie.hex(), *suite] for code, sortie, *suite in reponses]))
     return 0
 
 

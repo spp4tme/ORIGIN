@@ -126,14 +126,17 @@ jobs:
       - name: NOVA natif et références Rust
         run: |
           mkdir -p target/resultats
-          python outils/mesurer.py --moteur ${{ matrix.nova }} 2>&1 | tee target/resultats/G-10-mesures.txt
+          python outils/mesurer.py --moteur ${{ matrix.nova }} --charge creneaux --charge journaux --charge rebonds \
+            --charge parcours --charge dictionnaire --charge demarrage 2>&1 | tee target/resultats/G-10-mesures.txt
 
       - name: Latence locale
         run: python outils/latence.py --moteur ${{ matrix.nova }} 2>&1 | tee target/resultats/G-12-latence.txt
 
       # Le même code, placé autrement en mémoire : part des rapports qui ne dépend pas du langage.
       - name: Placement du code
-        run: python outils/mesurer.py --moteur ${{ matrix.nova }} --placements 2>&1 | tee target/resultats/G-11-placements.txt
+        run: |
+          python outils/mesurer.py --moteur ${{ matrix.nova }} --placements --charge creneaux --charge journaux --charge rebonds \
+            --charge parcours --charge dictionnaire --charge demarrage 2>&1 | tee target/resultats/G-11-placements.txt
 
       - name: Résultats
         if: always()

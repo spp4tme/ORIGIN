@@ -24,7 +24,17 @@ pub struct Produced {
     pub text: String,
 }
 
-const SUPPORT: [(&str, &str); 6] = [
+/// Façon de traduire un programme. Aucune ne change ses réponses.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Manner {
+    /// Garde un parcours pour chaque étape d'une chaîne, au lieu de les réunir.
+    pub is_simple: bool,
+    /// Compte ce que coûtent les textes, et le montre à la fin sur la sortie d'erreur.
+    pub is_counted: bool,
+}
+
+const SUPPORT: [(&str, &str); 7] = [
+    ("counts.rs", include_str!("../counts.rs")),
     ("host.rs", include_str!("../host.rs")),
     ("platform.rs", include_str!("../platform.rs")),
     ("runtime.rs", include_str!("../runtime.rs")),
@@ -34,9 +44,9 @@ const SUPPORT: [(&str, &str); 6] = [
 ];
 
 /// Rust équivalent à ce programme. `main` est le nom du fichier principal, tel que ses fautes
-/// le montreront. `is_simple` renonce à réunir les étapes d'une chaîne en un parcours.
-pub fn translate(program: &Program, main: &str, is_simple: bool) -> Vec<Produced> {
-    let events = (!is_simple).then(|| Events::new(program));
+/// le montreront.
+pub fn translate(program: &Program, main: &str, manner: Manner) -> Vec<Produced> {
+    let events = (!manner.is_simple).then(|| Events::new(program));
     let mut emitter = Emitter::new(program, consumed(program, events.as_ref()), events.as_ref());
     let mut rules = Body::informed(&mut emitter, None, 0).script();
     // Chaque partie peut en demander d'autres. Une règle que rien n'appelle n'est pas produite.
@@ -86,7 +96,10 @@ pub fn translate(program: &Program, main: &str, is_simple: bool) -> Vec<Produced
     }];
     sources.extend(SUPPORT.map(|(name, text)| Produced {
         name,
-        text: text.to_string(),
+        text: match manner.is_counted {
+            true => text.replace("IS_ON: bool = false", "IS_ON: bool = true"),
+            false => text.to_string(),
+        },
     }));
     sources
 }

@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 use std::ops::{Deref, Range};
 use std::rc::Rc;
 
+use super::counts::{self, Count};
 use super::runtime::{self as rt, Key, MAX_TEXT, Shown, hash_bytes};
 use super::support::{or_stop, stop};
 
@@ -116,16 +117,21 @@ impl Text {
         match self {
             Text::Static(text) => Text::Static(&text[part]),
             Text::Shared(whole, start, _) => {
+                counts::add(Count::Shared, part.len());
                 let (from, to) = (part.start as u32, part.end as u32);
                 Text::Shared(whole.clone(), start + from, start + to)
             }
-            Text::Owned(text) => Text::Owned(text[part].to_string()),
+            Text::Owned(text) => {
+                counts::add(Count::Cut, part.len());
+                Text::Owned(text[part].to_string())
+            }
         }
     }
 
     /// Ce texte, prêt à grandir : sur place si personne d'autre ne le tient.
     pub fn growing(&mut self) -> &mut String {
         if !matches!(self, Text::Owned(_)) {
+            counts::add(Count::Grown, self.len());
             let mut text = String::with_capacity(2 * self.len() + 32);
             text.push_str(self.as_str());
             *self = Text::Owned(text);
@@ -142,8 +148,14 @@ impl Clone for Text {
     fn clone(&self) -> Text {
         match self {
             Text::Static(text) => Text::Static(text),
-            Text::Shared(whole, start, end) => Text::Shared(whole.clone(), *start, *end),
-            Text::Owned(text) => Text::new(text),
+            Text::Shared(whole, start, end) => {
+                counts::add(Count::Held, 0);
+                Text::Shared(whole.clone(), *start, *end)
+            }
+            Text::Owned(text) => {
+                counts::add(Count::Cloned, text.len());
+                Text::new(text)
+            }
         }
     }
 }
@@ -305,6 +317,10 @@ fn seek(
         [byte] => rt::find_byte(&whole.bytes()[start..], *byte),
         _ => whole.text()[start..].find(part.text()),
     };
+    if counts::IS_ON {
+        let end = found.map_or(whole.bytes().len() - start, |at| at + part.bytes().len());
+        counts::add(Count::Searched, end);
+    }
     found.map(|at| start + at)
 }
 

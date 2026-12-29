@@ -1,0 +1,30 @@
+nova next
+
+// Troisième part de examples/next/journaux.nova : convertir aussi la durée, sans autre contrôle.
+
+constant longest_line is 65536
+
+line text : duration gives outcome of int, text
+    rest is line : after "|" : orFail "durée absente" : try
+    written is rest : before "|" : orFail "message absent" : try
+    give written : natural : orFail "durée illisible"
+end
+
+state rows is 0
+state total is 0
+state refused is 0
+each given in (: console.rows longest_line)
+    inspect given
+        case line content
+            inspect (content : duration)
+                case ok found
+                    rows becomes rows + 1
+                    total becomes total + found
+                case fail _
+                    refused becomes refused + 1
+            end
+        case broken _ or unreadable _
+            refused becomes refused + 1
+    end
+end
+"{rows} {total} {refused}" : show

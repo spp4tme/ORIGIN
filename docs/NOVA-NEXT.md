@@ -310,6 +310,7 @@ Ils sont écrits en NOVA, dans `nova/src/next/modules`. Chaque règle y est expl
 | `nova fmt f.nova` | Affiche le source bien présenté |
 | `nova cost f.nova` | Compte les parcours de chaque chaîne |
 | `nova build f.nova sortie` | Produit un exécutable de ce système. `rustc` est nécessaire ici, pas là où il s'exécute (D-042) |
+| `nova build --count f.nova sortie` | De même, et le programme compte ses copies de textes, montrées à la fin sur la sortie d'erreur |
 | `nova compile f.nova f.nvc`, `nova compare f.nova` | Bytecode, et comparaison des deux moteurs |
 
 La machine virtuelle et ORIGIN OS n'acceptent qu'une partie de l'édition : entiers, booléens, textes écrits d'avance, listes d'entiers de longueur connue, boucles et règles. Le reste est refusé à la traduction (N420), jamais exécuté de travers. Fichiers, réseau et collections demandent l'interpréteur ou un exécutable.

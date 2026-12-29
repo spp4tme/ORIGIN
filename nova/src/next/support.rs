@@ -12,6 +12,7 @@ use std::fmt::Write as _;
 use std::io;
 use std::rc::Rc;
 
+use super::counts::{self, Count};
 use super::platform;
 use super::runtime::{self as rt, Fault, Key, Lines, MAX_LENGTH, Row, Table, mix};
 use super::services::{Answer, Event, Mode, Rows, Services};
@@ -48,6 +49,9 @@ pub fn finish() {
     flush();
     if let Some(last) = LAST.get() {
         last();
+    }
+    if counts::IS_ON {
+        let _ = platform::write_error(counts::report().as_bytes());
     }
 }
 
@@ -250,12 +254,17 @@ fn next(limit: usize) -> Option<(Read, u64)> {
 /// Copie une ligne à la place de la précédente, si plus personne ne la tient.
 #[inline(always)]
 fn kept(place: &mut Rc<String>, line: &str) -> Text {
+    counts::add(Count::Copied, line.len());
     match Rc::get_mut(place) {
         Some(text) => {
+            counts::add(Count::Reused, line.len());
             text.clear();
             text.push_str(line);
         }
-        None => *place = Rc::new(line.to_string()),
+        None => {
+            counts::add(Count::Left, place.capacity());
+            *place = Rc::new(line.to_string());
+        }
     }
     Text::Shared(place.clone(), 0, line.len() as u32)
 }

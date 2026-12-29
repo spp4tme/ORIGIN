@@ -12,6 +12,7 @@ contrôles de construction s'ajoutent. Python 3.8+, bibliothèque standard, rust
 """
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -24,7 +25,7 @@ import next as corpus
 
 DOSSIER = invite.RACINE / "target" / "natif"
 # Le banc a sa propre « platform », et des fichiers en mémoire à la place de « host ».
-COMMUNS = ("runtime", "services", "support", "texts")
+COMMUNS = ("counts", "runtime", "services", "support", "texts")
 MODULES = "".join("mod %s;\n" % nom for nom in sorted(COMMUNS + ("host", "platform")))
 # Une référence Rust lit et écrit par le banc, avec les mêmes tampons que chez elle.
 REFERENCE = """
@@ -37,8 +38,10 @@ impl std::io::Write for Bench {
     fn flush(&mut self) -> io::Result<()> { Ok(()) }
 }
 pub fn main() {
-    let mut input = BufReader::with_capacity(1 << 16, Bench);
-    run(&mut input, &mut BufWriter::with_capacity(1 << 16, Bench)).unwrap();
+    let mut input = std::io::BufReader::with_capacity(1 << 16, Bench);
+    let mut output = std::io::BufWriter::with_capacity(1 << 16, Bench);
+    run(&mut input, &mut output).unwrap();
+    std::io::Write::flush(&mut output).unwrap();
 }
 """
 
@@ -84,9 +87,11 @@ def reunir(produits, references=()):
             texte.replace(MODULES, ""), encoding="utf-8", newline="\n")
     for reference in references:
         noms.append("case_%d" % len(noms))
+        texte = reference.read_text(encoding="utf-8")
+        for voisin in re.findall(r'#\[path = "(\w+\.rs)"\]', texte):
+            shutil.copyfile(str(reference.parent / voisin), str(DOSSIER / "cases" / voisin))
         (DOSSIER / "cases" / (noms[-1] + ".rs")).write_text(
-            reference.read_text(encoding="utf-8").replace("fn main() ", "fn real_main() ") + REFERENCE,
-            encoding="utf-8", newline="\n")
+            texte.replace("fn main() ", "fn real_main() ") + REFERENCE, encoding="utf-8", newline="\n")
     lignes = ["mod %s;" % nom for nom in noms]
     lignes.append("pub static CASES: [fn(); %d] = [%s];" % (
         len(noms), ", ".join(nom + "::main" for nom in noms)))

@@ -1,12 +1,14 @@
 //! Ce qu'un programme NOVA moderne emploie pendant son exécution : fautes, nombres, textes,
 //! lecture par lignes et dictionnaires.
 //!
-//! Ce fichier ne dépend que de la bibliothèque standard de Rust. L'interpréteur s'en sert, et
-//! `nova build` le joint tel quel au programme qu'il produit.
+//! Ce fichier ne dépend que de la bibliothèque standard de Rust et de `counts.rs`. L'interpréteur
+//! s'en sert, et `nova build` le joint tel quel au programme qu'il produit.
 
 use std::fmt::{self, Display, Write as _};
 use std::io::{self, Read};
 use std::ops::Range;
+
+use super::counts::{self, Count};
 
 /// Raison pour laquelle un programme s'arrête. Le code est celui de `docs/NOVA-NEXT.md`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -538,6 +540,7 @@ impl Lines {
                 return Some(Row::Unreadable(reason(&error)));
             }
         };
+        counts::add(Count::Line, line.as_ref().map_or(0, Range::len));
         Some(match (line, &self.chunk) {
             (Some(line), _) if line.len() > limit => TOO_LONG,
             (Some(line), Chunk::Text(text)) => Row::Line(&text[line]),
@@ -597,6 +600,7 @@ impl Lines {
         self.start = 0;
         bytes.append(&mut self.tail);
         let end = bytes.len();
+        counts::add(Count::Moved, end);
         bytes.resize(end + CHUNK, 0);
         let count = loop {
             match source.read(&mut bytes[end..]) {
@@ -605,6 +609,7 @@ impl Lines {
             }
         };
         bytes.truncate(end + *count.as_ref().unwrap_or(&0));
+        counts::add(Count::Received, bytes.len() - end);
         self.is_over = matches!(count, Ok(0));
         self.chunk = String::from_utf8(bytes).map_or_else(
             |error| {

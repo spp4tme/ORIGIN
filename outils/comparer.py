@@ -135,7 +135,9 @@ def mesurer_charge(base, moteur, nom, tailles, travail, lignes, notes):
         combien = len(prevues)
         bruit = groupes.rapporter(passages, "base bis", "base", combien)
         gain = groupes.rapporter(passages, "candidat", "base", combien)
-        ecrire = lambda titre, rapport, suite="": print("%-12s %8d  %-26s %s  %s" % (nom, taille, titre, rapport, suite))
+        genre = ", exploratoire" if mesurer.CHARGES[nom].est_isolee else ""
+        ecrire = lambda titre, rapport, suite="": print("%-12s %8d  %-26s %s  %s%s" % (
+            nom, taille, titre, rapport, suite, genre if suite else ""))
         ecrire("base / base, le bruit", bruit)
         ecrire("candidat / base", gain, groupes.conclure_revision(gain.bas, gain.haut, (bruit.bas, bruit.haut)))
         travail_du_processeur = groupes.rapporter(passages, "candidat", "base", combien, "travail")

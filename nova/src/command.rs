@@ -72,6 +72,7 @@ Options, toujours avant le fichier :
   --check              fmt                       dit seulement si le source est déjà bien présenté
   --rust <dossier>     build                     où écrire le Rust produit, au lieu de le compiler
   --simple             build                     garde un parcours pour chaque étape d'une chaîne
+  --count              build                     compte les copies de textes, et les montre à la fin
 
 Un source qui commence par « nova next » suit l'édition moderne, les autres l'édition historique.
 ";
@@ -127,8 +128,8 @@ struct Options {
     rust: Option<PathBuf>,
     json: bool,
     check: bool,
-    /// Traduit chaque étape d'une chaîne à part.
-    simple: bool,
+    /// Comment traduire un programme en Rust.
+    manner: next::Manner,
 }
 
 impl Options {
@@ -251,7 +252,7 @@ impl<H: Host> Commands<'_, H> {
                 "run" | "compare" => &["--budget", "--root"],
                 "check" => &["--root", "--json"],
                 "compile" | "test" => &["--root"],
-                "build" => &["--root", "--rust", "--simple"],
+                "build" => &["--root", "--rust", "--simple", "--count"],
                 "cost" => &["--root"],
                 "exec" => &["--budget"],
                 "call" => &["--budget", "--root", "--json"],
@@ -303,7 +304,7 @@ impl<H: Host> Commands<'_, H> {
             rust: None,
             json: false,
             check: false,
-            simple: false,
+            manner: next::Manner::default(),
         };
         while let [option, after @ ..] = rest {
             if !option.as_encoded_bytes().starts_with(b"--") {
@@ -316,7 +317,11 @@ impl<H: Host> Commands<'_, H> {
                     after
                 }
                 (Some("--simple"), _) => {
-                    options.simple = true;
+                    options.manner.is_simple = true;
+                    after
+                }
+                (Some("--count"), _) => {
+                    options.manner.is_counted = true;
                     after
                 }
                 (Some("--check"), _) => {
@@ -561,7 +566,7 @@ impl<H: Host> Commands<'_, H> {
             program.map_err(|errors| self.fail(exit::REFUSED, &sources.render_all(&errors)))?;
         // Une faute nomme le fichier, sans révéler le dossier où il a été compilé.
         let main = path.file_name().unwrap_or_default().to_string_lossy();
-        let produced = next::translate(&program, &main, options.simple);
+        let produced = next::translate(&program, &main, options.manner);
         if let Some(target) = target {
             return self.host.build(&produced, target).map_err(|message| {
                 let kept =
