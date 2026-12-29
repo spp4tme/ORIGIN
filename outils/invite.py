@@ -231,11 +231,12 @@ def main():
         racine = choix.arguments[choix.arguments.index("--root") + 1]
     entree = choix.entree.read_bytes() if choix.entree else b""
     fichiers = rassembler(choix.arguments, racine)
-    # Un dossier d'arrivée qui existe sur ce PC existe aussi dans la machine, qui ne reçoit que des fichiers.
+    # Un dossier nommé qui existe sur ce PC existe aussi dans la machine, qui ne reçoit que des fichiers.
     for argument in choix.arguments[1:]:
-        dossier, separateur, _ = argument.replace("\\", "/").rpartition("/")
-        if separateur and Path(dossier).is_dir():
-            fichiers.setdefault(dossier + "/.present", b"")
+        argument = argument.replace("\\", "/").rstrip("/")
+        for dossier in (argument, argument.rpartition("/")[0]):
+            if dossier and Path(dossier).is_dir():
+                fichiers.setdefault(dossier + "/.present", b"")
     demande = Demande(choix.arguments, fichiers, entree)
     try:
         [reponse] = executer([demande], choix.delai)
