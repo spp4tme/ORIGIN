@@ -247,6 +247,40 @@ def verifier_machine(cas, executer):
     return fautes
 
 
+def verifier_la_doc(executer):
+    """Écarts des programmes de docs/NOVA-NEXT.md : chacun est suivi de ce qu'il affiche."""
+    texte = (invite.RACINE / "docs" / "NOVA-NEXT.md").read_text(encoding="utf-8")
+    exemples = re.findall(r"```nova\n(.*?)```\n\n```text\n(.*?)```", texte, flags=re.S)
+    sources = [source.encode("utf-8") for source, _ in exemples]
+    reponses = executer([invite.Demande(["run", PRINCIPAL], {PRINCIPAL: source}) for source in sources])
+    presentes = executer([invite.Demande(["fmt", "--check", PRINCIPAL], {PRINCIPAL: source}) for source in sources])
+    fautes = texte.count("```nova\n") - len(exemples)
+    for (source, attendu), reponse, presente in zip(exemples, reponses, presentes):
+        if reponse.texte + reponse.message != attendu or presente.code:
+            fautes += 1
+            print("docs/NOVA-NEXT.md, présentation %d :\n%s%s%s" % (presente.code, source, reponse.texte, reponse.message))
+    print("Programmes de docs/NOVA-NEXT.md : %d, %d écart(s)." % (len(exemples), fautes))
+    return fautes
+
+
+def verifier_nouveau_projet(executer):
+    """Écarts de « nova new » : le projet créé marche tel quel, et rien de présent n'est remplacé."""
+    [cree, present] = executer([invite.Demande(["new", "mon projet"], {}),
+                                invite.Demande(["new", "mon projet"], {"mon projet/notes.txt": b"garder"})])
+    fichiers = {nom: contenu for nom, contenu in cree.ecrits.items() if contenu}
+    principal = "mon projet/principal.nova"
+    [juste, faux, *presentes] = executer(
+        [invite.Demande(["run", principal, "6", "7"], fichiers), invite.Demande(["run", principal, "six", "7"], fichiers)]
+        + [invite.Demande(["fmt", "--check", nom], fichiers) for nom in fichiers])
+    obtenu = (cree.code, sorted(fichiers), juste.code, juste.texte, faux.code, faux.message, present.code, present.ecrits,
+              [un.code for un in presentes])
+    attendu = (0, ["mon projet/calculs.nova", principal], 0, "42 points\n", 2, "« six » n'est pas un nombre\n", 3, {}, [0, 0])
+    if obtenu != attendu:
+        print("nova new : %r au lieu de %r\n%s%s" % (obtenu, attendu, cree.message, juste.message))
+    print("Nouveau projet : créé, lancé, jamais remplacé, %d écart(s)." % (obtenu != attendu))
+    return int(obtenu != attendu)
+
+
 def verifier_couts(cas, executer):
     """Écarts de « nova cost », pour les cas qui ont une section « cout »."""
     voulus = [un for un in cas if "cout" in un.sections]
@@ -281,7 +315,8 @@ def main():
         fautes += verifier_presentation(cas, executer)
         fautes += verifier_machine(cas, executer)
         fautes += verifier_couts(cas, executer)
-        fautes += 0 if choix.cas else verifier_les_sources(executer)
+        fautes += 0 if choix.cas else sum(
+            verifier(executer) for verifier in (verifier_les_sources, verifier_la_doc, verifier_nouveau_projet))
     except invite.Panne as panne:
         print(panne, file=sys.stderr)
         return 3

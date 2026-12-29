@@ -166,6 +166,14 @@ impl Host for Computer {
         created.map(drop).map_err(io::Error::other)
     }
 
+    fn create_new_folder(&mut self, path: &Path) -> io::Result<()> {
+        match self.memory.folder_create(&name(path)) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(io::ErrorKind::AlreadyExists.into()),
+            Err(error) => Err(io::Error::other(error)),
+        }
+    }
+
     fn build(&mut self, _: &[Produced], _: &Path) -> Result<(), String> {
         Err("cette machine n'a pas de compilateur".to_string())
     }

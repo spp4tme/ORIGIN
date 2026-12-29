@@ -1,0 +1,23 @@
+nova next
+bring calculs
+
+// Donnez deux nombres entiers : des tours, puis des points par tour.
+//
+//     nova run principal.nova 6 7
+
+arguments list of text : answered gives outcome of int, text
+    when arguments.length != 2
+        give fail "deux nombres entiers attendus, par exemple 6 7"
+    end
+    rounds is arguments[0] : natural : orFail "« {arguments[0]} » n'est pas un nombre" : try
+    rate is arguments[1] : natural : orFail "« {arguments[1]} » n'est pas un nombre" : try
+    give ok (rounds : calculs.points rate)
+end
+
+inspect ((: program.arguments) : answered)
+    case ok total
+        "{total} points" : show
+    case fail reason
+        reason : warn
+        2 : program.exit
+end

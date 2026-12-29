@@ -37,12 +37,15 @@ pub trait Host: System {
     fn write(&mut self, path: &Path, content: &[u8]) -> io::Result<()>;
     /// Crée ce dossier et ceux qui le contiennent, s'ils manquent.
     fn create_folder(&mut self, path: &Path) -> io::Result<()>;
+    /// Crée ce dossier, et échoue s'il existe.
+    fn create_new_folder(&mut self, path: &Path) -> io::Result<()>;
     /// Compile le Rust produit par `nova build` en un exécutable.
     fn build(&mut self, sources: &[Produced], target: &Path) -> Result<(), String>;
 }
 
 const USAGE: &str = "\
 Utilisation :
+  nova new <dossier>                             prépare un programme moderne dans un dossier neuf
   nova run [options] <fichier.nova> [valeur ...] exécute un source avec l'interpréteur de référence
   nova check [options] <fichier.nova>            cherche une erreur dans un source, sans l'exécuter
   nova compile [options] <source.nova> <sortie.nvc>
@@ -264,6 +267,7 @@ impl<H: Host> Commands<'_, H> {
             ("compile", [source, target]) => {
                 self.compile(Path::new(source), Path::new(target), &options)
             }
+            ("new", [folder]) => self.create(Path::new(folder)),
             ("build", [source]) if options.rust.is_some() => {
                 self.build(Path::new(source), None, &options)
             }
@@ -489,6 +493,25 @@ impl<H: Host> Commands<'_, H> {
             );
             self.fail(exit::INPUT_OUTPUT, &message)
         })
+    }
+
+    /// Écrit un premier programme et son module. Rien n'est écrit si le dossier existe déjà.
+    fn create(&mut self, folder: &Path) -> Result<(), Failed> {
+        let failed = |error: io::Error| {
+            let folder = folder.display();
+            format!("nova: dossier « {folder} » impossible à créer : {error}\n")
+        };
+        let created = self.host.create_new_folder(folder);
+        created.map_err(|error| self.fail(exit::INPUT_OUTPUT, &failed(error)))?;
+        for (name, text) in next::TEMPLATE {
+            let written = self.host.write(&place(folder, name), text.as_bytes());
+            written.map_err(|error| self.fail(exit::INPUT_OUTPUT, &failed(error)))?;
+        }
+        let main = place(folder, next::TEMPLATE[0].0);
+        self.print_text(&format!(
+            "Projet créé. Pour l'essayer :\n  nova run \"{0}\" 6 7\n  nova check \"{0}\"\n",
+            main.display()
+        ))
     }
 
     /// Dit quelles étapes un exécutable réunit en un parcours, et pourquoi les autres attendent.

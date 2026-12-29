@@ -1,0 +1,7 @@
+nova next
+
+// Règles du programme, sans lecture ni affichage : elles se contrôlent et se réemploient seules.
+
+rounds int : points rate int gives int
+    give rounds * rate
+end

@@ -48,6 +48,12 @@ pub use native::{Produced, translate};
 pub use portable::port;
 pub use typed::Program;
 
+/// Fichiers d'un nouveau projet, le programme en premier.
+pub const TEMPLATE: [(&str, &str); 2] = [
+    ("principal.nova", include_str!("template/principal.nova")),
+    ("calculs.nova", include_str!("template/calculs.nova")),
+];
+
 /// Octets d'un fichier.
 pub const MAX_SOURCE_BYTES: usize = 1 << 20;
 /// Octets de tous les fichiers d'un programme.

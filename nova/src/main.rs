@@ -98,6 +98,10 @@ impl Host for Computer {
         fs::create_dir_all(path)
     }
 
+    fn create_new_folder(&mut self, path: &Path) -> io::Result<()> {
+        fs::create_dir(path)
+    }
+
     fn build(&mut self, sources: &[Produced], target: &Path) -> Result<(), String> {
         toolchain::compile(sources, target)
     }

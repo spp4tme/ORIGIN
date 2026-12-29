@@ -825,3 +825,9 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - `examples/next/sections.nova` lit les fichiers NVC des versions 1 à 5 : enveloppe, somme de contrôle, sections, fonctions, textes. Il ne lit pas les instructions. Le compilateur n'a pas changé pour lui. `crc32` rejoint `nova.digest`.
 - `py -3 outils/sections.py` : 1 030 fichiers, ceux des cinq corpus et autant d'abîmés au hasard, dont 560 à refuser. Même code et même octet que les témoins Python, 0 écart, interprété et natif. Une borne changée de 256 à 257 dans une copie est détectée.
 - NON TESTÉ : ce lecteur par de vrais exécutables, l'exécution suivante le fait.
+
+### 2026-12-29 | S03 | Contrat de l'édition moderne, nova new
+
+- [NOVA-NEXT](NOVA-NEXT.md) décrit le langage tel qu'il est. `outils/next.py` en rejoue les huit programmes et compare ce qu'ils affichent : deux affirmations fausses du premier jet trouvées ainsi, puis corrigées.
+- `nova new dossier` écrit un programme et un module, et refuse un dossier qui existe. `outils/next.py` crée ce projet, le lance avec une bonne et une mauvaise valeur, et vérifie sa présentation.
+- `next.py` : 223 cas, 44 sources présentés, 0 écart.
