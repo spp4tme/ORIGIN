@@ -466,3 +466,67 @@ none
 none
 0
 some "a"
+=== collections-remplies | Ce qui est montré peut s'écrire
+nova next
+constant one is 1
+ages is map ["Zoé" = 30 + one, "Ada" = 41, "Zoé" = 7]
+ages : show
+ages["Ada"] : show
+map [1 = "a", 2 = "b"] : values : joined "+" : show
+seen is set [3, 1, 3]
+seen : show
+seen : has 1 : show
+state line queue of real is queue [1, 2]
+line : push 3
+line : pull : show
+line : show
+nested is map [
+    "x" = map ["y" = [1, 2]],
+    "z" = map of text, list of int]
+nested : show
+typed map of byte, real is map [1 = 2]
+typed : show
+empty map of int, int is map []
+empty.length : show
+--- sortie
+map ["Zoé" = 7, "Ada" = 41]
+41
+a+b
+set [3, 1]
+true
+some 1.0
+queue [2.0, 3.0]
+map ["x" = map ["y" = [1, 2]], "z" = map []]
+map [1 = 2.0]
+0
+=== collections-remplies-ordre | Les clés et leurs valeurs se calculent de gauche à droite
+nova next
+n int : told gives int
+    "calcul {n}" : show
+    give n
+end
+map [(1 : told) = (2 : told), (3 : told) = (4 : told)] : show
+set [(5 : told), (6 : told)] : show
+--- sortie
+calcul 1
+calcul 2
+calcul 3
+calcul 4
+map [1 = 2, 3 = 4]
+calcul 5
+calcul 6
+set [5, 6]
+=== collections-remplies-fautes | Types mêlés, clé impossible, type inconnu, couple incomplet
+nova next
+map ["a" = 1, 2 = 3] : show
+set [1.5] : show
+map [] : show
+--- erreurs
+N405 2:15
+N405 3:1
+N417 4:1
+=== collections-remplies-couple | Une clé sans valeur
+nova next
+map ["a", "b" = 2] : show
+--- erreurs
+N302 2:9

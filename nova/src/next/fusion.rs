@@ -119,6 +119,11 @@ impl<'p> Events<'p> {
         })
     }
 
+    /// Vrai si faire ou non ce calcul ne se verrait pas.
+    pub(crate) fn is_hidden(&self, value: &Expression) -> bool {
+        self.value(value).is_none()
+    }
+
     /// De même pour une valeur ou une action donnée à une étape.
     fn given(&self, value: &Expression) -> Option<Event> {
         match value.kind {
@@ -217,6 +222,7 @@ impl<'p> Events<'p> {
             Magnitude | Sum | ToByte | ToNat16 | ToNat32 | ShiftLeft | ShiftRight | Floor
             | Ceiling | Round | Truncate => Some("le résultat peut dépasser son type"),
             SliceText | SliceList => Some("la tranche peut sortir de la valeur"),
+            Expect => Some("la condition peut ne pas être remplie"),
             Fixed | Replace | Repeat | PadStart | PadEnd | Joined | Copies | RangeList => {
                 Some("la valeur demandée peut être trop grande")
             }

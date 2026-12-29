@@ -218,9 +218,42 @@ end
 postes n'est pas un nombre
 ```
 
+## Ce qui doit être vrai
+
+`condition : expect "raison"` arrête le programme si la condition est fausse (N509). La condition est **vérifiée à l'exécution**, à chaque passage, par tous les moteurs qui l'acceptent. Rien n'est prouvé d'avance et aucun contrôle n'est retiré. Au début d'une règle, elle dit ce que la règle demande, avant `give`, ce qu'elle promet, et dans une boucle, ce qui reste vrai. Une erreur que l'utilisateur peut commettre se traite plutôt avec `fail`.
+
+```nova
+nova next
+
+total int : shared people int gives int
+    people > 0 : expect "au moins une personne"
+    state rest is total
+    state part is 0
+    while rest >= people
+        rest becomes rest - people
+        part becomes part + 1
+        part * people + rest = total : expect "rien ne se perd"
+    end
+    rest >= 0 and rest < people : expect "le reste est plus petit que le groupe"
+    give part
+end
+
+17 : shared 5 : show
+17 : shared 0 : show
+```
+
+```text
+3
+principal.nova:4:18: erreur[N509]: condition non remplie : au moins une personne
+  |
+4 |     people > 0 : expect "au moins une personne"
+  |                  ^^^^^^
+  = conseil : ce que le programme tenait pour vrai ne l'est pas ici, cherchez pourquoi
+```
+
 ## Collections
 
-`[1, 2]`, `map ["a" = 1]` pour un dictionnaire, `[]`, `map of K, V`, `set of T` et `queue of T` pour des collections vides. Un dictionnaire et un ensemble gardent l'ordre des ajouts. `table[clé]` arrête le programme si la clé manque, `table : get clé` donne un `maybe`. Un type qui contient un réel ne peut pas être une clé.
+`[1, 2]`, `map ["a" = 1]`, `set [1, 2]` et `queue [1, 2]`, comme `show` les montre. `[]`, `map of K, V`, `set of T` et `queue of T` sont vides. Un dictionnaire et un ensemble gardent l'ordre des ajouts. `table[clé]` arrête le programme si la clé manque, `table : get clé` donne un `maybe`. Un type qui contient un réel ne peut pas être une clé.
 
 ```nova
 nova next
@@ -243,6 +276,7 @@ chat, chien, et
 | Sur | Opérations |
 | --- | --- |
 | Tout | `show`, `warn` (sortie d'erreur), `text`, `ignore` |
+| Condition | `expect raison` |
 | Nombres | `min`, `max`, `abs`, `clamp`, `int`, `real`, `real32`, `byte`, `nat16`, `nat32`, `wrapAdd`, `wrapMultiply`, `wrapByte`, `wrapNat16`, `wrapNat32`, `bitAnd`, `bitOr`, `bitXor`, `shiftLeft`, `shiftRight` |
 | Réels | `floor`, `ceiling`, `round`, `truncate`, `squareRoot`, `sine`, `cosine`, `isFinite`, `fixed chiffres` |
 | Textes | `starts`, `ends`, `contains`, `find`, `before`, `after`, `split`, `trim`, `slice`, `replace`, `repeat`, `upper`, `lower`, `padStart`, `padEnd`, `joined`, `characters`, `codes`, `decimal`, `decimalReal`, `natural`, `utf8`, `isPrintable` |
@@ -319,6 +353,7 @@ principal.nova:4:19: erreur[N401]: nom « rat » inconnu
 | N501, N502, N503 | Débordement, division par zéro, case ou clé absente |
 | N504, N505 | Valeur, décalage ou longueur hors limites, trop de règles en cours |
 | N506, N507, N508 | Échec non traité, entrée illisible, tranche au milieu d'un caractère |
+| N509 | Condition de `expect` non remplie |
 | N701, N702 | Module introuvable, modules en cercle |
 | B301 | Budget d'étapes épuisé, avec `--budget` |
 

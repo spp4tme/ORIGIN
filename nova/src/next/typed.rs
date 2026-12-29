@@ -174,6 +174,8 @@ pub(crate) enum Kind {
     List(Vec<Expression>),
     /// Collection vide.
     Empty,
+    /// Dictionnaire, ensemble ou file : ses valeurs dans l'ordre, une clé avant ce qu'elle désigne.
+    Filled(Vec<Expression>),
     /// Chaque champ d'une forme, dans l'ordre où il est écrit.
     Record(Vec<(usize, Expression)>),
     With(Box<Expression>, Vec<(usize, Expression)>),
@@ -270,6 +272,7 @@ impl Expression {
             | Kind::Invoke(_, parts)
             | Kind::Primitive(_, parts)
             | Kind::List(parts)
+            | Kind::Filled(parts)
             | Kind::Variant(_, parts)
             | Kind::Join(parts) => parts.iter().collect(),
             Kind::Record(fields) => fields.iter().map(|(_, value)| value).collect(),

@@ -279,6 +279,12 @@ pub(crate) enum ExpressionKind {
         fields: Vec<(Word, Expression)>,
     },
     List(Vec<Expression>),
+    /// `map ["a" = 1]`, `set [1, 2]` ou `queue [1, 2]`. `values` ne sert qu'au dictionnaire.
+    Filled {
+        kind: Word,
+        members: Vec<Expression>,
+        values: Vec<Expression>,
+    },
     /// `list of int` : une collection vide.
     Empty(Type),
     /// `(n gives n > 10)`.

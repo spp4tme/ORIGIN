@@ -48,6 +48,8 @@ pub(crate) fn file(path: &str) -> Option<Result<&'static str, String>> {
 /// Mots d'autres langages, et l'opération de NOVA qui dit la même chose.
 pub(crate) const FAMILIAR: &[(&str, &str)] = &[
     ("print", "show"),
+    ("assert", "expect"),
+    ("require", "expect"),
     ("println", "show"),
     ("echo", "show"),
     ("append", "add"),
@@ -106,6 +108,7 @@ library! {
         Show "value any T : show gives nothing"
         Warn "value any T : warn gives nothing"
         Ignore "value any T : ignore gives nothing"
+        Expect "condition bool : expect reason text gives nothing"
         ToText "value any T : text gives text"
 
         Smaller "value any T : min other T gives T"

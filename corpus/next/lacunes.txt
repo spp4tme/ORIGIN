@@ -1,0 +1,36 @@
+=== cle-lue-dans-sa-table | Une case choisie par une valeur de la même table
+nova next
+state table is map ["a" = "b", "b" = "c"]
+table[table["a"]] becomes "z"
+table : show
+state ranks is map [1 = 2, 2 = 5]
+ranks[ranks[1]] becomes ranks[2] + 1
+ranks : show
+state cells is [1, 2, 0]
+cells[cells[0]] becomes cells[cells[1]] + 7
+cells : show
+state names is ["b", "a"]
+state found is map of text, list of text
+found["a"] becomes names
+found[found["a"][1]] becomes found["a"] + ["c"]
+found : show
+--- sortie
+map ["a" = "b", "b" = "z"]
+map [1 = 2, 2 = 6]
+[1, 7, 0]
+map ["a" = ["b", "a", "c"]]
+=== lu-puis-change | Une valeur lue avant d'être changée par la suite du calcul
+nova next
+state words list of text : taken gives text
+    give words : removeLast : otherwise "rien"
+end
+state words is ["a", "b"]
+first is words[0]
+first + (words : taken) : show
+words : show
+state other is ["c"]
+(words : reduce "", (all, one gives all + one)) + (other : taken) : show
+--- sortie
+ab
+["a"]
+ac

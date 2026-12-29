@@ -118,6 +118,23 @@ impl<'p> Body<'_, 'p> {
                 let values: Vec<String> = values.iter().map(|one| self.own(one)).collect();
                 format!("vec![{}]", values.join(", "))
             }
+            Kind::Filled(values) => {
+                let is_map = matches!(self.emitter.types().kind(value.ty), types::Kind::Map(..));
+                if matches!(self.emitter.types().kind(value.ty), types::Kind::Queue(_)) {
+                    let values: Vec<String> = values.iter().map(|one| self.own(one)).collect();
+                    return format!("VecDeque::from(vec![{}])", values.join(", "));
+                }
+                let (name, kind) = (self.fresh("m"), self.emitter.type_name(value.ty));
+                let mut text = format!("{{ let mut {name}: {kind} = Table::default(); ");
+                for part in values.chunks(if is_map { 2 } else { 1 }) {
+                    let part: Vec<String> = part.iter().map(|one| self.own(one)).collect();
+                    let _ = match is_map {
+                        true => write!(text, "{name}.insert({}); ", part.join(", ")),
+                        false => write!(text, "add_member(&mut {name}, {}); ", part[0]),
+                    };
+                }
+                format!("{text}{name} }}")
+            }
             Kind::Empty => match self.emitter.types().kind(value.ty) {
                 types::Kind::List(_) => "Vec::new()".to_string(),
                 types::Kind::Queue(_) => "VecDeque::new()".to_string(),

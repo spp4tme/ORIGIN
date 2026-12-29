@@ -28,6 +28,7 @@ impl Fault {
             "N504" => "contrôlez la valeur avant de la convertir",
             "N505" => "une règle qui s'appelle elle-même doit s'arrêter plus tôt",
             "N506" => "examinez cet échec avec inspect, ou donnez une valeur avec otherwise",
+            "N509" => "ce que le programme tenait pour vrai ne l'est pas ici, cherchez pourquoi",
             "B301" => "si le calcul doit bien finir, accordez plus d'étapes avec --budget",
             _ => "",
         }
@@ -136,6 +137,12 @@ pub fn unreadable(reason: impl Display) -> Fault {
 #[cold]
 pub fn cut_character(rank: i64) -> Fault {
     fault("N508", format!("le rang {rank} coupe un caractère"))
+}
+
+/// Condition écrite avec « expect » et qui n'est pas remplie.
+#[cold]
+pub fn unmet(reason: &str) -> Fault {
+    fault("N509", format!("condition non remplie : {reason}"))
 }
 
 /// Longueur demandée, si elle est permise.

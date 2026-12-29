@@ -831,3 +831,13 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - [NOVA-NEXT](NOVA-NEXT.md) décrit le langage tel qu'il est. `outils/next.py` en rejoue les huit programmes et compare ce qu'ils affichent : deux affirmations fausses du premier jet trouvées ainsi, puis corrigées.
 - `nova new dossier` écrit un programme et un module, et refuse un dossier qui existe. `outils/next.py` crée ce projet, le lance avec une bonne et une mauvaise valeur, et vérifie sa présentation.
 - `next.py` : 223 cas, 44 sources présentés, 0 écart.
+
+### 2026-12-29 | S03 | Programmes au hasard, conditions, collections remplies
+
+- [Exécution n°14](https://github.com/spp4tme/ORIGIN/actions/runs/52491615185), commit `5334335` : RÉUSSIE. Lecteur de sections par de vrais exécutables, 1 030 fichiers, 0 écart. Contrat rejoué et `nova new` éprouvé sous Windows et Linux.
+- `outils/hasard.py` écrit des programmes modernes valides et compare quatre chemins : interpréteur, natif, natif `--simple`, source remis en forme. Graines 2 et 5 : 200 programmes, 10 finissent par une faute, 0 écart. Un premier essai de 30 programmes montrait un écart, dû à une écriture fautive du générateur. Un lot de 120 a été interrompu par sa limite de temps, sans résultat. Il ne couvre ni dictionnaire, ni ensemble, ni file, ni `try`.
+- `condition : expect "raison"` arrête le programme si la condition est fausse (N509). Vérifié à l'exécution, rien n'est prouvé d'avance.
+- `map ["a" = 1]`, `set [1, 2]` et `queue [1, 2]` : ce que `show` montre peut s'écrire. Le contrat l'affirmait déjà à tort.
+- La lacune native notée sur `table[table["a"]] becomes …` ne se reproduit pas. Deux cas la gardent, dans `corpus/next/lacunes.txt`.
+- `next.py` : 233 cas, 156 présentations, 9 programmes du contrat. `natif.py` : 153. 0 écart.
+- NON TESTÉ : ces ajouts par de vrais exécutables.

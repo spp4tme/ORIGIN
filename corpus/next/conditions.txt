@@ -1,0 +1,43 @@
+=== condition-remplie | La raison se calcule toujours, si elle se voit
+nova next
+n int : told gives text
+    "raison {n}" : show
+    give "{n}"
+end
+values is [1, 2]
+values.length = 2 : expect "deux valeurs"
+true : expect (3 : told)
+values : any (n gives n = 2) : expect "deux"
+"fini" : show
+--- sortie
+raison 3
+fini
+=== condition-non-remplie | Le programme s'arrête à cet endroit
+nova next
+items list of int : smallest gives int
+    items.length > 0 : expect "liste vide, {items.length} valeur"
+    give items : reduce items[0], (one, two gives one : min two)
+end
+[3, 1, 2] : smallest : show
+empty list of int is []
+empty : smallest : show
+"jamais" : show
+--- sortie
+1
+--- arret
+N509 3:24
+=== condition-raison-fautive | Une raison impossible à calculer passe avant la condition
+nova next
+none_left is 0
+false : expect "{1 / none_left}"
+--- arret
+N502 3:20
+=== condition-mauvaise | Une condition est vraie ou fausse, et sa raison un texte
+nova next
+1 : expect "un"
+true : expect 2
+true : assert "deux"
+--- erreurs
+N405 2:1
+N405 3:15
+N411 4:8

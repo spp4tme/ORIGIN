@@ -83,6 +83,10 @@ jobs:
       - name: Lecteur de sections
         run: python outils/sections.py --moteur ${{ matrix.nova }} --graine ${{ github.run_number }} 2>&1 | tee target/resultats/G-09-sections.txt
 
+      # Autres programmes à chaque exécution : interpréteur, natif, natif sans réunion, source remis en forme.
+      - name: Programmes au hasard
+        run: python outils/hasard.py --moteur ${{ matrix.nova }} --graine ${{ github.run_number }} --nombre 40 2>&1 | tee target/resultats/G-10-hasard.txt
+
       # Clavier et pixels, dans le navigateur déjà installé sur la machine.
       - name: Jeu dans un navigateur
         run: python outils/jeu.py --vue --moteur ${{ matrix.nova }} 2>&1 | tee target/resultats/G-07-vue.txt

@@ -1077,6 +1077,7 @@ impl<'t, 's> Parser<'t, 's> {
                     kind: ExpressionKind::Empty(kind),
                 }
             }
+            Kind::Name("map" | "set" | "queue") if has_payload && next.is("[") => self.filled()?,
             Kind::Name(name) if has_payload => {
                 let name = word(name, self.advance());
                 let mut values = vec![self.nested(|parser| parser.built(false))?];
@@ -1383,6 +1384,44 @@ impl<'t, 's> Parser<'t, 's> {
         let mut rest = self.tokens[self.at..].iter();
         let after = rest.find(|token| !matches!(token.kind, Kind::Name(_) | Kind::Fixed(",")));
         after.is_some_and(|token| token.is("gives"))
+    }
+
+    /// `map ["a" = 1, "b" = 2]`, `set [1, 2]` ou `queue [1, 2]`.
+    fn filled(&mut self) -> Parsed<Expression> {
+        let start = self.peek();
+        let text = if let Kind::Name(name) = start.kind {
+            name
+        } else {
+            ""
+        };
+        let kind = word(text, self.advance());
+        let (mut members, mut values) = (Vec::new(), Vec::new());
+        if text != "map" {
+            if let ExpressionKind::List(listed) = self.nested(|parser| parser.list())? {
+                members = listed;
+            }
+        } else {
+            self.advance();
+            while !self.next_is("]") {
+                // « = » sépare ici la clé de sa valeur, il ne les compare pas.
+                members.push(self.nested(|parser| parser.operations(COMPARISONS + 1))?);
+                self.expect("=", "chaque clé est suivie de sa valeur, comme \"a\" = 1")?;
+                values.push(self.nested(|parser| parser.operand(false))?);
+                if self.accept(",").is_none() {
+                    break;
+                }
+            }
+            let help = "séparez les couples par des virgules, puis fermez le crochet";
+            self.expect("]", help)?;
+        }
+        Ok(Expression {
+            kind: ExpressionKind::Filled {
+                kind,
+                members,
+                values,
+            },
+            place: self.since(start),
+        })
     }
 
     fn list(&mut self) -> Parsed<ExpressionKind> {

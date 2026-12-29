@@ -267,6 +267,11 @@ impl Checker<'_> {
                 make(Kind::With(Box::new(base), changed), ty)
             }
             ExpressionKind::List(values) => self.list(body, place, values, expected),
+            ExpressionKind::Filled {
+                kind,
+                members,
+                values,
+            } => self.filled(body, place, (kind, members, values), expected),
             ExpressionKind::Empty(kind) => {
                 let mut names = std::mem::take(&mut body.types);
                 let ty = self.resolve(body.file, kind, &mut names);
@@ -788,6 +793,71 @@ impl Checker<'_> {
         Expression {
             kind: Kind::List(checked.into_iter().flatten().collect()),
             ty: self.types.list(one),
+            place,
+        }
+    }
+
+    /// Dictionnaire, ensemble ou file écrits avec leurs valeurs.
+    fn filled(
+        &mut self,
+        body: &mut Body,
+        place: Place,
+        (kind, members, values): (&Word, &[syntax::Expression], &[syntax::Expression]),
+        expected: Option<Ty>,
+    ) -> Expression {
+        let (first, second) = match expected.map(|ty| self.types.kind(ty)) {
+            Some(types::Kind::Map(key, value)) if &*kind.text == "map" => {
+                (Some(*key), Some(*value))
+            }
+            Some(types::Kind::Set(one)) if &*kind.text == "set" => (Some(*one), None),
+            Some(types::Kind::Queue(one)) if &*kind.text == "queue" => (Some(*one), None),
+            _ => (None, None),
+        };
+        let unknown = Expression {
+            kind: Kind::Empty,
+            ty: Ty::UNKNOWN,
+            place,
+        };
+        if members.is_empty() && first.is_none() {
+            let message = "type de cette collection vide inconnu";
+            let help = match &*kind.text {
+                "map" => "écrivez-le, comme : map of text, int",
+                "set" => "écrivez-le, comme : set of int",
+                _ => "écrivez-le, comme : queue of int",
+            };
+            self.fail_with(place, Code::UnknownKind, message, help);
+            return unknown;
+        }
+        // Chaque côté se contrôle comme une liste : ses valeurs ont toutes le même type.
+        let mut listed = |checker: &mut Self, values: &[syntax::Expression], one: Option<Ty>| {
+            let expected = one.map(|one| checker.types.list(one));
+            let list = checker.list(body, place, values, expected);
+            let one = match checker.types.kind(list.ty) {
+                types::Kind::List(one) => *one,
+                _ => Ty::UNKNOWN,
+            };
+            match list.kind {
+                Kind::List(values) => (one, values),
+                _ => (one, Vec::new()),
+            }
+        };
+        let (key, members) = listed(self, members, first);
+        if &*kind.text != "queue" && !self.allows_key(place, key) {
+            return unknown;
+        }
+        let (ty, filled) = match &*kind.text {
+            "map" => {
+                let (value, values) = listed(self, values, second);
+                let pairs = members.into_iter().zip(values);
+                let filled = pairs.flat_map(|(key, value)| [key, value]).collect();
+                (self.types.intern(types::Kind::Map(key, value)), filled)
+            }
+            "set" => (self.types.intern(types::Kind::Set(key)), members),
+            _ => (self.types.intern(types::Kind::Queue(key)), members),
+        };
+        Expression {
+            kind: Kind::Filled(filled),
+            ty,
             place,
         }
     }

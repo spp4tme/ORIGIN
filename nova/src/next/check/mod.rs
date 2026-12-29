@@ -560,12 +560,7 @@ impl<'u> Checker<'u> {
             (None, "stream") => Kind::Stream(arguments[0]),
             (None, _) => {
                 let key = arguments[0];
-                let is_open = matches!(self.types.kind(key), Kind::Parameter(_));
-                if !is_open && !self.types.is_key(key) {
-                    let message = format!("« {} » ne peut pas servir de clé", self.types.name(key));
-                    let help = "une clé est un entier, un booléen, un texte ou une forme sans réel";
-                    self.fail_with(name.place, Code::WrongType, message, help);
-                }
+                self.allows_key(name.place, key);
                 match text {
                     "set" => Kind::Set(key),
                     _ => Kind::Map(key, arguments[1]),
@@ -573,6 +568,18 @@ impl<'u> Checker<'u> {
             }
         };
         self.types.intern(kind)
+    }
+
+    /// Vrai si ce type sert de clé. Sinon, le dit.
+    fn allows_key(&mut self, place: Place, key: Ty) -> bool {
+        let is_open = matches!(self.types.kind(key), Kind::Parameter(_)) || key == Ty::UNKNOWN;
+        let is_allowed = is_open || self.types.is_key(key);
+        if !is_allowed {
+            let message = format!("« {} » ne peut pas servir de clé", self.types.name(key));
+            let help = "une clé est un entier, un booléen, un texte ou une forme sans réel";
+            self.fail_with(place, Code::WrongType, message, help);
+        }
+        is_allowed
     }
 
     /// Rang du fichier que désigne ce nom.
@@ -712,8 +719,8 @@ fn closest(text: &str, known: impl Iterator<Item = String>) -> Option<String> {
     near.min().map(|(_, name)| name)
 }
 
-/// Nom d'opération à proposer : le plus proche, sinon celui qui dit la même chose qu'un mot
-/// d'un autre langage, sinon le plus court qui commence pareil.
+/// Nom d'opération à proposer : celui qui dit la même chose qu'un mot d'un
+/// autre langage, sinon le plus proche, sinon le plus court qui commence pareil.
 fn suggested(text: &str, known: &[String]) -> Option<String> {
     let translated = || {
         let mut pairs = library::FAMILIAR.iter();
@@ -729,8 +736,8 @@ fn suggested(text: &str, known: &[String]) -> Option<String> {
         });
         (text.len() > 2).then(|| shortest.clone())
     };
-    closest(text, known.iter().cloned())
-        .or_else(translated)
+    translated()
+        .or_else(|| closest(text, known.iter().cloned()))
         .or_else(longer)
 }
 

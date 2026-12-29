@@ -277,6 +277,8 @@ impl<'p, S: System> Machine<'p, S> {
         let int = |rank: usize| values[rank].as_int();
         Ok(match primitive {
             Ignore => Value::Nothing,
+            Expect if first.as_bool() => Value::Nothing,
+            Expect => return Err(rt::unmet(text(1))),
             ToText => {
                 let mut text = String::new();
                 self.program().write(first, received, &mut text);

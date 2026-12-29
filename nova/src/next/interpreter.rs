@@ -629,6 +629,29 @@ impl<'p, S: System> Machine<'p, S> {
                 self.operate(*primitive, received, value.ty, values, place)?
             }
             Kind::List(values) => Value::list(self.values(values)?),
+            Kind::Filled(values) => {
+                let mut values = self.values(values)?.into_iter();
+                match self.program.types.kind(value.ty) {
+                    types::Kind::Queue(_) => Value::Queue(Rc::new(values.collect())),
+                    types::Kind::Set(_) => {
+                        let mut table = super::runtime::Table::default();
+                        // Une valeur déjà là garde sa place.
+                        for member in values {
+                            if table.get(&member).is_none() {
+                                table.insert(member, ());
+                            }
+                        }
+                        Value::Set(Rc::new(table))
+                    }
+                    _ => {
+                        let mut table = super::runtime::Table::default();
+                        while let (Some(key), Some(value)) = (values.next(), values.next()) {
+                            table.insert(key, value);
+                        }
+                        Value::Map(Rc::new(table))
+                    }
+                }
+            }
             Kind::Empty => match self.program.types.kind(value.ty) {
                 types::Kind::Map(..) => Value::Map(Rc::default()),
                 types::Kind::Set(_) => Value::Set(Rc::default()),

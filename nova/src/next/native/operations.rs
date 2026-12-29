@@ -51,6 +51,24 @@ impl<'p> Body<'_, 'p> {
             Show => self.display("show", &arguments[0]),
             Warn => self.display("warn", &arguments[0]),
             Ignore => format!("{{ let _ = {}; }}", own!(0)),
+            Expect => {
+                let (condition, reason) = (own!(0), text!(1));
+                let site = site!();
+                // La raison ne se calcule que si elle sert, quand personne ne peut le voir.
+                let is_hidden = self
+                    .emitter
+                    .events
+                    .is_some_and(|e| e.is_hidden(&arguments[1]));
+                if is_hidden {
+                    format!("{{ if !{condition} {{ stop(rt::unmet({reason}), {site}); }} }}")
+                } else {
+                    let name = self.fresh("c");
+                    format!(
+                        "{{ let {name}: bool = {condition}; let reason: &str = {reason}; \
+                         if !{name} {{ stop(rt::unmet(reason), {site}); }} }}"
+                    )
+                }
+            }
             ToText if ty == Ty::TEXT => own!(0),
             ToText => format!("Text::Owned({})", self.join(arguments)),
 
