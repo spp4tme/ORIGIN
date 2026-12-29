@@ -1,14 +1,16 @@
 # ORIGIN | Point de reprise
 
-Cible : GEN3-02
+Cible : GEN3-03
 
 ## Session S04, PC-A, branche `genesis/nova-performance-v3`
 
 Mission d'Anthony : rapprocher de Rust la vitesse du code NOVA écrit naturellement, sans changer ses réponses. Base figée : `af99183`, pointe de `genesis/nova-language-v2`. Ne pas toucher `main` ni cette base. Chaque commit est poussé.
 
-**En cours.** GEN3-02 : `nova build --count` et six charges de textes sont écrits. Lire leurs durées dans l'exécution GitHub la plus récente, puis choisir la première intervention de GEN3-03. Constat au banc : une copie par ligne, sans allocation, trois recherches dont une en double, un compteur de détenteurs par morceau.
+**En cours.** GEN3-03 : prêter les lignes lues au lieu de les copier. Le soutien est écrit (`Text<'t>`, `lend`, `Loan`, `before_at`, `after_at`), le traducteur ne l'emploie pas encore. Conception, essais et pièges dans [LIGNES-PRETEES](LIGNES-PRETEES.md).
 
-**Ensuite.** GEN3-02 à GEN3-06 dans [TACHES](TACHES.md) : compter, puis réduire le coût des textes, scripts, service local, construction.
+**Premier geste.** `py -3 outils/essais/essayer.py journaux outils/essais/journaux_borne.rs outils/essais/journaux_pretees.rs` doit redonner environ 534 et 811 instructions par ligne. Expliquer cet écart, puis faire écrire au traducteur ce que montre `journaux_pretees.rs`. Contrôle : `py -3 outils/natif.py --cas lecture`, puis `py -3 outils/lecture.py`.
+
+**Ensuite.** GEN3-04 à GEN3-06 dans [TACHES](TACHES.md) : scripts, service local, construction.
 
 **Acquis.** Édition moderne complète, lots GEN2-00 à GEN2-10 `VALIDE`. Contrat dans [NOVA-NEXT](NOVA-NEXT.md), mesures dans [MESURES](MESURES.md).
 

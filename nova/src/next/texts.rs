@@ -12,9 +12,11 @@ use super::support::{or_stop, stop};
 
 /// Texte qui ne change jamais, sauf quand une seule variable le tient.
 #[derive(Debug)]
-pub enum Text {
+pub enum Text<'t> {
     /// Écrit dans le source.
     Static(&'static str),
+    /// Partie d'une ligne prêtée par la boucle qui la lit, jusqu'à la ligne suivante.
+    Lent(&'t str),
     /// Partie d'un texte partagé, d'un octet à un autre.
     Shared(Rc<String>, u32, u32),
     Owned(String),
@@ -50,7 +52,7 @@ impl Written for String {
     }
 }
 
-impl Written for Text {
+impl Written for Text<'_> {
     #[inline(always)]
     fn bytes(&self) -> &[u8] {
         self.as_bytes()
@@ -68,8 +70,8 @@ pub fn bytes(text: &(impl Written + ?Sized)) -> &[u8] {
     text.bytes()
 }
 
-impl Text {
-    pub fn new(text: &str) -> Text {
+impl<'t> Text<'t> {
+    pub fn new(text: &str) -> Text<'static> {
         Text::Owned(text.to_string()).into_shared()
     }
 
@@ -77,6 +79,7 @@ impl Text {
     pub fn as_str(&self) -> &str {
         match self {
             Text::Static(text) => text,
+            Text::Lent(text) => text,
             Text::Shared(whole, start, end) => &whole[*start as usize..*end as usize],
             Text::Owned(text) => text,
         }
@@ -86,6 +89,7 @@ impl Text {
     pub fn as_bytes(&self) -> &[u8] {
         match self {
             Text::Static(text) => text.as_bytes(),
+            Text::Lent(text) => text.as_bytes(),
             Text::Shared(whole, start, end) => &whole.as_bytes()[*start as usize..*end as usize],
             Text::Owned(text) => text.as_bytes(),
         }
@@ -95,13 +99,14 @@ impl Text {
     pub fn len(&self) -> usize {
         match self {
             Text::Static(text) => text.len(),
+            Text::Lent(text) => text.len(),
             Text::Shared(_, start, end) => (end - start) as usize,
             Text::Owned(text) => text.len(),
         }
     }
 
     /// Le même texte, dont les copies ne coûtent plus rien.
-    pub fn into_shared(self) -> Text {
+    pub fn into_shared(self) -> Text<'t> {
         match self {
             Text::Owned(text) => {
                 let length = text.len() as u32;
@@ -113,9 +118,10 @@ impl Text {
 
     /// Partie de ce texte, entre deux débuts de caractères.
     #[inline]
-    fn part(&self, part: Range<usize>) -> Text {
+    fn part(&self, part: Range<usize>) -> Text<'t> {
         match self {
             Text::Static(text) => Text::Static(&text[part]),
+            Text::Lent(text) => Text::Lent(&text[part]),
             Text::Shared(whole, start, _) => {
                 counts::add(Count::Shared, part.len());
                 let (from, to) = (part.start as u32, part.end as u32);
@@ -143,11 +149,12 @@ impl Text {
     }
 }
 
-impl Clone for Text {
+impl<'t> Clone for Text<'t> {
     #[inline]
-    fn clone(&self) -> Text {
+    fn clone(&self) -> Text<'t> {
         match self {
             Text::Static(text) => Text::Static(text),
+            Text::Lent(text) => Text::Lent(text),
             Text::Shared(whole, start, end) => {
                 counts::add(Count::Held, 0);
                 Text::Shared(whole.clone(), *start, *end)
@@ -160,7 +167,7 @@ impl Clone for Text {
     }
 }
 
-impl Deref for Text {
+impl Deref for Text<'_> {
     type Target = str;
 
     #[inline]
@@ -169,28 +176,28 @@ impl Deref for Text {
     }
 }
 
-impl PartialEq for Text {
+impl PartialEq for Text<'_> {
     #[inline]
-    fn eq(&self, other: &Text) -> bool {
+    fn eq(&self, other: &Self) -> bool {
         self.as_bytes() == other.as_bytes()
     }
 }
 
-impl Eq for Text {}
+impl Eq for Text<'_> {}
 
-impl PartialOrd for Text {
-    fn partial_cmp(&self, other: &Text) -> Option<Ordering> {
+impl PartialOrd for Text<'_> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.as_bytes().cmp(other.as_bytes()))
     }
 }
 
-impl Default for Text {
-    fn default() -> Text {
+impl Default for Text<'_> {
+    fn default() -> Self {
         Text::Static("")
     }
 }
 
-impl Key for Text {
+impl Key for Text<'_> {
     #[inline]
     fn hash(&self) -> u64 {
         hash_bytes(self.as_bytes())
@@ -272,11 +279,11 @@ pub fn push_fixed(target: &mut String, value: f64, digits: i64, site: u32) {
     or_stop(rt::push_fixed(target, value, digits), site);
 }
 
-pub fn join(left: &(impl Written + ?Sized), right: &(impl Written + ?Sized)) -> Text {
+pub fn join(left: &(impl Written + ?Sized), right: &(impl Written + ?Sized)) -> Text<'static> {
     Text::Owned([left.text(), right.text()].concat())
 }
 
-pub fn joined(parts: &[Text], separator: &(impl Written + ?Sized), site: u32) -> Text {
+pub fn joined(parts: &[Text<'_>], separator: &(impl Written + ?Sized), site: u32) -> Text<'static> {
     let separator = separator.text();
     let length: usize = parts.iter().map(Text::len).sum();
     let separators = separator.len().saturating_mul(parts.len());
@@ -308,7 +315,7 @@ pub fn ends(whole: &(impl Written + ?Sized), part: &(impl Written + ?Sized)) -> 
 
 /// Rang du premier octet où se trouve `part`, à partir de `start`.
 #[inline]
-fn seek(
+pub fn seek(
     whole: &(impl Written + ?Sized),
     part: &(impl Written + ?Sized),
     start: usize,
@@ -329,16 +336,26 @@ pub fn find_text(whole: &(impl Written + ?Sized), part: &(impl Written + ?Sized)
 }
 
 #[inline(always)]
-pub fn before(whole: &Text, part: &(impl Written + ?Sized)) -> Option<Text> {
+pub fn before<'t>(whole: &Text<'t>, part: &(impl Written + ?Sized)) -> Option<Text<'t>> {
     seek(whole, part, 0).map(|at| whole.part(0..at))
 }
 
 #[inline(always)]
-pub fn after(whole: &Text, part: &(impl Written + ?Sized)) -> Option<Text> {
+pub fn after<'t>(whole: &Text<'t>, part: &(impl Written + ?Sized)) -> Option<Text<'t>> {
     seek(whole, part, 0).map(|at| whole.part(at + part.bytes().len()..whole.len()))
 }
 
-pub fn split(whole: &Text, part: &(impl Written + ?Sized)) -> Vec<Text> {
+#[inline(always)]
+pub fn before_at<'t>(whole: &Text<'t>, at: Option<usize>) -> Option<Text<'t>> {
+    at.map(|at| whole.part(0..at))
+}
+
+#[inline(always)]
+pub fn after_at<'t>(whole: &Text<'t>, at: Option<usize>, length: usize) -> Option<Text<'t>> {
+    at.map(|at| whole.part(at + length..whole.len()))
+}
+
+pub fn split<'t>(whole: &Text<'t>, part: &(impl Written + ?Sized)) -> Vec<Text<'t>> {
     let whole = whole.clone();
     let mut parts = Vec::new();
     let mut start = 0;
@@ -353,7 +370,7 @@ pub fn split(whole: &Text, part: &(impl Written + ?Sized)) -> Vec<Text> {
     parts
 }
 
-pub fn trim(whole: &Text) -> Text {
+pub fn trim<'t>(whole: &Text<'t>) -> Text<'t> {
     let text = whole.as_str();
     let trimmed = rt::trim(text);
     if trimmed.is_empty() {
@@ -363,12 +380,12 @@ pub fn trim(whole: &Text) -> Text {
     whole.part(start..start + trimmed.len())
 }
 
-pub fn slice_text(whole: &Text, start: i64, end: i64, site: u32) -> Text {
+pub fn slice_text<'t>(whole: &Text<'t>, start: i64, end: i64, site: u32) -> Text<'t> {
     let length = or_stop(rt::slice(whole, start, end), site).len();
     whole.part(start as usize..start as usize + length)
 }
 
-pub fn characters(whole: &Text) -> Vec<Text> {
+pub fn characters<'t>(whole: &Text<'t>) -> Vec<Text<'t>> {
     let whole = whole.clone();
     let indices = whole.char_indices();
     indices
@@ -381,21 +398,21 @@ pub fn codes(whole: &(impl Written + ?Sized)) -> Vec<i64> {
     codes.map(|c| i64::from(u32::from(c))).collect()
 }
 
-pub fn decode_codes(content: &[i64]) -> Option<Text> {
+pub fn decode_codes(content: &[i64]) -> Option<Text<'static>> {
     rt::from_codes(content.iter().copied()).map(Text::Owned)
 }
 
-pub fn decode_utf8(content: &[u8]) -> Option<Text> {
+pub fn decode_utf8(content: &[u8]) -> Option<Text<'static>> {
     let text = std::str::from_utf8(content).ok()?;
     Some(Text::Owned(text.to_string()))
 }
 
-pub fn pad_start(text: &(impl Written + ?Sized), width: i64, site: u32) -> Text {
+pub fn pad_start(text: &(impl Written + ?Sized), width: i64, site: u32) -> Text<'static> {
     let text = text.text();
     Text::Owned(or_stop(rt::padding(text, width), site) + text)
 }
 
-pub fn pad_end(text: &(impl Written + ?Sized), width: i64, site: u32) -> Text {
+pub fn pad_end(text: &(impl Written + ?Sized), width: i64, site: u32) -> Text<'static> {
     let text = text.text();
     Text::Owned([text, &or_stop(rt::padding(text, width), site)].concat())
 }

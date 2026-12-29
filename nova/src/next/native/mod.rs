@@ -269,7 +269,7 @@ impl<'p> Emitter<'p> {
             Kind::Int => "i64".to_string(),
             Kind::Real => "f64".to_string(),
             Kind::Bool => "bool".to_string(),
-            Kind::Text => "Text".to_string(),
+            Kind::Text => "Text<'static>".to_string(),
             Kind::Byte => "u8".to_string(),
             Kind::Nat16 => "u16".to_string(),
             Kind::Nat32 => "u32".to_string(),
@@ -291,7 +291,7 @@ impl<'p> Emitter<'p> {
                 let (value, reason) = (self.type_name(parts[0]), self.type_name(parts[1]));
                 format!("Result<{value}, {reason}>")
             }
-            Kind::Data(Types::ROW, _) => "Read".to_string(),
+            Kind::Data(Types::ROW, _) => "Read<'static>".to_string(),
             Kind::Data(0 | Types::READING, parts) => {
                 format!("Option<{}>", self.type_name(parts[0]))
             }

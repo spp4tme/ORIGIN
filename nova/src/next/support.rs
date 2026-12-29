@@ -225,15 +225,15 @@ impl io::Read for Input<'_> {
 
 /// Valeur d'un flux de `row`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Read {
-    Line(Text),
-    Broken(Text),
-    Unreadable(Text),
+pub enum Read<'t> {
+    Line(Text<'t>),
+    Broken(Text<'t>),
+    Unreadable(Text<'t>),
 }
 
 /// `text` est la dernière ligne lue au même endroit.
 #[inline(always)]
-fn received(row: Row<'_>, text: &mut Rc<String>) -> Read {
+fn received(row: Row<'_>, text: &mut Rc<String>) -> Read<'static> {
     match row {
         Row::Line(line) => Read::Line(kept(text, line)),
         Row::Broken(reason) => Read::Broken(Text::Static(reason)),
@@ -243,7 +243,7 @@ fn received(row: Row<'_>, text: &mut Rc<String>) -> Read {
 
 /// Prochaine ligne de l'entrée et son numéro.
 #[inline(always)]
-fn next(limit: usize) -> Option<(Read, u64)> {
+fn next(limit: usize) -> Option<(Read<'static>, u64)> {
     CONSOLE.with_borrow_mut(|console| {
         let row = console.lines.row(&mut Input(&mut console.output), limit)?;
         console.line += 1;
@@ -253,7 +253,7 @@ fn next(limit: usize) -> Option<(Read, u64)> {
 
 /// Copie une ligne à la place de la précédente, si plus personne ne la tient.
 #[inline(always)]
-fn kept(place: &mut Rc<String>, line: &str) -> Text {
+fn kept(place: &mut Rc<String>, line: &str) -> Text<'static> {
     counts::add(Count::Copied, line.len());
     match Rc::get_mut(place) {
         Some(text) => {
@@ -270,7 +270,7 @@ fn kept(place: &mut Rc<String>, line: &str) -> Text {
 }
 
 /// Prochaine ligne de l'entrée. Une ligne incorrecte arrête le programme.
-pub fn next_line(site: u32) -> Option<Text> {
+pub fn next_line(site: u32) -> Option<Text<'static>> {
     match next(MAX_LINE)? {
         (Read::Line(text), _) => Some(text),
         (Read::Broken(reason), line) => {
@@ -282,13 +282,13 @@ pub fn next_line(site: u32) -> Option<Text> {
 }
 
 /// De même pour un flux rendu par une règle.
-pub fn next_text(_: &mut Stream, site: u32) -> Option<Text> {
+pub fn next_text(_: &mut Stream, site: u32) -> Option<Text<'static>> {
     next_line(site)
 }
 
 /// Prochaine ligne de la console ou d'un fichier, ou la raison pour laquelle elle est incorrecte.
 #[inline(always)]
-pub fn next_row(stream: &mut Stream, _: u32) -> Option<Read> {
+pub fn next_row(stream: &mut Stream, _: u32) -> Option<Read<'static>> {
     let limit = match stream {
         Stream::Lines => MAX_LINE,
         Stream::Rows(limit) => *limit,
@@ -297,7 +297,68 @@ pub fn next_row(stream: &mut Stream, _: u32) -> Option<Read> {
     next(limit).map(|(row, _)| row)
 }
 
-pub fn arguments() -> Vec<Text> {
+/// Lignes qu'une boucle est seule à lire. Chacune reste dans le bloc reçu, où elle est prêtée
+/// jusqu'à la suivante : rien n'est copié.
+pub struct Loan {
+    stream: Stream,
+    /// Celles de la console, qui les reprend à la fin de la boucle.
+    lines: Lines,
+    /// Lignes déjà lues.
+    line: u64,
+}
+
+/// Entrée du programme, pour une boucle qui en tient les lignes.
+struct Entry;
+
+impl io::Read for Entry {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        flush();
+        platform::read_input(buffer)
+    }
+}
+
+pub fn lend(stream: Stream) -> Loan {
+    let (lines, line) = match stream {
+        Stream::File(..) => (Lines::default(), 0),
+        _ => CONSOLE.with_borrow_mut(|console| (std::mem::take(&mut console.lines), console.line)),
+    };
+    Loan {
+        stream,
+        lines,
+        line,
+    }
+}
+
+impl Loan {
+    /// Prochaine ligne, ou la raison pour laquelle elle est incorrecte.
+    #[inline(always)]
+    pub fn row(&mut self) -> Option<Read<'_>> {
+        let row = match &mut self.stream {
+            Stream::Lines => self.lines.row(&mut Entry, MAX_LINE)?,
+            Stream::Rows(limit) => self.lines.row(&mut Entry, *limit)?,
+            Stream::File(rows, _) => rows.row()?,
+        };
+        self.line += 1;
+        Some(match row {
+            Row::Line(line) => Read::Line(Text::Lent(line)),
+            Row::Broken(reason) => Read::Broken(Text::Static(reason)),
+            Row::Unreadable(reason) => Read::Unreadable(Text::Owned(reason)),
+        })
+    }
+}
+
+impl Drop for Loan {
+    fn drop(&mut self) {
+        if !matches!(self.stream, Stream::File(..)) {
+            CONSOLE.with_borrow_mut(|console| {
+                console.lines = std::mem::take(&mut self.lines);
+                console.line = self.line;
+            });
+        }
+    }
+}
+
+pub fn arguments() -> Vec<Text<'static>> {
     platform::arguments().into_iter().map(Text::Owned).collect()
 }
 
@@ -307,12 +368,15 @@ pub fn nanoseconds() -> i64 {
 
 // --- Fichiers, connexions et attente ---
 
-fn said<T>(answer: Answer<T>) -> Result<T, Text> {
+/// Résultat d'une demande au système, ou la raison de l'échec.
+type Said<T> = Result<T, Text<'static>>;
+
+fn said<T>(answer: Answer<T>) -> Said<T> {
     answer.map_err(Text::Owned)
 }
 
 /// Octets écrits ou envoyés, une fois que c'est fait.
-fn counted(answer: Answer<()>, content: &[u8]) -> Result<i64, Text> {
+fn counted(answer: Answer<()>, content: &[u8]) -> Said<i64> {
     said(answer).map(|()| content.len() as i64)
 }
 
@@ -325,11 +389,11 @@ pub fn file_kind(path: &str) -> i64 {
     platform::with_services(|services| services.file_kind(path))
 }
 
-pub fn file_size(path: &str) -> Result<i64, Text> {
+pub fn file_size(path: &str) -> Said<i64> {
     said(platform::with_services(|services| services.file_size(path)))
 }
 
-pub fn file_read(path: &str, limit: i64, site: u32) -> Result<Vec<u8>, Text> {
+pub fn file_read(path: &str, limit: i64, site: u32) -> Said<Vec<u8>> {
     let limit = or_stop(rt::length_of(limit, MAX_LENGTH), site);
     said(platform::with_services(|services| {
         services.file_read(path, limit)
@@ -346,35 +410,35 @@ pub fn file_same(path: &str, other: &str) -> bool {
     platform::with_services(|services| services.file_same(path, other))
 }
 
-pub fn file_write(path: &str, content: &[u8], mode: i64) -> Result<i64, Text> {
+pub fn file_write(path: &str, content: &[u8], mode: i64) -> Said<i64> {
     let mode = Mode::of(mode);
     let written = platform::with_services(|services| services.file_write(path, content, mode));
     counted(written, content)
 }
 
-pub fn file_move(path: &str, target: &str) -> Result<i64, Text> {
+pub fn file_move(path: &str, target: &str) -> Said<i64> {
     let moved = platform::with_services(|services| services.file_move(path, target));
     said(moved).map(|()| 0)
 }
 
-pub fn file_remove(path: &str) -> Result<i64, Text> {
+pub fn file_remove(path: &str) -> Said<i64> {
     let removed = platform::with_services(|services| services.file_remove(path));
     said(removed).map(|()| 0)
 }
 
-pub fn folder_list(path: &str, limit: i64, site: u32) -> Result<Vec<Text>, Text> {
+pub fn folder_list(path: &str, limit: i64, site: u32) -> Said<Vec<Text<'static>>> {
     let limit = or_stop(rt::length_of(limit, MAX_LENGTH), site);
     let names = platform::with_services(|services| services.folder_list(path, limit));
     said(names).map(|names| names.into_iter().map(Text::Owned).collect())
 }
 
-pub fn folder_create(path: &str) -> Result<bool, Text> {
+pub fn folder_create(path: &str) -> Said<bool> {
     said(platform::with_services(|services| {
         services.folder_create(path)
     }))
 }
 
-pub fn folder_temporary(prefix: &str) -> Result<Text, Text> {
+pub fn folder_temporary(prefix: &str) -> Said<Text<'static>> {
     let path = platform::with_services(|services| services.folder_temporary(prefix));
     said(path).map(Text::Owned)
 }
@@ -389,7 +453,7 @@ fn connect() {
     LAST.set(Some(|| platform::with_services(Services::finish)));
 }
 
-pub fn net_listen(port: i64) -> Result<i64, Text> {
+pub fn net_listen(port: i64) -> Said<i64> {
     connect();
     said(platform::with_services(|services| {
         services.net_listen(port)
@@ -400,7 +464,7 @@ pub fn net_stop() {
     platform::with_services(Services::net_stop);
 }
 
-pub fn net_connect(port: i64, milliseconds: i64) -> Result<i64, Text> {
+pub fn net_connect(port: i64, milliseconds: i64) -> Said<i64> {
     connect();
     flush();
     said(platform::with_services(|services| {
@@ -408,7 +472,7 @@ pub fn net_connect(port: i64, milliseconds: i64) -> Result<i64, Text> {
     }))
 }
 
-pub fn net_send(client: i64, content: &[u8]) -> Result<i64, Text> {
+pub fn net_send(client: i64, content: &[u8]) -> Said<i64> {
     let sent = platform::with_services(|services| services.net_send(client, content));
     counted(sent, content)
 }
@@ -446,7 +510,7 @@ pub fn net_content() -> Vec<u8> {
     })
 }
 
-pub fn net_reason() -> Text {
+pub fn net_reason() -> Text<'static> {
     EVENT.with_borrow_mut(|event| match event {
         Event::Closed(_, reason) => Text::Owned(std::mem::take(reason)),
         _ => Text::Static(""),
@@ -731,7 +795,7 @@ macro_rules! order {
 
 order! { i64 u8 u16 u32 }
 
-impl Order for Text {
+impl Order for Text<'_> {
     fn order(&self, other: &Self) -> Ordering {
         self.as_str().cmp(other.as_str())
     }
@@ -955,7 +1019,7 @@ impl<T: Key, E: Key> Key for Result<T, E> {
     }
 }
 
-impl Key for Read {
+impl Key for Read<'_> {
     fn hash(&self) -> u64 {
         match self {
             Read::Line(content) => mix(7, content.hash()),
@@ -977,7 +1041,7 @@ impl Key for Span {
 // --- Écriture des valeurs composées ---
 
 /// Ce qui entoure une valeur écrite : 0 rien, 1 des crochets, 2 un cas ou une forme.
-pub fn write_text(value: &Text, _within: u8, target: &mut String) {
+pub fn write_text(value: &Text<'_>, _within: u8, target: &mut String) {
     rt::write_quoted(value, target);
 }
 
