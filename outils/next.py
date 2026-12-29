@@ -247,6 +247,18 @@ def verifier_machine(cas, executer):
     return fautes
 
 
+def verifier_couts(cas, executer):
+    """Écarts de « nova cost », pour les cas qui ont une section « cout »."""
+    voulus = [un for un in cas if "cout" in un.sections]
+    fautes = 0
+    for un, reponse in zip(voulus, executer([invite.Demande(["cost", PRINCIPAL], un.fichiers) for un in voulus])):
+        if (reponse.code, reponse.texte) != (0, un.sections["cout"]):
+            fautes += 1
+            print("coût de %s : code %d\n%s%s" % (un.nom, reponse.code, reponse.texte, reponse.message))
+    print("Parcours expliqués : %d cas, %d écart(s)." % (len(voulus), fautes))
+    return fautes
+
+
 def main():
     options = argparse.ArgumentParser(description="Rejoue le corpus de l'édition moderne.")
     options.add_argument("--moteur", type=Path, metavar="NOVA", help="exécutable à éprouver, sinon le banc invité")
@@ -268,6 +280,7 @@ def main():
         print("Corpus de l'édition moderne : %d cas, %d écart(s)." % (len(cas), fautes))
         fautes += verifier_presentation(cas, executer)
         fautes += verifier_machine(cas, executer)
+        fautes += verifier_couts(cas, executer)
         fautes += 0 if choix.cas else verifier_les_sources(executer)
     except invite.Panne as panne:
         print(panne, file=sys.stderr)

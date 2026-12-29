@@ -1,0 +1,46 @@
+nova next
+
+// Trois étapes faciles à lire, répétées sur une longue liste. L'entrée donne la taille de la liste,
+// le nombre de tours et une graine. La réponse donne le total de chaque tour.
+//
+//     nova cost examples/next/parcours.nova
+//
+// dit que les étapes tiennent en un seul parcours, sans liste intermédiaire.
+
+amount int : positive gives bool
+    give amount > 0
+end
+
+amount int : double gives int
+    give amount * 2
+end
+
+line text : numbers gives list of int
+    give line : split " " : map (word gives word : natural : otherwise 0)
+end
+
+// Nombres au hasard entre -1000 et 1000.
+count int : drawn seed int gives list of int
+    state values is list of int
+    values : reserve count
+    state current is seed
+    each _ in 1 to count
+        current becomes (current * 1103515245 + 12345) % 2147483648
+        values : add current / 65536 % 2001 - 1000
+    end
+    give values
+end
+
+each line in (: console.lines)
+    given is line : numbers
+    when given.length != 3
+        "attendu : taille, tours et graine" : warn
+        1 : program.exit
+    end
+    state values is given[0] : drawn given[2]
+    each turn in 1 to given[1]
+        // Une valeur change à chaque tour : aucun ne peut réemployer le total d'un autre.
+        values[turn % values.length] becomes turn
+        values : keep positive : map double : sum : show
+    end
+end

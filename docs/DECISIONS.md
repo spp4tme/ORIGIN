@@ -474,3 +474,11 @@ Capturer une sortie série sur une machine virtuelle jetable permet de répéter
 - **Problème.** Un jeu ou un serveur ne s'éprouve pas entièrement par un scénario écrit d'avance, et PC-A ne lance pas les programmes qu'il vient de construire.
 - **Choix.** La machine n'a toujours ni disque, ni réseau. `outils/direct.py` lui parle par une ligne série et tient les connexions à sa place, sur `127.0.0.1` seulement. L'horloge du programme suit alors celle du PC.
 - **Limites.** Ces durées sont celles d'une machine émulée, qui calcule les réels par logiciel. Elles montrent que le jeu se joue, pas ce que vaut un exécutable.
+
+## D-046 | Adopté le 2026-12-29 | Réunir les étapes d'une chaîne en un parcours
+
+- **Problème.** `values : keep positive : map double : sum` demandait un parcours et une liste par étape. L'écriture la plus lisible était la plus chère.
+- **Choix.** Le sens ne change pas : chaque étape finit avant la suivante, et l'interpréteur le fait vraiment. `nova build` réunit les étapes en un parcours quand une au plus peut s'arrêter sur une faute ou agir hors du calcul (`fusion.rs`). `sum` peut déborder sans l'empêcher : les étapes d'avant finissent alors leur parcours avant que la faute soit annoncée. De même pour `any` et `all`, qui connaissent parfois la réponse avant la fin.
+- **Visible.** `nova cost fichier.nova` dit, pour chaque chaîne, le nombre de parcours et de listes, et l'endroit des deux calculs qui empêchent d'en faire un seul. `nova build --simple` renonce à la réunion, pour comparer.
+- **Limites.** Une règle récursive, une boucle `while` ou une action reçue comptent comme visibles, même si elles ne le sont pas. `joined`, `sorted` et `first` reçoivent toujours une vraie liste.
+- **Écarté.** Des vues paresseuses dans le langage : la première faute dépendrait alors de qui lit le résultat.

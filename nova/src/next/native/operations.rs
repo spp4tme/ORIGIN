@@ -1,6 +1,7 @@
 //! Opérations du langage, telles que `support.rs` les réalise.
 
 use super::body::{Body, matched};
+use crate::next::fusion::Chain;
 use crate::next::library::Primitive;
 use crate::next::typed::{Expression, Kind};
 use crate::next::types::{self, Ty};
@@ -16,6 +17,10 @@ impl<'p> Body<'_, 'p> {
         use Primitive::*;
         if primitive.changes_receiver() {
             return self.operate_on(value, primitive, arguments);
+        }
+        let chain = self.emitter.events.and_then(|events| events.chain(value));
+        if let Some(chain) = chain.filter(Chain::is_joined) {
+            return self.join_passes(&chain);
         }
         let types = self.emitter.types();
         let first = arguments.first();
@@ -310,6 +315,67 @@ impl<'p> Body<'_, 'p> {
         }
     }
 
+    /// Une chaîne d'étapes, réunies en aussi peu de parcours que `fusion.rs` le permet.
+    fn join_passes(&mut self, chain: &Chain<'p>) -> String {
+        let source = chain.source;
+        // Vrai si le parcours donne les valeurs elles-mêmes, et non des références.
+        let mut is_own = true;
+        let mut items = match &source.kind {
+            Kind::Primitive(Primitive::RangeList, span) => {
+                let (span, site) = (self.own(&span[0]), self.site(source.place));
+                format!("({span}).counted({site})")
+            }
+            _ if self.is_place(source) && !self.leaves_as(source) => {
+                is_own = false;
+                format!("({}).iter()", self.sequence(source))
+            }
+            _ => format!("({}).into_iter()", self.own(source)),
+        };
+        let mut has_event = false;
+        for (rank, stage) in chain.stages.iter().enumerate() {
+            if rank > 0 && stage.starts_pass {
+                items = format!("{}.into_iter()", gathered(&items, is_own));
+                (is_own, has_event) = (true, false);
+            }
+            items = match stage.primitive {
+                Primitive::Keep => {
+                    let action = self.element_action(&stage.given[0], None);
+                    format!("keep_each({items}, {action})")
+                }
+                Primitive::Map => {
+                    is_own = true;
+                    let action = self.element_action(&stage.given[0], None);
+                    format!("map_each({items}, {action})")
+                }
+                Primitive::Sum => {
+                    let copied = if is_own { "" } else { ".copied()" };
+                    if self.emitter.types().is_real(stage.value.ty) {
+                        return format!("{items}{copied}.fold(0.0, |total, value| total + value)");
+                    }
+                    let site = self.site(stage.value.place);
+                    return format!("sum_each({items}{copied}, {site})");
+                }
+                Primitive::Reduce => {
+                    let start = self.own(&stage.given[0]);
+                    let total = Some(stage.given[0].ty);
+                    let action = self.element_action(&stage.given[1], total);
+                    return format!("reduce_each({items}, {start}, {action})");
+                }
+                Primitive::Count => {
+                    let action = self.element_action(&stage.given[0], None);
+                    return format!("(keep_each({items}, {action}).count() as i64)");
+                }
+                primitive => {
+                    let is_any = primitive == Primitive::Any;
+                    let action = self.element_action(&stage.given[0], None);
+                    return format!("is_met({items}, {action}, {is_any}, {has_event})");
+                }
+            };
+            has_event |= stage.event.is_some();
+        }
+        gathered(&items, is_own)
+    }
+
     /// Action appliquée à chaque élément, reçu par référence. `total` est le type d'une première
     /// valeur, donnée d'une étape à la suivante.
     fn element_action(&mut self, action: &'p Expression, total: Option<Ty>) -> String {
@@ -342,4 +408,10 @@ impl<'p> Body<'_, 'p> {
     pub(super) fn is_script(&self) -> bool {
         std::ptr::eq(self.rule, &self.emitter.program.script)
     }
+}
+
+/// Liste des valeurs d'un parcours.
+fn gathered(items: &str, is_own: bool) -> String {
+    let cloned = if is_own { "" } else { ".cloned()" };
+    format!("{items}{cloned}.collect::<Vec<_>>()")
 }

@@ -12,6 +12,7 @@ mod values;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
+use super::fusion::Events;
 use super::syntax::Place;
 use super::typed::{Kind as Value, Program, Role, Rule, Statement};
 use super::types::{Kind, Ty, Types, Variant};
@@ -33,9 +34,10 @@ const SUPPORT: [(&str, &str); 6] = [
 ];
 
 /// Rust équivalent à ce programme. `main` est le nom du fichier principal, tel que ses fautes
-/// le montreront.
-pub fn translate(program: &Program, main: &str) -> Vec<Produced> {
-    let mut emitter = Emitter::new(program, consumed(program));
+/// le montreront. `is_simple` renonce à réunir les étapes d'une chaîne en un parcours.
+pub fn translate(program: &Program, main: &str, is_simple: bool) -> Vec<Produced> {
+    let events = (!is_simple).then(|| Events::new(program));
+    let mut emitter = Emitter::new(program, consumed(program, events.as_ref()), events.as_ref());
     let mut rules = Body::informed(&mut emitter, None, 0).script();
     // Chaque partie peut en demander d'autres. Une règle que rien n'appelle n'est pas produite.
     while let Some(work) = emitter.waiting.pop() {
@@ -125,10 +127,10 @@ fn placed_inside(program: &Program, has_depth: &[bool]) -> Vec<bool> {
 
 /// Pour chaque règle, les valeurs qu'elle garde ou rend : mieux vaut les lui donner que les lui
 /// prêter. Une règle peut en transmettre à une autre, d'où plusieurs passages.
-fn consumed(program: &Program) -> Vec<u32> {
+fn consumed(program: &Program, events: Option<&Events<'_>>) -> Vec<u32> {
     let mut consumed = vec![0; program.rules.len()];
     for _ in 0..8 {
-        let mut emitter = Emitter::new(program, consumed.clone());
+        let mut emitter = Emitter::new(program, consumed.clone(), events);
         let ranks = 0..program.rules.len();
         let next: Vec<u32> = ranks
             .map(|rank| Body::consumed(&mut emitter, rank))
@@ -159,6 +161,8 @@ struct Emitter<'p> {
     is_inside: Vec<bool>,
     /// Voir la fonction du même nom.
     consumed: Vec<u32>,
+    /// Ce que chaque règle fait de visible, pour réunir des parcours. Rien si ce n'est pas demandé.
+    events: Option<&'p Events<'p>>,
     /// Règles déjà produites ou demandées, avec les valeurs qu'elles reçoivent en propre.
     called: BTreeSet<(usize, u32)>,
     sites: Vec<(u16, u32, u32)>,
@@ -174,13 +178,14 @@ struct Emitter<'p> {
 }
 
 impl<'p> Emitter<'p> {
-    fn new(program: &'p Program, consumed: Vec<u32>) -> Self {
+    fn new(program: &'p Program, consumed: Vec<u32>, events: Option<&'p Events<'p>>) -> Self {
         let has_depth = with_depth(program);
         Emitter {
             program,
             is_inside: placed_inside(program, &has_depth),
             has_depth,
             consumed,
+            events,
             called: BTreeSet::new(),
             sites: Vec::new(),
             ranks: BTreeMap::new(),

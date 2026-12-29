@@ -1,0 +1,152 @@
+=== chaine-trois-etapes | Garder, transformer, ajouter
+nova next
+amount int : positive gives bool
+    give amount > 0
+end
+amount int : double gives int
+    give amount * 2
+end
+values is [3, -4, 0, 7]
+values : keep positive : map double : sum : show
+values : show
+empty list of int is []
+empty : keep positive : map double : sum : show
+--- sortie
+20
+[3, -4, 0, 7]
+0
+--- cout
+principal.nova:9:39 : 3 étapes en 1 parcours, keep + map + sum. Aucune liste intermédiaire.
+principal.nova:12:38 : 3 étapes en 1 parcours, keep + map + sum. Aucune liste intermédiaire.
+=== chaine-textes | Des textes gardés, changés, puis réunis
+nova next
+names is ["été", "a", "nova", "b"]
+names : keep (name gives name.chars > 1) : map (name gives "<{name}>") : joined " " : show
+names : map (name gives name : upper) : keep (name gives name != "A") : show
+names : show
+--- sortie
+<été> <nova>
+["ÉTÉ", "NOVA", "B"]
+["été", "a", "nova", "b"]
+=== chaine-entiers | Une suite d'entiers n'a pas à être rangée
+nova next
+1 to 1000 : map (n gives n * n) : sum : show
+1 until 1 : sum : show
+1 to 10 : count (n gives n % 3 = 0) : show
+1 to 5 : keep (n gives n != 3) : show
+1 to 4 : reduce "", (all, n gives all + "{n}") : show
+--- sortie
+333833500
+0
+3
+[1, 2, 4, 5]
+1234
+--- cout
+principal.nova:2:35 : 2 étapes en 1 parcours, map + sum. Aucune liste intermédiaire.
+principal.nova:3:13 : 1 étape en 1 parcours, sum. Aucune liste intermédiaire.
+principal.nova:4:11 : 1 étape en 1 parcours, count. Aucune liste intermédiaire.
+principal.nova:5:10 : 1 étape en 1 parcours, keep. Aucune liste intermédiaire.
+principal.nova:6:10 : 1 étape en 1 parcours, reduce. Aucune liste intermédiaire.
+=== chaine-effets | Chaque étape finit avant la suivante si les deux agissent
+nova next
+n int : seen gives bool
+    "vu {n}" : show
+    give n > 1
+end
+n int : changed gives int
+    "changé {n}" : show
+    give n * 10
+end
+[1, 2, 3] : keep seen : map changed : sum : show
+[1, 2, 3] : keep seen : map (n gives n : wrapMultiply 2) : any (n gives n = 4) : show
+[1, 2, 3] : map (n gives n : wrapAdd 1) : keep seen : all (n gives n < 3) : show
+--- sortie
+vu 1
+vu 2
+vu 3
+changé 2
+changé 3
+50
+vu 1
+vu 2
+vu 3
+true
+vu 2
+vu 3
+vu 4
+false
+--- cout
+principal.nova:10:39 : 3 étapes en 2 parcours, keep | map + sum. 1 liste intermédiaire.
+    « map » attend la fin de « keep », car leur ordre se verrait :
+      principal.nova:10:18 : dans « keep », l'opération agit hors du calcul
+      principal.nova:10:29 : dans « map », l'opération agit hors du calcul
+principal.nova:11:60 : 3 étapes en 1 parcours, keep + map + any. Aucune liste intermédiaire.
+principal.nova:12:55 : 3 étapes en 1 parcours, map + keep + all. Aucune liste intermédiaire.
+=== chaine-premiere-faute | La faute de la première étape passe avant celle de la seconde
+nova next
+state divisors list of int is [1, 2, 0]
+cells is [5]
+divisors : map (n gives 5 / n) : map (n gives cells[n]) : show
+--- arret
+N502 4:27
+--- cout
+principal.nova:4:34 : 2 étapes en 2 parcours, map | map. 1 liste intermédiaire.
+    « map » attend la fin de « map », car leur ordre se verrait :
+      principal.nova:4:27 : dans « map », une division par zéro est possible
+      principal.nova:4:52 : dans « map », la case peut manquer
+=== chaine-debordement-de-sum | Une étape finit avant que sum annonce son débordement
+nova next
+big is 9223372036854775807
+[big, big, 0] : map (n gives n * 1 + 0 / n) : sum : show
+--- arret
+N502 3:40
+=== chaine-debordement-seul | Le débordement de sum, sans autre faute
+nova next
+big is 9223372036854775807
+[big, 1, 5] : keep (n gives n > 0) : map (n gives n - 0) : sum : show
+--- arret
+N501 3:60
+=== chaine-reponse-connue | any répond tôt, mais une faute en amont doit arriver
+nova next
+[1, 0] : map (n gives 5 / n) : any (n gives n = 5) : show
+--- arret
+N502 2:25
+=== chaine-captures | Les étapes lisent les variables autour, et la liste sert encore
+nova next
+limit is 2
+values is [1, 2, 3, 4]
+total is values : keep (n gives n > limit) : map (n gives n * limit) : reduce values.length, (all, n gives all + n)
+total : show
+values : keep (n gives values : contains (n * 2)) : map (n gives values[n]) : show
+--- sortie
+18
+[2, 3]
+=== chaine-reels | Les réels s'ajoutent dans l'ordre
+nova next
+[0.1, 0.2, 0.3, 1e16, -1e16] : keep (x gives x < 1e17) : map (x gives x * 1.0) : sum : show
+[1.5, 2.5] : map (x gives x / 0.0) : show
+--- sortie
+0.0
+[infinite, infinite]
+=== chaine-formes | Des formes parcourues sans être copiées
+nova next
+shape Site
+    name text
+    hours list of int
+end
+sites is [(Site at name = "nord", hours = [1, 2]), (Site at name = "sud", hours = []), (Site at name = "est", hours = [5])]
+sites : keep (site gives site.hours.length > 0) : map (site gives site.name) : show
+sites : map (site gives site.hours) : keep (hours gives hours.length > 0) : map (hours gives hours : sum) : sum : show
+sites.length : show
+--- sortie
+["nord", "est"]
+8
+3
+=== chaine-dans-une-chaine | Une étape contient elle-même une chaîne
+nova next
+1 to 4 : map (n gives 1 to n : map (k gives k * k) : sum) : keep (n gives n % 2 = 1) : show
+--- sortie
+[1, 5]
+--- cout
+principal.nova:2:54 : 2 étapes en 1 parcours, map + sum. Aucune liste intermédiaire.
+principal.nova:2:61 : 2 étapes en 1 parcours, map + keep. Aucune liste intermédiaire.

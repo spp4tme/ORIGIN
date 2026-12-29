@@ -50,6 +50,7 @@ Utilisation :
   nova exec [options] <fichier.nvc>              exécute un bytecode avec la machine virtuelle
   nova build <source.nova> <sortie>              produit un exécutable de ce système, avec rustc
   nova build --rust <dossier> <source.nova>      écrit seulement le Rust dont il viendrait
+  nova cost [options] <fichier.nova>             dit combien de parcours demande chaque chaîne d'étapes
   nova dump <fichier.nvc>                        montre les instructions d'un bytecode
   nova call [options] <fichier.nova> <fonction> [valeur ...]
                                                  calcule une fonction avec ces valeurs
@@ -62,11 +63,12 @@ Utilisation :
 
 Options, toujours avant le fichier :
   --budget <étapes>    run, exec, call, compare  étapes accordées au programme
-  --root <dossier>     run, check, compile, build, call, test, compare
+  --root <dossier>     run, check, compile, build, cost, call, test, compare
                                                  où chercher les modules, sinon le dossier du source
   --json               check, call               répond par un objet JSON
   --check              fmt                       dit seulement si le source est déjà bien présenté
   --rust <dossier>     build                     où écrire le Rust produit, au lieu de le compiler
+  --simple             build                     garde un parcours pour chaque étape d'une chaîne
 
 Un source qui commence par « nova next » suit l'édition moderne, les autres l'édition historique.
 ";
@@ -122,6 +124,8 @@ struct Options {
     rust: Option<PathBuf>,
     json: bool,
     check: bool,
+    /// Traduit chaque étape d'une chaîne à part.
+    simple: bool,
 }
 
 impl Options {
@@ -244,7 +248,8 @@ impl<H: Host> Commands<'_, H> {
                 "run" | "compare" => &["--budget", "--root"],
                 "check" => &["--root", "--json"],
                 "compile" | "test" => &["--root"],
-                "build" => &["--root", "--rust"],
+                "build" => &["--root", "--rust", "--simple"],
+                "cost" => &["--root"],
                 "exec" => &["--budget"],
                 "call" => &["--budget", "--root", "--json"],
                 "fmt" => &["--check"],
@@ -265,6 +270,7 @@ impl<H: Host> Commands<'_, H> {
             ("build", [source, target]) if options.rust.is_none() => {
                 self.build(Path::new(source), Some(Path::new(target)), &options)
             }
+            ("cost", [source]) => self.cost(Path::new(source), &options),
             ("exec", [file]) => self.exec(Path::new(file), options.steps()),
             ("dump", [file]) => self.dump(Path::new(file)),
             ("call", [file, function, values @ ..]) => {
@@ -293,6 +299,7 @@ impl<H: Host> Commands<'_, H> {
             rust: None,
             json: false,
             check: false,
+            simple: false,
         };
         while let [option, after @ ..] = rest {
             if !option.as_encoded_bytes().starts_with(b"--") {
@@ -302,6 +309,10 @@ impl<H: Host> Commands<'_, H> {
             rest = match (option, after) {
                 (Some("--json"), _) => {
                     options.json = true;
+                    after
+                }
+                (Some("--simple"), _) => {
+                    options.simple = true;
                     after
                 }
                 (Some("--check"), _) => {
@@ -480,6 +491,36 @@ impl<H: Host> Commands<'_, H> {
         })
     }
 
+    /// Dit quelles étapes un exécutable réunit en un parcours, et pourquoi les autres attendent.
+    fn cost(&mut self, path: &Path, options: &Options) -> Result<(), Failed> {
+        let mut sources = self.open_or_fail(path, options)?;
+        if sources.project.edition() == Edition::Historical {
+            let message = "nova: « nova cost » demande un source qui commence par « nova next »\n";
+            return Err(self.fail(exit::USAGE, message));
+        }
+        let program = sources.analyze_next(self.host);
+        let program =
+            program.map_err(|errors| self.fail(exit::REFUSED, &sources.render_all(&errors)))?;
+        let name = |rank: usize| {
+            let position = Position {
+                file: rank as u16,
+                line: 1,
+                column: 1,
+            };
+            let path = sources
+                .module(position)
+                .map(|path| place(&sources.root, path));
+            let path = path.unwrap_or_else(|| sources.main.into());
+            path.display().to_string()
+        };
+        let lines = next::describe(&program, name);
+        let lines = match lines.is_empty() {
+            true => "Aucune chaîne d'étapes à réunir.\n",
+            false => &lines,
+        };
+        self.print_text(lines)
+    }
+
     /// Produit un exécutable, ou seulement le Rust dont il viendrait.
     fn build(
         &mut self,
@@ -497,7 +538,7 @@ impl<H: Host> Commands<'_, H> {
             program.map_err(|errors| self.fail(exit::REFUSED, &sources.render_all(&errors)))?;
         // Une faute nomme le fichier, sans révéler le dossier où il a été compilé.
         let main = path.file_name().unwrap_or_default().to_string_lossy();
-        let produced = next::translate(&program, &main);
+        let produced = next::translate(&program, &main, options.simple);
         if let Some(target) = target {
             return self.host.build(&produced, target).map_err(|message| {
                 let kept =

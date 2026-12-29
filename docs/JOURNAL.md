@@ -808,3 +808,13 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - `py -3 outils/bilan.py` : neuf bilans face à un témoin, dépôt au service, refus, partie tronquée, puis la règle de score passée de 10 à 15 points dans le seul `regles.nova`. Les parties d'avant sont refusées, les nouvelles acceptées. 0 écart, interprété et natif, graines 1 et 2.
 - `next.py` : 211 cas. `natif.py` : 134. `applications.py` et `service.py`, graine 21 : 115 et 86 essais. 0 écart.
 - NON TESTÉ : la pause corrigée, le bilan et les placements par de vrais exécutables, l'exécution n°11 le fait.
+
+### 2026-12-29 | S03 | Cause de la « régression » établie, étapes réunies en un parcours
+
+- [Exécution n°11](https://github.com/spp4tme/ORIGIN/actions/runs/52484677475), commit `0055d46` : RÉUSSIE sous Windows et Linux, dans les navigateurs aussi. Le bilan de parties dépose ses scores au vrai service, interprété et natif, 0 écart.
+- La régression de `rebonds` n'en était pas une : le même code, aligné autrement, va de 0,88 à 1,42 sous Windows. Chiffres et protocole dans [MESURES](MESURES.md).
+- Réunion des étapes d'une chaîne (D-046), `nova cost`, `nova build --simple`. Au banc, `parcours`, 200 tours de trois étapes sur 20 000 valeurs : 3 allocations et 226 Ko demandés, contre 2 603 et 52,6 Mo sans réunion. 44,4 millions d'instructions, contre 63,9 sans réunion et 40,5 pour une boucle écrite à la main.
+- Douze cas dans `corpus/next/chaines.txt`, dont l'ordre des effets, la première faute et le débordement de `sum`. Deux mutations essayées puis retirées, tout réunir et ne pas finir les étapes d'avant : 2 et 3 cas échouent. Mêmes réponses avec et sans réunion.
+- Trois charges de plus, `parcours`, `dictionnaire` et `demarrage`, et `outils/latence.py`, un service d'écho face au même en Rust.
+- `next.py` : 223 cas, 5 coûts expliqués, 41 sources présentés. `natif.py` : 146. 0 écart.
+- NON TESTÉ : ces trois charges en durée, et la latence. L'exécution n°12 le fait.

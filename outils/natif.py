@@ -49,11 +49,14 @@ def premiere_ligne(message):
     return chemin.replace("\\", "/") + separateur + suite
 
 
+SIMPLE = []  # « --simple » pour garder un parcours par étape, comme l'interpréteur
+
+
 def traduire(cas):
     """Rust produit pour chaque programme, par le banc invité, et réponses de l'interpréteur."""
     demandes = []
     for un in cas:
-        demandes.append(invite.Demande(["build", "--rust", "rust", corpus.PRINCIPAL], un.fichiers))
+        demandes.append(invite.Demande(["build", *SIMPLE, "--rust", "rust", corpus.PRINCIPAL], un.fichiers))
         demandes.append(un.demande)
     reponses = invite.executer(demandes, delai=300)
     return reponses[::2], reponses[1::2]
@@ -137,7 +140,7 @@ def par_un_executable(cas, moteur):
                 tempfile.TemporaryDirectory(prefix="arrivée à ") as ailleurs:
             corpus.deposer(un.fichiers, sources)
             produit = Path(sources) / ("produit" + (".exe" if os.name == "nt" else ""))
-            proc = subprocess.run([str(moteur), "build", corpus.PRINCIPAL, produit.name], cwd=sources,
+            proc = subprocess.run([str(moteur), "build", *SIMPLE, corpus.PRINCIPAL, produit.name], cwd=sources,
                                   capture_output=True, check=False, timeout=300)
             if proc.returncode or not produit.is_file():
                 raise invite.Panne("%s : nova build, code %d\n%s" % (
@@ -216,7 +219,10 @@ def main():
     options.add_argument("--moteur", type=Path, metavar="NOVA", help="exécutable de nova, sinon le banc invité")
     options.add_argument("--cas", default="", metavar="MOT", help="seulement les cas dont le nom contient ce mot")
     options.add_argument("--niveau", default="1", help="optimisation du banc invité, 1 par défaut")
+    options.add_argument("--simple", action="store_true", help="sans réunir les étapes des chaînes")
     choix = options.parse_args()
+    if choix.simple:
+        SIMPLE.append("--simple")
     cas = [un for un in corpus.lire_corpus(choix.cas) if un.code != 1 and "presente" not in un.sections]
     if not cas:
         raise SystemExit("aucun cas")

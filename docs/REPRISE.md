@@ -8,9 +8,9 @@ Mission d'Anthony : construire l'édition moderne de NOVA (`nova next`), du lang
 
 **Fait.** Langage, types, interpréteur, présentation, bytecode, exécutables natifs par Rust (D-042), fichiers, réseau local, treize modules `nova.*`. Applications, service local, jeu et bilan qui réemploie le jeu et le service.
 
-**En cours.** GEN2-06 : lire l'exécution GitHub n°11, étapes « Jeu dans un navigateur », « Bilan de parties » et « Placement du code ». Puis écrire le protocole et le rapport dans `docs/MESURES.md` : démarrage, collections, latence TCP face à un serveur Rust, construction.
+**En cours.** GEN2-06 : lire l'exécution GitHub n°12, étapes « NOVA natif et références Rust » et « Latence locale », puis compléter les résultats de `docs/MESURES.md` et valider.
 
-**Ensuite.** `docs/NOVA-NEXT.md`, GEN2-09 (parcours fusionnés et leur explication, `nova new`, application inédite), GEN2-10 (outil écrit en NOVA, `nova migrate`, contrats, programmes au hasard), rapport final de la mission.
+**Ensuite.** `docs/NOVA-NEXT.md`, GEN2-09 (`nova new`, application inédite ; la réunion des étapes est faite, D-046), GEN2-10 (outil écrit en NOVA, `nova migrate`, contrats, programmes au hasard), rapport final de la mission.
 
 ## Commandes utiles
 

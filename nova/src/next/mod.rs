@@ -5,6 +5,7 @@
 
 mod check;
 mod compare;
+mod fusion;
 mod interpreter;
 mod layout;
 mod lexer;
@@ -39,6 +40,7 @@ mod texts;
 use crate::diagnostic::Diagnostic;
 use crate::project::{Source, Unreadable};
 pub use compare::{Comparison, compare};
+pub use fusion::describe;
 pub use interpreter::{Ending, Settings, System, interpret};
 pub use layout::format;
 use library::{PRIMITIVES, Primitive};

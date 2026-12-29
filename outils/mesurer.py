@@ -1,7 +1,9 @@
 """Compare les programmes natifs de NOVA à des références Rust qui font le même travail.
 
-Protocole dans docs/MESURES.md. Trois charges : préparation d'interventions (creneaux), résumé
-d'un journal (journaux), corps qui rebondissent (rebonds). Chaque réponse est comparée à celle
+Protocole dans docs/MESURES.md. Six charges : préparation d'interventions (creneaux), résumé
+d'un journal (journaux), corps qui rebondissent (rebonds), trois étapes
+en chaîne sur une longue liste (parcours), dictionnaire construit et consulté (dictionnaire),
+programme presque vide (demarrage). Chaque réponse est comparée à celle
 d'un troisième programme, écrit ici en Python par une autre méthode. Une seule réponse fausse
 annule la charge.
 
@@ -111,11 +113,50 @@ def rebonds(hasard, corps, pas=600, largeur=8192):
     return "".join(entrees).encode(), "".join(reponses).encode()
 
 
+def parcours(hasard, taille, tours=200):
+    graine = hasard.randrange(2**31)
+    courant, valeurs = graine, []
+    for _ in range(taille):
+        courant = (courant * 1103515245 + 12345) % 2**31
+        valeurs.append(courant // 65536 % 2001 - 1000)
+    # Seule la case changée modifie le total : il n'est jamais recalculé en entier.
+    total, reponses = sum(2 * un for un in valeurs if un > 0), []
+    for tour in range(1, tours + 1):
+        total += 2 * tour - 2 * max(valeurs[tour % taille], 0)
+        valeurs[tour % taille] = tour
+        reponses.append("%d\n" % total)
+    return b"%d %d %d\n" % (taille, tours, graine), "".join(reponses).encode()
+
+
+def dictionnaire(hasard, ajouts):
+    graine = hasard.randrange(2**31)
+    courant, tires = graine, []
+    for _ in range(2 * ajouts):
+        courant = (courant * 1103515245 + 12345) % 2**31
+        tires.append(courant // 8)
+    fois = {}
+    for tire in tires[:ajouts]:
+        fois[tire % ajouts] = fois.get(tire % ajouts, 0) + 1
+    trouvees, total = sum(fois.get(tire % (2 * ajouts), 0) for tire in tires[ajouts:]), 0
+    for cle, nombre in fois.items():
+        total = (total * 31 + cle * nombre) % 1000000007
+    return b"%d %d\n" % (ajouts, graine), b"%d %d %d\n" % (len(fois), trouvees, total)
+
+
+def demarrage(hasard, taille):
+    return b"", "prêt\n".encode()
+
+
 CHARGES = {  # nom : générateur, tailles, unité, taille pour le banc
     "creneaux": (creneaux, (1000, 50000, 400000), "lignes", 20000),
     "journaux": (journaux, (45000, 720000, 2900000), "lignes", 40000),
     "rebonds": (rebonds, (1024, 16384, 65536), "corps, 600 pas", 2048),
+    "parcours": (parcours, (1000, 100000, 1000000), "valeurs, 200 tours", 20000),
+    "dictionnaire": (dictionnaire, (1000, 100000, 1000000), "ajouts, autant de recherches", 20000),
+    "demarrage": (demarrage, (0,), "un affichage", 0),
 }
+# Autres écritures NOVA du même travail : ce que coûte la chaîne, avec et sans réunion des étapes.
+VARIANTES = {"parcours": {"NOVA en une boucle": ("parcours_boucle", []), "NOVA sans réunion": ("parcours", ["--simple"])}}
 
 
 # --- Durées ---
@@ -192,8 +233,10 @@ def construire(moteur, dossier, nom):
     if nom == "rebonds":
         commandes["Rust sans contrôle"] = [
             "rustc", *OPTIONS, "-Coverflow-checks=off", str(REFERENCES / (nom + ".rs")), "-o"]
+    for candidat, (source, options) in VARIANTES.get(nom, {}).items():
+        commandes[candidat] = [str(moteur), "build", *options, str(EXEMPLES / (source + ".nova"))]
     for candidat, commande in commandes.items():
-        programme = dossier / (nom + "-" + candidat.lower().replace(" ", "-").replace("ô", "o") + suffixe)
+        programme = dossier / (nom + "-" + candidat.lower().replace(" ", "-").replace("ô", "o").replace("é", "e") + suffixe)
         debut = time.perf_counter()
         proc = subprocess.run(commande + [str(programme)], capture_output=True, check=False)
         durees[candidat] = time.perf_counter() - debut
@@ -330,10 +373,13 @@ def par_les_placements(moteur, noms):
 
 def par_le_banc(noms):
     """Instructions exécutées et mémoire demandée, les mêmes à chaque essai."""
-    demandes = []
-    for nom in noms:
-        fichier = nom + ".nova"
-        demandes.append(invite.Demande(["build", "--rust", "rust", fichier],
+    demandes, titres = [], []
+    ecritures = [(nom, "", (nom, [])) for nom in noms]
+    ecritures += [(nom, titre, une) for nom in noms for titre, une in VARIANTES.get(nom, {}).items()]
+    for nom, titre, (source, options) in ecritures:
+        fichier = source + ".nova"
+        titres.append((nom, titre))
+        demandes.append(invite.Demande(["build", *options, "--rust", "rust", fichier],
                                        {fichier: (EXEMPLES / fichier).read_bytes()}))
     produits = invite.executer(demandes)
     for produit in produits:
@@ -346,8 +392,10 @@ def par_le_banc(noms):
         generer, _, _, taille = CHARGES[nom]
         contenu, attendue = generer(random.Random(GRAINES[0]), taille)
         demande = invite.Demande([], {}, contenu)
-        essais += [(rang, demande), (rang + len(noms), demande)]
+        essais += [(rang, demande), (rang + len(titres), demande)]
         attendues += [attendue, attendue]
+    for rang, (nom, _) in list(enumerate(titres))[len(noms):]:
+        essais.append((rang, essais[2 * noms.index(nom)][1]))
     reponses = natif.lancer(programme, essais, compter=True)
     print("%-9s %7s  %14s %14s %6s   %s" % (
         "charge", "taille", "instr. NOVA", "instr. Rust", "ratio", "allocations NOVA / Rust"))
@@ -361,6 +409,15 @@ def par_le_banc(noms):
         comptes = [reponse.ecrits["allocations"].split()[0].decode() for reponse in (nova, rust)]
         print("%-9s %7d  %14d %14d %6.2f   %s / %s" % (
             nom, CHARGES[nom][3], nova.ticks, rust.ticks, nova.ticks / rust.ticks, *comptes))
+    for (nom, titre), reponse in zip(titres[len(noms):], reponses[2 * len(noms):]):
+        rang = noms.index(nom)
+        if reponse.code or reponse.sortie != attendues[2 * rang]:
+            pannes += 1
+            print("%s, %s : réponse fausse" % (nom, titre))
+            continue
+        print("%-9s %-22s %14d instructions, %.2f fois Rust, %s allocations, %s octets demandés" % (
+            nom, titre, reponse.ticks, reponse.ticks / reponses[2 * rang + 1].ticks,
+            *[un.decode() for un in reponse.ecrits["allocations"].split()[:2]]))
     return pannes
 
 

@@ -4,6 +4,7 @@
 //! même sens que dans l'interpréteur de référence. Un `site` désigne un endroit du source : il
 //! ne sert qu'au moment d'une faute, loin du chemin habituel.
 
+use std::borrow::Borrow;
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
 use std::collections::VecDeque;
@@ -448,6 +449,7 @@ pub fn net_reason() -> Text {
 /// Entier d'une taille fixe. Dépasser cette taille arrête le programme.
 pub trait Whole: Copy + PartialEq + std::fmt::Display {
     const NAME: &'static str;
+    fn added(self, other: Self) -> Option<Self>;
     fn plus(self, other: Self, site: u32) -> Self;
     fn minus(self, other: Self, site: u32) -> Self;
     fn times(self, other: Self, site: u32) -> Self;
@@ -474,6 +476,11 @@ macro_rules! whole {
     ($($kind:ident $name:literal $magnitude:expr;)*) => {$(
         impl Whole for $kind {
             const NAME: &'static str = $name;
+
+            #[inline(always)]
+            fn added(self, other: Self) -> Option<Self> {
+                self.checked_add(other)
+            }
 
             #[inline(always)]
             fn plus(self, other: Self, site: u32) -> Self {
@@ -597,6 +604,15 @@ impl Span {
         let count = i64::try_from(count).unwrap_or(i64::MAX);
         let count = or_stop(rt::length_of(count, MAX_LENGTH), site) as i64;
         (0..count).map(|rank| self.first + rank).collect()
+    }
+
+    /// Comme `list`, avec la même limite, sans ranger les entiers.
+    pub fn counted(self, site: u32) -> impl Iterator<Item = i64> {
+        let end = i128::from(self.last) + i128::from(self.is_inclusive);
+        let count = (end - i128::from(self.first)).max(0);
+        let count = i64::try_from(count).unwrap_or(i64::MAX);
+        let count = or_stop(rt::length_of(count, MAX_LENGTH), site) as i64;
+        (0..count).map(move |rank| self.first + rank)
     }
 
     pub fn iter(self) -> impl Iterator<Item = i64> {
@@ -775,6 +791,66 @@ pub fn sum_real(list: &[f64]) -> f64 {
 
 pub fn sum_real32(list: &[f32]) -> f32 {
     list.iter().fold(0.0, |total, value| total + value)
+}
+
+// Étapes réunies en un parcours. Chaque valeur y est prêtée ou donnée par la précédente.
+
+#[inline(always)]
+pub fn keep_each<T, I: Iterator<Item: Borrow<T>>>(
+    items: I,
+    test: impl Fn(&T) -> bool,
+) -> impl Iterator<Item = I::Item> {
+    items.filter(move |value| test(value.borrow()))
+}
+
+#[inline(always)]
+pub fn map_each<T, U>(
+    items: impl Iterator<Item: Borrow<T>>,
+    change: impl Fn(&T) -> U,
+) -> impl Iterator<Item = U> {
+    items.map(move |value| change(value.borrow()))
+}
+
+#[inline(always)]
+pub fn reduce_each<T, U>(
+    items: impl Iterator<Item: Borrow<T>>,
+    start: U,
+    step: impl Fn(U, &T) -> U,
+) -> U {
+    items.fold(start, |total, value| step(total, value.borrow()))
+}
+
+/// Total des valeurs. S'il déborde, les étapes d'avant finissent leur parcours : une faute y
+/// serait arrivée la première.
+#[inline(always)]
+pub fn sum_each<T: Whole + Default>(mut items: impl Iterator<Item = T>, site: u32) -> T {
+    let mut total = T::default();
+    while let Some(value) = items.next() {
+        total = match total.added(value) {
+            Some(total) => total,
+            None => {
+                items.for_each(drop);
+                overflow(total, "+", value, site)
+            }
+        };
+    }
+    total
+}
+
+/// Vrai si une valeur passe le test, ou si toutes le passent quand `is_any` est faux. La réponse
+/// connue, `is_finished` dit si les étapes d'avant doivent tout de même finir.
+#[inline(always)]
+pub fn is_met<T>(
+    mut items: impl Iterator<Item: Borrow<T>>,
+    test: impl Fn(&T) -> bool,
+    is_any: bool,
+    is_finished: bool,
+) -> bool {
+    let is_found = items.any(|value| test(value.borrow()) == is_any);
+    if is_found && is_finished {
+        items.for_each(drop);
+    }
+    is_found == is_any
 }
 
 // --- Dictionnaires et files ---
