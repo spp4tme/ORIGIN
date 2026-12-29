@@ -10,6 +10,16 @@ RACINE = Path(__file__).resolve().parents[1]
 MAX_OCTETS, MAX_NOTES = 3900, 10
 
 
+def decouper(titre, texte):
+    """Une mesure se lit en entier : ses lignes passent à la note suivante quand la place manque."""
+    morceaux = [""]
+    for ligne in texte.splitlines(keepends=True):
+        if len((morceaux[-1] + ligne).encode()) > MAX_OCTETS - 60:
+            morceaux.append("")
+        morceaux[-1] += ligne
+    return [("%s, partie %d" % (titre, rang + 1) if rang else titre, un) for rang, un in enumerate(morceaux)]
+
+
 def reunir(textes):
     """(titre, texte) de chaque annotation."""
     notes = []
@@ -27,7 +37,11 @@ def reunir(textes):
 
 def main():
     traces = sorted((RACINE / "target" / "resultats").glob("*.txt"))
-    notes = reunir((trace.stem, trace.read_text(encoding="utf-8", errors="replace")) for trace in traces)
+    textes = []
+    for trace in traces:
+        texte = trace.read_text(encoding="utf-8", errors="replace")
+        textes += decouper(trace.stem, texte) if trace.stem.endswith("-mesures") else [(trace.stem, texte)]
+    notes = reunir(textes)
     for titre, texte in notes:
         for signe, code in ("%", "%25"), ("\r", "%0D"), ("\n", "%0A"):
             texte = texte.replace(signe, code)

@@ -818,3 +818,10 @@ Reste à faire : passage au niveau 3 dans `kernel/src/machine/processor.rs`, `ke
 - Trois charges de plus, `parcours`, `dictionnaire` et `demarrage`, et `outils/latence.py`, un service d'écho face au même en Rust.
 - `next.py` : 223 cas, 5 coûts expliqués, 41 sources présentés. `natif.py` : 146. 0 écart.
 - NON TESTÉ : ces trois charges en durée, et la latence. L'exécution n°12 le fait.
+
+### 2026-12-29 | S03 | GEN2-06 validé, un outil d'ORIGIN écrit en NOVA
+
+- [Exécution n°12](https://github.com/spp4tme/ORIGIN/actions/runs/52487846645), commit `554308e` : RÉUSSIE sous Windows et Linux. 223 cas, 146 programmes natifs, 0 écart. Rapport face à Rust dans [MESURES](MESURES.md) : retards sur les textes et la latence, avantage sur `parcours`, résultats partagés ailleurs. GEN2-06 passe à `VALIDE`. Les lignes `creneaux` manquent dans les annotations, coupées à 3 900 octets : `outils/resultats.py` découpe maintenant les mesures.
+- `examples/next/sections.nova` lit les fichiers NVC des versions 1 à 5 : enveloppe, somme de contrôle, sections, fonctions, textes. Il ne lit pas les instructions. Le compilateur n'a pas changé pour lui. `crc32` rejoint `nova.digest`.
+- `py -3 outils/sections.py` : 1 030 fichiers, ceux des cinq corpus et autant d'abîmés au hasard, dont 560 à refuser. Même code et même octet que les témoins Python, 0 écart, interprété et natif. Une borne changée de 256 à 257 dans une copie est détectée.
+- NON TESTÉ : ce lecteur par de vrais exécutables, l'exécution suivante le fait.

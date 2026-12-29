@@ -79,6 +79,10 @@ jobs:
       - name: Bilan de parties
         run: python outils/bilan.py --moteur ${{ matrix.nova }} --graine ${{ github.run_number }} 2>&1 | tee target/resultats/G-08-bilan.txt
 
+      # Premier outil d'ORIGIN écrit en NOVA, face aux témoins du format NVC.
+      - name: Lecteur de sections
+        run: python outils/sections.py --moteur ${{ matrix.nova }} --graine ${{ github.run_number }} 2>&1 | tee target/resultats/G-09-sections.txt
+
       # Clavier et pixels, dans le navigateur déjà installé sur la machine.
       - name: Jeu dans un navigateur
         run: python outils/jeu.py --vue --moteur ${{ matrix.nova }} 2>&1 | tee target/resultats/G-07-vue.txt

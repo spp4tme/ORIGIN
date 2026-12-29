@@ -78,3 +78,39 @@ py -3 outils/mesurer.py --banc
 | | Linux | 52,4 | 72,4 | 0,72 [0,72 ; 0,73] | Avantage, dans l'effet du placement |
 
 **Ce que vaut `rebonds`.** Le même code, aligné autrement, donne des rapports de 0,88 à 1,42 sous Windows et de 0,73 à 1,04 sous Linux. Sous Linux, la référence passe de 72,5 à 51,2 ms par le seul alignement de ses boucles. Ni l'avantage ni le retard mesurés ne viennent donc du langage : les deux boucles se valent. `creneaux` va de 1,13 à 1,35 et `journaux` de 1,51 à 1,72 : leur retard est réel.
+
+### Toutes les charges et la latence
+
+[Exécution n°12](https://github.com/spp4tme/ORIGIN/actions/runs/52487846645), commit `554308e`, mêmes réglages. GitHub a donné d'autres processeurs : Intel Xeon 6973P-C sous Windows, AMD EPYC 9V45 sous Linux. Trente paires par ligne. Mémoire au plus haut, NOVA puis Rust.
+
+| Charge | Système | NOVA | Rust | Rapport, 95 % | Mémoire, Mio | Conclusion |
+| --- | --- | --- | --- | --- | --- | --- |
+| `journaux`, 2 900 000 lignes | Windows | 224,2 ms | 162,7 ms | 1,37 [1,35 ; 1,38] | 4,0 et 3,9 | Retard |
+| | Linux | 165,2 | 95,6 | 1,73 [1,72 ; 1,74] | 2,5 et 2,2 | Retard |
+| `rebonds`, 65 536 corps | Windows | 46,1 | 43,3 | 1,06 [1,06 ; 1,08] | 4,8 et 4,6 | Retard faible |
+| | Linux | 36,1 | 43,4 | 0,83 [0,83 ; 0,84] | 3,3 et 3,1 | Dans l'effet du placement |
+| `parcours`, 1 000 000 valeurs, 200 tours | Windows | 713,7 | 768,6 | 0,93 [0,92 ; 0,94] | 11,2 et 11,2 | Avantage |
+| | Linux | 647,1 | 715,1 | 0,91 [0,89 ; 0,92] | 9,8 et 9,6 | Avantage |
+| `parcours`, 1 000 valeurs | Linux | 0,86 | 0,71 | 1,21 [1,19 ; 1,23] | 2,3 et 2,2 | Retard : le lancement domine |
+| `dictionnaire`, 1 000 000 ajouts | Windows | 150,4 | 143,9 | 1,04 [1,03 ; 1,06] | 40,6 et 37,8 | Indécis |
+| | Linux | 115,8 | 162,2 | 0,72 [0,69 ; 0,74] | 25,6 et 34,7 | Avantage |
+| `demarrage`, un affichage | Windows | 6,33 | 6,10 | 1,03 [1,03 ; 1,04] | 3,9 et 3,9 | Parité pratique |
+| | Linux | 0,71 | 0,60 | 1,17 [1,15 ; 1,19] | 2,3 et 2,1 | Retard, 0,1 ms |
+
+- `parcours` et `dictionnaire` n'ont pas été recompilés avec d'autres placements : leur avantage peut en venir en partie. Le code de `parcours` contrôle les débordements des deux côtés.
+- **`dictionnaire` ne compare pas les mêmes tables.** Celle de NOVA garde l'ordre des ajouts et emploie un mélange rapide, sans défense contre des clés choisies pour se heurter. Le `HashMap` de Rust a cette défense, et la référence tient l'ordre dans un `Vec` à part.
+- **Réunir les étapes.** `parcours`, plus grande taille : 0,56 fois le temps du même programme sans réunion sous Windows, 0,90 sous Linux. Face à une boucle NOVA écrite à la main : 1,01 et 0,90.
+- **Construction.** De 0,64 à 1,15 s sous Windows contre 0,22 à 0,55 pour Rust, de 0,43 à 0,78 s contre 0,08 à 0,31 sous Linux. Aucune construction n'est incrémentale. Exécutables : 152 à 173 Kio contre 128 à 145 sous Windows.
+
+Latence du service d'écho natif, un client, une demande à la fois, 5 000 échanges par taille et par service, en µs.
+
+| Octets | Système | NOVA, médiane, p95, p99 | Rust, médiane, p95, p99 | Rapport des médianes, 95 % |
+| --- | --- | --- | --- | --- |
+| 0 | Windows | 77,8, 108,9, 124,3 | 44,1, 60,5, 72,1 | 1,76 [1,75 ; 1,77] |
+| 4 096 | Windows | 77,9, 109,5, 117,6 | 46,3, 63,3, 72,5 | 1,68 [1,68 ; 1,69] |
+| 0 | Linux | 38,1, 45,2, 53,3 | 24,7, 27,6, 36,5 | 1,60 [1,58 ; 1,61] |
+| 4 096 | Linux | 42,4, 50,5, 59,5 | 26,8, 30,5, 39,3 | 1,56 [1,55 ; 1,57] |
+
+NOVA est en retard pour un client seul. Son service traite tous les clients dans une boucle, et un fil par connexion lui passe ce qui arrive : ce passage est la cause probable, non mesurée à part. La référence Rust répond directement dans le fil de la connexion. Avec huit clients, NOVA répond de 26 600 à 48 800 fois par seconde et Rust de 24 900 à 46 100. Ce débit n'a été mesuré qu'une fois et dépend aussi du client Python.
+
+**Non mesuré.** Un autre PC que ceux de GitHub, le temps de calcul sans le lancement, une mémoire réservée, un cache de construction, `parcours` et `dictionnaire` sous d'autres alignements.

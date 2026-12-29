@@ -1,0 +1,322 @@
+nova next
+bring nova.bytes
+bring nova.digest
+bring nova.files
+bring nova.tables
+
+// Inventaire des fichiers .nvc, versions 1 à 5 : leurs sections, leurs fonctions et leurs textes.
+//
+//     nova run examples/next/sections.nova programme.nvc
+//
+// L'enveloppe est contrôlée comme le demandent docs/NVC-1.md à docs/NVC-5.md : signature, version,
+// bornes, taille exacte, somme de contrôle, tables des textes, des tableaux et des fichiers. Les
+// instructions elles-mêmes ne sont pas lues : « nova dump » le fait.
+//
+// Code de retour : 0 si tout est correct, 1 si un fichier est refusé, 2 sans fichier, 3 s'il est illisible.
+
+constant signature list of byte is [0x4e, 0x56, 0x43, 0x1a]
+constant most_bytes is 2000000
+constant most_functions is 2978
+// Bornes des textes et des tableaux.
+constant most_entries is 16384
+constant most_cells is 1024
+constant longest_text is 256
+
+shape Refusal
+    code text
+    // Octet signalé, compté depuis le début du fichier.
+    place int
+    reason text
+end
+
+shape Section
+    name text
+    start int
+    size int
+    count int
+end
+
+shape Module
+    version int
+    sections list of Section
+    sum nat32
+    texts list of text
+    functions list of Function
+end
+
+shape Function
+    start int
+    parameters int
+    // Fichier où elle est écrite, vide si c'est le principal.
+    file text
+end
+
+// --- Nombres ---
+
+content list of byte : word place int gives int
+    give content : bytes.littleNat16 place : otherwise 0 : int
+end
+
+content list of byte : long place int gives int
+    give content : bytes.littleNat32 place : otherwise 0 : int
+end
+
+value nat32 : hexadecimal gives text
+    state written is ""
+    each rank in 0 to 7
+        digit is value : shiftRight (28 - 4 * rank) : bitAnd 15 : int
+        written becomes written + ("0123456789ABCDEF" : slice digit, digit + 1)
+    end
+    give written
+end
+
+code text : refused place int, reason text gives Refusal
+    give Refusal at code = code, place = place, reason = reason
+end
+
+// --- Enveloppe ---
+
+// Version et taille de l'en-tête, une fois ses bornes contrôlées.
+content list of byte : version gives outcome of int, Refusal
+    each one, rank in signature
+        when rank < content.length and content[rank] != one
+            give fail ("B101" : refused 0, "signature absente")
+        end
+    end
+    when content.length < 16
+        give fail ("B104" : refused content.length, "fichier tronqué")
+    end
+    version is content : word 4
+    when version < 1 or version > 5
+        give fail ("B102" : refused 4, "version {version} inconnue")
+    end
+    when version = 1 and (content : word 6) != 0
+        give fail ("B103" : refused 6, "champ réservé non nul")
+    end
+    longest_code is 330752 when version > 3 else 327680
+    when (content : long 8) > longest_code
+        give fail ("B106" : refused 8, "code trop long")
+    end
+    most_positions is 32768 when version = 1 else 43690
+    when (content : long 12) > most_positions
+        give fail ("B106" : refused 12, "trop de positions")
+    end
+    give ok version
+end
+
+state sections list of Section : follow name text, size int, count int gives nothing
+    start is (sections : last : otherwise (Section at name = "", start = 0, size = 0, count = 0))
+    sections : add (Section at name = name, start = start.start + start.size, size = size, count = count)
+end
+
+sections list of Section : after gives int
+    give sections : map (one gives one.size) : sum
+end
+
+// Place de chaque section, d'après les nombres que le fichier annonce.
+content list of byte : sections version int gives outcome of list of Section, Refusal
+    state found is list of Section
+    found : follow "en-tête", 16, 1
+    code is content : long 8
+    positions is content : long 12
+    arrivals is 0 when version = 1 else (content : word 6)
+    found : follow "code", code, code
+    found : follow "positions", 12 * positions, positions
+    when version > 1
+        found : follow "arrivées", 6 * arrivals, arrivals
+    end
+    when version > 2
+        numbers is found : after
+        size is 2 when version = 3 else 8
+        when content.length < numbers + size
+            give fail ("B104" : refused content.length, "fichier tronqué")
+        end
+        functions is content : word numbers
+        when functions > most_functions
+            give fail ("B106" : refused numbers, "trop de fonctions")
+        end
+        found : follow "nombres", size, size / 2
+        when version = 3
+            found : follow "fonctions", 12 * functions, functions
+        else
+            texts is content : word (numbers + 2)
+            letters is content : word (numbers + 4)
+            arrays is content : word (numbers + 6)
+            when texts > most_entries
+                give fail ("B106" : refused numbers + 2, "trop de textes")
+            end
+            when arrays > most_entries
+                give fail ("B106" : refused numbers + 6, "trop de tableaux")
+            end
+            found : follow "fonctions", 12 * functions, functions
+            found : follow "textes", 4 * texts, texts
+            found : follow "octets des textes", letters, letters
+            found : follow "tableaux", 2 * arrays, arrays
+            when version = 5
+                found : follow "fichiers", 2 * functions, functions
+            end
+        end
+    end
+    end_of_file is (found : after) + 4
+    when content.length < end_of_file
+        give fail ("B104" : refused content.length, "fichier tronqué")
+    end
+    when content.length > end_of_file
+        give fail ("B105" : refused end_of_file, "octets en trop")
+    end
+    found : follow "somme", 4, 1
+    give ok found
+end
+
+sections list of Section : named name text gives maybe of Section
+    give sections : keep (one gives one.name = name) : first
+end
+
+// --- Tables ---
+
+content list of byte : texts sections list of Section gives outcome of list of text, Refusal
+    state found is list of text
+    table is sections : named "textes" : otherwise sections[0]
+    letters is sections : named "octets des textes" : otherwise sections[0]
+    when table.name != "textes"
+        give ok found
+    end
+    state before is 0
+    each rank in 0 until table.count
+        place is table.start + 4 * rank
+        stop_at is content : word place
+        when stop_at < before or stop_at > letters.size or stop_at - before > longest_text
+            give fail ("B212" : refused place, "texte {rank} mal placé")
+        end
+        inspect (content : slice letters.start + before, letters.start + stop_at : decodeUtf8)
+            case none
+                give fail ("B212" : refused place, "texte {rank} mal codé")
+            case some words
+                when not (words : isPrintable) or words.chars != (content : word (place + 2))
+                    give fail ("B212" : refused place, "texte {rank} mal décrit")
+                end
+                when rank > 0 and found[rank - 1] >= words
+                    give fail ("B212" : refused place, "texte {rank} mal rangé")
+                end
+                found : add words
+        end
+        before becomes stop_at
+    end
+    when before != letters.size
+        give fail ("B212" : refused table.start - 12 * (content : functionCount sections) - 4, "octets de texte en trop")
+    end
+    give ok found
+end
+
+content list of byte : functionCount sections list of Section gives int
+    inspect (sections : named "fonctions")
+        case some table
+            give table.count
+        case none
+            give 0
+    end
+end
+
+content list of byte : arrays sections list of Section gives outcome of int, Refusal
+    state before is 0
+    inspect (sections : named "tableaux")
+        case some table
+            each rank in 0 until table.count
+                place is table.start + 2 * rank
+                stop_at is content : word place
+                when stop_at < before or stop_at > most_cells
+                    give fail ("B213" : refused place, "tableau {rank} mal décrit")
+                end
+                before becomes stop_at
+            end
+        case none
+    end
+    give ok before
+end
+
+content list of byte : functions sections list of Section, texts list of text gives outcome of list of Function, Refusal
+    state found is list of Function
+    origins is sections : named "fichiers"
+    inspect (sections : named "fonctions")
+        case some table
+            each rank in 0 until table.count
+                state file is ""
+                inspect origins
+                    case some entries
+                        place is entries.start + 2 * rank
+                        number is content : word place
+                        when number > texts.length
+                            give fail ("B212" : refused place, "fichier de la fonction {rank} absent")
+                        end
+                        when number > 0
+                            file becomes texts[number - 1]
+                        end
+                    case none
+                end
+                entry is table.start + 12 * rank
+                found : add (Function at start = (content : long entry), parameters = (content : word (entry + 6)), file = file)
+            end
+        case none
+    end
+    give ok found
+end
+
+content list of byte : module gives outcome of Module, Refusal
+    version is content : version : try
+    sections is content : sections version : try
+    sum_at is content.length - 4
+    sum is content : bytes.littleNat32 sum_at : otherwise 0
+    when sum != (content : slice 0, sum_at : digest.crc32)
+        give fail ("B107" : refused sum_at, "somme de contrôle fausse")
+    end
+    texts is content : texts sections : try
+    content : arrays sections : try : ignore
+    functions is content : functions sections, texts : try
+    give ok (Module at version = version, sections = sections, sum = sum, texts = texts, functions = functions)
+end
+
+// --- Affichage ---
+
+module Module : asText path text gives text
+    size is module.sections : after
+    state lines is [["Section", "Début", "Octets", "Éléments"]]
+    each one in module.sections
+        lines : add [one.name, (one.start : text), (one.size : text), (one.count : text)]
+    end
+    table is lines : tables.aligned [0] : joined "\n"
+    state written is "{path} : version {module.version}, {size} octets, somme {module.sum : hexadecimal}\n{table}\n"
+    each one, rank in module.functions
+        origin is "" when one.file = "" else ", fichier {one.file}"
+        written becomes written + "fonction {rank} : place {one.start}, paramètres {one.parameters}{origin}\n"
+    end
+    each one, rank in module.texts
+        written becomes written + "texte {rank} : {one}\n"
+    end
+    give written
+end
+
+paths list of text : described gives int
+    when paths.length = 0
+        "donner au moins un fichier .nvc" : warn
+        give 2
+    end
+    state code is 0
+    each path in paths
+        inspect (path : files.readBytes most_bytes)
+            case fail reason
+                "{path} : {reason}" : warn
+                give 3
+            case ok content
+                inspect (content : module)
+                    case ok module
+                        module : asText path : console.write
+                    case fail refusal
+                        "{path}:+{refusal.place}: refus[{refusal.code}]: {refusal.reason}" : warn
+                        code becomes 1
+                end
+        end
+    end
+    give code
+end
+
+(: program.arguments) : described : program.exit

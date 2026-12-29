@@ -1,6 +1,6 @@
 # ORIGIN | Point de reprise
 
-Cible : GEN2-06
+Cible : GEN2-09
 
 ## Session S03, PC-A, branche `genesis/nova-language-v2`
 
@@ -8,9 +8,9 @@ Mission d'Anthony : construire l'édition moderne de NOVA (`nova next`), du lang
 
 **Fait.** Langage, types, interpréteur, présentation, bytecode, exécutables natifs par Rust (D-042), fichiers, réseau local, treize modules `nova.*`. Applications, service local, jeu et bilan qui réemploie le jeu et le service.
 
-**En cours.** GEN2-06 : lire l'exécution GitHub n°12, étapes « NOVA natif et références Rust » et « Latence locale », puis compléter les résultats de `docs/MESURES.md` et valider.
+**En cours.** GEN2-09 : écrire `docs/NOVA-NEXT.md`, le contrat du langage, puis `nova new`. La réunion des étapes d'une chaîne est faite (D-046), l'application sans changement du compilateur aussi (`bilan.nova`, `sections.nova`).
 
-**Ensuite.** `docs/NOVA-NEXT.md`, GEN2-09 (`nova new`, application inédite ; la réunion des étapes est faite, D-046), GEN2-10 (outil écrit en NOVA, `nova migrate`, contrats, programmes au hasard), rapport final de la mission.
+**Ensuite.** GEN2-10 : `sections.nova` est juste au banc, lire l'étape « Lecteur de sections » de l'exécution GitHub la plus récente. Restent `nova migrate`, les contrats, les programmes au hasard et la démonstration depuis une copie propre. Puis le rapport final de la mission.
 
 ## Commandes utiles
 
