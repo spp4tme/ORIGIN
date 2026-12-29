@@ -6,6 +6,7 @@ d'un troisième programme, écrit ici en Python par une autre méthode. Une seul
 annule la charge.
 
   py -3 outils/mesurer.py --moteur target/release/nova        durées, sur ce système
+  py -3 outils/mesurer.py --moteur … --placements             effet de la place du code en mémoire
   py -3 outils/mesurer.py --banc                              instructions et allocations, dans QEMU
 
 Python 3.8+, bibliothèque standard, rustc.
@@ -36,6 +37,16 @@ PAIRES_PAR_SERIE = 10
 MARGE = 0.05
 TIRAGES = 5000
 OPTIONS = ["--edition=2024", "-Copt-level=3", "-Ccodegen-units=1", "-Cpanic=abort", "-Cstrip=symbols"]
+
+
+# Le même programme, dont seuls les blocs changent de place. Aucun de ces réglages n'est employé
+# ailleurs : ils disent quelle part d'un rapport ne vient ni du langage, ni de la traduction.
+PLACEMENTS = {
+    "habituel": [],
+    "boucles à 32 octets": ["-Cllvm-args=-align-loops=32"],
+    "blocs à 32 octets": ["-Cllvm-args=-align-all-nofallthru-blocks=5"],
+    "sauts dans 32 octets": ["-Cllvm-args=-x86-branches-within-32B-boundaries"],
+}
 
 
 # --- Charges et réponses attendues ---
@@ -157,6 +168,18 @@ def pic_windows(proc):
     return compteurs.PeakWorkingSetSize if reussi else 0
 
 
+def processeur():
+    """Nom du processeur : GitHub n'en donne pas toujours le même."""
+    if os.name == "nt":
+        import winreg
+        cle = r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, cle) as ouverte:
+            return winreg.QueryValueEx(ouverte, "ProcessorNameString")[0].strip()
+    infos = Path("/proc/cpuinfo")
+    trouve = re.search(r"^model name\s*: (.*)$", infos.read_text("utf-8"), re.M) if infos.is_file() else None
+    return trouve[1] if trouve else platform.processor() or platform.machine()
+
+
 def construire(moteur, dossier, nom):
     """Exécutables NOVA et Rust d'une charge, avec la durée de chaque construction."""
     suffixe = ".exe" if os.name == "nt" else ""
@@ -227,13 +250,13 @@ def mesurer(programmes, nom, taille, dossier, ecrire_ligne):
 def par_les_durees(moteur, noms, dossier):
     dossier.mkdir(parents=True, exist_ok=True)
     machine = {
-        "systeme": platform.platform(), "processeur": platform.processor() or platform.machine(),
+        "systeme": platform.platform(), "processeur": processeur(),
         "coeurs": os.cpu_count(), "python": platform.python_version(),
         "rustc": subprocess.run(["rustc", "--version"], capture_output=True, text=True, check=False).stdout.strip(),
         "graines": GRAINES, "paires_par_serie": PAIRES_PAR_SERIE, "marge": MARGE, "options": OPTIONS,
     }
     (dossier / "protocole.json").write_text(json.dumps(machine, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print("Machine : %(systeme)s, %(coeurs)s cœurs, %(rustc)s" % machine)
+    print("Machine : %(systeme)s, %(processeur)s, %(coeurs)s cœurs, %(rustc)s" % machine)
     print("Processus neuf, entrée et sortie comprises. Rapport = temps NOVA / temps de la référence.")
     print("%-9s %8s  %-18s %9s %9s %6s  %-13s %s" % (
         "charge", "taille", "référence", "NOVA ms", "Rust ms", "ratio", "95 %", "conclusion"))
@@ -265,6 +288,42 @@ def par_les_durees(moteur, noms, dossier):
                 print("%s : %s" % (nom, panne))
     print("Observations dans %s." % (dossier / "paires.csv").name)
     return pannes
+
+
+def par_les_placements(moteur, noms):
+    """Durée médiane de chaque programme, compilé avec quatre placements du même code."""
+    print("Processeur : %s. Plus grande taille, médiane de %d essais, en ms." % (processeur(), PAIRES_PAR_SERIE))
+    print("%-9s %-22s %9s %9s %6s" % ("charge", "placement", "NOVA", "Rust", "ratio"))
+    with tempfile.TemporaryDirectory() as travail:
+        travail = Path(travail)
+        entree, sortie = travail / "entree.bin", travail / "sortie.bin"
+        for nom in noms:
+            contenu, attendue = CHARGES[nom][0](random.Random(GRAINES[0]), CHARGES[nom][1][-1])
+            entree.write_bytes(contenu)
+            produit = travail / nom
+            subprocess.run([str(moteur), "build", "--rust", str(produit), str(EXEMPLES / (nom + ".nova"))], check=True)
+            sources = {"NOVA": (produit / "main.rs", "off"), "Rust": (REFERENCES / (nom + ".rs"), "on")}
+            programmes = {}
+            for rang, (placement, plus) in enumerate(PLACEMENTS.items()):
+                for candidat, (source, controles) in sources.items():
+                    programme = travail / ("%s-%s-%d%s" % (nom, candidat, rang, ".exe" if os.name == "nt" else ""))
+                    subprocess.run(["rustc", *OPTIONS, *plus, "-Awarnings", "-Coverflow-checks=" + controles, str(source),
+                                    "-o", str(programme)], check=True)
+                    programmes[placement, candidat] = programme
+            durees = {cle: [] for cle in programmes}
+            for tour in range(PAIRES_PAR_SERIE + 1):
+                ordre = list(programmes)
+                random.Random(tour).shuffle(ordre)
+                for cle in ordre:
+                    duree = executer(programmes[cle], entree, sortie)
+                    if sortie.read_bytes().replace(b"\r\n", b"\n") != attendue:
+                        raise invite.Panne("%s, %s : réponse fausse" % (nom, cle))
+                    if tour:  # le premier tour échauffe
+                        durees[cle].append(duree / 1e6)
+            for placement in PLACEMENTS:
+                nova, rust = (statistics.median(durees[placement, candidat]) for candidat in sources)
+                print("%-9s %-22s %9.2f %9.2f %6.2f" % (nom, placement, nova, rust, nova / rust))
+    return 0
 
 
 # --- Instructions et allocations ---
@@ -309,6 +368,7 @@ def main():
     options = argparse.ArgumentParser(description="Compare les programmes natifs de NOVA à des références Rust.")
     options.add_argument("--moteur", type=Path, metavar="NOVA", help="exécutable de nova, pour mesurer des durées")
     options.add_argument("--banc", action="store_true", help="instructions et allocations, dans la machine virtuelle")
+    options.add_argument("--placements", action="store_true", help="avec --moteur, compare quatre placements du code")
     options.add_argument("--charge", choices=list(CHARGES), help="une seule charge")
     options.add_argument("--dossier", type=Path, default=invite.RACINE / "target" / "mesures", help="observations")
     choix = options.parse_args()
@@ -318,6 +378,8 @@ def main():
     try:
         if choix.banc:
             return 1 if par_le_banc(noms) else 0
+        if choix.placements:
+            return par_les_placements(choix.moteur.resolve(), noms)
         return 1 if par_les_durees(choix.moteur.resolve(), noms, choix.dossier) else 0
     except invite.Panne as panne:
         print(panne, file=sys.stderr)

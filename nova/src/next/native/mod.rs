@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use super::syntax::Place;
-use super::typed::{Kind as Value, Program, Role, Statement};
+use super::typed::{Kind as Value, Program, Role, Rule, Statement};
 use super::types::{Kind, Ty, Types, Variant};
 use body::Body;
 
@@ -107,6 +107,22 @@ fn with_depth(program: &Program) -> Vec<bool> {
     }
 }
 
+/// Règles dont le corps prend la place de l'appel : celles de la bibliothèque, toutes petites, et
+/// celles qui ne sont appelées qu'à un endroit. Une règle récursive garde sa propre place sur la pile.
+fn placed_inside(program: &Program, has_depth: &[bool]) -> Vec<bool> {
+    let mut calls = vec![0; program.rules.len()];
+    for rule in program.rules.iter().chain([&program.script]) {
+        for called in rule.called() {
+            calls[called] += 1;
+        }
+    }
+    let rules = program.rules.iter().enumerate();
+    let is_placed = |(rank, rule): (usize, &Rule)| {
+        !has_depth[rank] && (calls[rank] == 1 || program.is_common(rule.place))
+    };
+    rules.map(is_placed).collect()
+}
+
 /// Pour chaque règle, les valeurs qu'elle garde ou rend : mieux vaut les lui donner que les lui
 /// prêter. Une règle peut en transmettre à une autre, d'où plusieurs passages.
 fn consumed(program: &Program) -> Vec<u32> {
@@ -139,6 +155,8 @@ struct Emitter<'p> {
     program: &'p Program,
     /// Vrai pour une règle qui reçoit la profondeur des règles récursives en cours.
     has_depth: Vec<bool>,
+    /// Vrai pour une règle dont le corps prend la place de l'appel.
+    is_inside: Vec<bool>,
     /// Voir la fonction du même nom.
     consumed: Vec<u32>,
     /// Règles déjà produites ou demandées, avec les valeurs qu'elles reçoivent en propre.
@@ -157,9 +175,11 @@ struct Emitter<'p> {
 
 impl<'p> Emitter<'p> {
     fn new(program: &'p Program, consumed: Vec<u32>) -> Self {
+        let has_depth = with_depth(program);
         Emitter {
             program,
-            has_depth: with_depth(program),
+            is_inside: placed_inside(program, &has_depth),
+            has_depth,
             consumed,
             called: BTreeSet::new(),
             sites: Vec::new(),

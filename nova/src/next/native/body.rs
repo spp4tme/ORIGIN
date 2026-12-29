@@ -152,7 +152,12 @@ impl<'e, 'p> Body<'e, 'p> {
         }
         let name = self.emitter.rule_name(rank, self.owned);
         let parameters = parameters.join(", ");
-        format!("fn {name}({parameters}){result} {{\n{}}}\n\n", self.text)
+        let inside = match self.emitter.is_inside[rank] {
+            true => "#[inline(always)]\n",
+            false => "",
+        };
+        let text = self.text;
+        format!("{inside}fn {name}({parameters}){result} {{\n{text}}}\n\n")
     }
 
     /// Constante composée. Une liste reste où elle est, personne ne la construit.

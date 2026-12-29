@@ -312,10 +312,12 @@ pub fn find_text(whole: &(impl Written + ?Sized), part: &(impl Written + ?Sized)
     seek(whole, part, 0).map(|rank| rank as i64)
 }
 
+#[inline(always)]
 pub fn before(whole: &Text, part: &(impl Written + ?Sized)) -> Option<Text> {
     seek(whole, part, 0).map(|at| whole.part(0..at))
 }
 
+#[inline(always)]
 pub fn after(whole: &Text, part: &(impl Written + ?Sized)) -> Option<Text> {
     seek(whole, part, 0).map(|at| whole.part(at + part.bytes().len()..whole.len()))
 }

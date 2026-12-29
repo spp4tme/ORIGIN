@@ -1,6 +1,6 @@
 # ORIGIN | Point de reprise
 
-Cible : GEN2-08
+Cible : GEN2-06
 
 ## Session S03, PC-A, branche `genesis/nova-language-v2`
 

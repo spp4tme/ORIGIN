@@ -26,12 +26,14 @@ impl Program {
     /// Vrai pour un endroit de la bibliothèque, que personne ne voit : un module du langage, ou
     /// `library.nova`, dont le rang suit celui du dernier fichier du programme.
     pub(crate) fn is_library(&self, place: Place) -> bool {
-        let file = usize::from(place.position.file);
-        file > 0
-            && self
-                .files
-                .get(file)
-                .is_none_or(|path| path.starts_with(FOLDER))
+        let path = self.files.get(usize::from(place.position.file));
+        self.is_common(place)
+            || place.position.file > 0 && path.is_some_and(|path| path.starts_with(FOLDER))
+    }
+
+    /// Vrai pour un endroit de `library.nova`, dont les règles sont toutes petites.
+    pub(crate) fn is_common(&self, place: Place) -> bool {
+        usize::from(place.position.file) >= self.files.len()
     }
 }
 

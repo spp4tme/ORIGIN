@@ -227,6 +227,7 @@ pub enum Read {
 }
 
 /// `text` est la dernière ligne lue au même endroit.
+#[inline(always)]
 fn received(row: Row<'_>, text: &mut Rc<String>) -> Read {
     match row {
         Row::Line(line) => Read::Line(kept(text, line)),
@@ -236,6 +237,7 @@ fn received(row: Row<'_>, text: &mut Rc<String>) -> Read {
 }
 
 /// Prochaine ligne de l'entrée et son numéro.
+#[inline(always)]
 fn next(limit: usize) -> Option<(Read, u64)> {
     CONSOLE.with_borrow_mut(|console| {
         let row = console.lines.row(&mut Input(&mut console.output), limit)?;
@@ -245,6 +247,7 @@ fn next(limit: usize) -> Option<(Read, u64)> {
 }
 
 /// Copie une ligne à la place de la précédente, si plus personne ne la tient.
+#[inline(always)]
 fn kept(place: &mut Rc<String>, line: &str) -> Text {
     match Rc::get_mut(place) {
         Some(text) => {
@@ -274,6 +277,7 @@ pub fn next_text(_: &mut Stream, site: u32) -> Option<Text> {
 }
 
 /// Prochaine ligne de la console ou d'un fichier, ou la raison pour laquelle elle est incorrecte.
+#[inline(always)]
 pub fn next_row(stream: &mut Stream, _: u32) -> Option<Read> {
     let limit = match stream {
         Stream::Lines => MAX_LINE,
